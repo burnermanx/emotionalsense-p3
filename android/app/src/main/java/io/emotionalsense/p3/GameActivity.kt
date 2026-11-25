@@ -30,6 +30,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_AUDIO_LATENCY_MS = "audio_latency_ms"
         const val EXTRA_VERBOSE = "verbose"
         const val EXTRA_PERF = "perf"
+        const val EXTRA_AUDIO_DRIVER = "audio_driver"
         const val EXTRA_MIN_DELAY = "min_delay"
         const val EXTRA_TOUCH_MODE = "touch_mode"
 
@@ -121,6 +122,11 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
         if (intent?.getBooleanExtra(EXTRA_VERBOSE, false) == true) {
             nativeSetenv("EMOTIONALSENSE_LOG", "1")
+        }
+        // SDL audio driver ("auto" leaves SDL's own order: OpenSL ES first, then AAudio).
+        val audioDriver = intent?.getStringExtra(EXTRA_AUDIO_DRIVER) ?: "auto"
+        if (audioDriver == "aaudio" || audioDriver == "openslES") {
+            nativeSetenv("SDL_AUDIODRIVER", audioDriver)
         }
         // Performance log: <files>/logs/perf.log and logcat (tag EmotionalSense).
         if (intent?.getBooleanExtra(EXTRA_PERF, false) == true) {

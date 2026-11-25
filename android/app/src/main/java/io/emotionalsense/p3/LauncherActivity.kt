@@ -93,6 +93,9 @@ class LauncherActivity : Activity() {
 
         private val TOUCH_MODE_VALUES = listOf("auto", "on", "off")
         private val TOUCH_MODE_LABELS = listOf("Auto (padrão)", "Sempre", "Desligado")
+        // SDL 2.30 lists OpenSL ES before AAudio, so "auto" is OpenSL ES; the other two force a driver.
+        private val AUDIO_DRIVER_VALUES = listOf("auto", "aaudio", "openslES")
+        private val AUDIO_DRIVER_LABELS = listOf("Automático (padrão)", "AAudio", "OpenSL ES")
     }
 
     private lateinit var tvHeaderMeta: TextView
@@ -127,6 +130,7 @@ class LauncherActivity : Activity() {
 
     // Controles & Avançado
     private lateinit var spTouchMode: Spinner
+    private lateinit var spAudioDriver: Spinner
     private lateinit var cbAutoLaunch: CheckBox
     private lateinit var cbVerbose: CheckBox
     private lateinit var cbPerf: CheckBox
@@ -734,6 +738,9 @@ class LauncherActivity : Activity() {
         spTouchMode = addSpinnerRow(advCard, "Controles na tela", TOUCH_MODE_LABELS) { pos ->
             savePref { putString("touch_mode", TOUCH_MODE_VALUES.getOrElse(pos) { "auto" }) }
         }
+        spAudioDriver = addSpinnerRow(advCard, "Driver de áudio", AUDIO_DRIVER_LABELS) { pos ->
+            savePref { putString("audio_driver", AUDIO_DRIVER_VALUES.getOrElse(pos) { "auto" }) }
+        }
         cbAutoLaunch = addCheckBoxRow(advCard, "Abrir jogo automaticamente ao iniciar (quando pronto)") { checked ->
             savePref { putBoolean("auto_launch", checked) }
         }
@@ -853,6 +860,7 @@ class LauncherActivity : Activity() {
             etLatency.setText(prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500).toString())
 
             selectValue(spTouchMode, TOUCH_MODE_VALUES, prefs.getString("touch_mode", "auto") ?: "auto")
+            selectValue(spAudioDriver, AUDIO_DRIVER_VALUES, prefs.getString("audio_driver", "auto") ?: "auto")
             cbAutoLaunch.isChecked = prefs.getBoolean("auto_launch", true)
             cbVerbose.isChecked = prefs.getBoolean("verbose", false)
             cbPerf.isChecked = prefs.getBoolean("perf", false)
@@ -886,6 +894,7 @@ class LauncherActivity : Activity() {
             .putBoolean("subpixel", cbSubpixel.isChecked)
             .putInt("audio_latency_ms", latency)
             .putString("touch_mode", TOUCH_MODE_VALUES.getOrElse(spTouchMode.selectedItemPosition) { "auto" })
+            .putString("audio_driver", AUDIO_DRIVER_VALUES.getOrElse(spAudioDriver.selectedItemPosition) { "auto" })
             .putBoolean("auto_launch", cbAutoLaunch.isChecked)
             .putBoolean("verbose", cbVerbose.isChecked)
             .putBoolean("perf", cbPerf.isChecked)
@@ -919,6 +928,7 @@ class LauncherActivity : Activity() {
             putExtra(GameActivity.EXTRA_AUDIO_LATENCY_MS, prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500))
             putExtra(GameActivity.EXTRA_TOUCH_MODE, prefs.getString("touch_mode", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_VERBOSE, prefs.getBoolean("verbose", false))
+            putExtra(GameActivity.EXTRA_AUDIO_DRIVER, prefs.getString("audio_driver", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_PERF, prefs.getBoolean("perf", false))
             putExtra(GameActivity.EXTRA_MIN_DELAY, if (prefs.getBoolean("min_delay", false)) 1000 else 0)
         }
