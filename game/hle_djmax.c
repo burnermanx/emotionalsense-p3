@@ -89,6 +89,7 @@ static void hle_KernelMemset(void) {
     void *p = len ? psp_mem_ptr(dst, len) : NULL;
     if (p) {
         memset(p, val, len);
+        psp_mem_note_write(dst, len);
     } else {
         for (uint32_t i = 0; i < len; i++) psp_write8(dst + i, val);
     }
@@ -101,6 +102,7 @@ static void hle_KernelMemcpy(void) {
     const void *sp = len ? psp_mem_ptr(src, len) : NULL;
     if (dp && sp) {
         memmove(dp, sp, len);
+        psp_mem_note_write(dst, len);
     } else {
         for (uint32_t i = 0; i < len; i++) psp_write8(dst + i, psp_read8(src + i));
     }
@@ -314,6 +316,7 @@ static void hle_SavedataInitStart(void) {
                 uint32_t cap = psp_read32(params + SD_BUFSIZE);
                 void *p = cap ? psp_mem_ptr(buf, cap) : NULL;
                 int n = p ? savedata_read(path, p, cap) : -1;
+                if (p) psp_mem_note_write(buf, cap);
                 if (n >= 0) psp_write32(params + SD_DATASIZE, (uint32_t)n);
             } else if (mode == 3) {   /* DELETE */
                 remove(path);
@@ -596,6 +599,7 @@ static void hle_AtracDecodeData(void) {
     }
     if (dst && n < AT3_FRAME_SAMPLES)
         memset(dst + (size_t)n * a->channels, 0, (size_t)(AT3_FRAME_SAMPLES - n) * a->channels * 2);
+    if (dst) psp_mem_note_write(out_samples, AT3_FRAME_SAMPLES * 2u * (uint32_t)a->channels);
     if (av_trace()) {
         static int cnt;
         if (cnt++ < 20 || end) psp_log("av: atrac Decode id=%u pos=%u/%u n=%d end=%d ready=%u\n",
@@ -1342,6 +1346,7 @@ static void hle_MpegAvcCsc(void) {
         rc = avc_convert(g_avc, px, (int)stride, x, y, w, h);
         if (rc != 0)
             memset(px, 0, stride * (uint32_t)h * 4u);
+        psp_mem_note_write(dest, stride * (uint32_t)h * 4u);
     }
     if (av_trace()) {
         static int c;
@@ -1361,6 +1366,7 @@ static void hle_MpegAtracDecode(void) {
         g_afr_valid = 0;
     }
     if (dst && n < 2048) memset(dst + (size_t)n * 2, 0, (size_t)(2048 - n) * 4);
+    if (dst) psp_mem_note_write(out_buf, 8192);
     if (av_trace()) {
         static int c;
         if (c++ < 10) psp_log("av: mpeg atrac decode n=%d\n", n);

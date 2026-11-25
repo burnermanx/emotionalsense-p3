@@ -204,6 +204,21 @@ that needs them, not a default. On Android `src/platform.c` also raises the gues
 opens an ADPF performance-hint session (API 33+) and can pin guest threads to the big cores (`EMOTIONALSENSE_PIN`); none of that
 can be proved without the device, and each decision is logged.
 
+### Texture hash cache and write tracking
+
+The Vulkan renderer keys its texture cache (and the dump and the pack) by a hash of every byte of the texture. A draw asks
+for it again each time, and the gameplay screen draws about 130 times a frame, most of them with the 512x512 video texture
+(1 MiB, held across the end of VRAM): 25 GB hashed in 1,700 frames, a third of the guest thread's time on a phone. The value is
+now cached per (address, format, width, height, swizzle) together with a *stamp* from `psp_mem_stamp(addr, len)`
+(`psprecomp/src/mem.c`): the memory layer keeps a write counter for every 4 KB page somebody has stamped, and the stamp is the
+sum of the counters of the range's pages. An entry is valid while the stamp is the one it was filled with; the cache is 64 sets
+of 4 ways. The counters see every guest store (`psp_write8/16/32`, `psp_mem_write_block`) and the host writers that go through
+a pointer from `psp_mem_ptr`, which call `psp_mem_note_write` (memset/memcpy HLE, save-data read, ATRAC and MPEG audio output,
+`sceMpegAvcCsc`, the allocator's zeroing, the renderer's framebuffer and depth write-back). **A new host writer that uses
+`psp_mem_ptr` must call `psp_mem_note_write`**, or a texture written that way can be drawn stale.
+`EMOTIONALSENSE_TEX_HASH_CHECK=1` hashes again on every hit and logs `tex-hash-check: hits=... stale=...` (0 stale in every
+route tried); `EMOTIONALSENSE_TEX_HASH_CACHE=0` turns the cache off.
+
 ### Texture dump
 
 `EMOTIONALSENSE_TEX_DUMP=<dir>` writes every texture the game repeats, once, as

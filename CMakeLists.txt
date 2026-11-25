@@ -74,6 +74,9 @@ if(NOT CMAKE_CROSSCOMPILING)
 
     add_executable(test_button_style game/tests/test_button_style.c)
     add_test(NAME button_style COMMAND test_button_style)
+
+    add_executable(test_avc_csc game/tests/test_avc_csc.c game/avc_csc.c)
+    add_test(NAME avc_csc COMMAND test_avc_csc)
 endif()
 
 add_subdirectory(game)

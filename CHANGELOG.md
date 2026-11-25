@@ -27,6 +27,21 @@ build the rest from your own disc.
   switches on a PC; the game's own polling is unchanged), and the scheduler no longer makes wake-up calls nobody is waiting for.
   A one-waiter baton (`EMOTIONALSENSE_BATON=targeted`) exists as an experiment and is off: it changes thread order.
 
+- **Less CPU on the gameplay screen** (found on a phone: one core at 100 % and the game at 26-30 fps on a Snapdragon 636).
+  Measured on a PC with the Vulkan renderer, a song with the background video playing: CPU time per frame 3.1 ms -> 1.2 ms,
+  start-up CPU 4.0 s -> 1.25 s; the picture and the saves are unchanged.
+  - The renderer hashed the whole texture on every draw that used it (25 GB of memory read in 1,700 frames, mostly the 512x512
+    video texture). The hash is now remembered per texture and recomputed only when the guest writes its memory: the memory
+    layer counts the writes of the pages that a cached texture covers (`psp_mem_stamp`, `psp_mem_note_write`). The value is the
+    same as before, so the texture-pack and dump keys do not change. `EMOTIONALSENSE_TEX_HASH_CACHE=0` turns it off,
+    `EMOTIONALSENSE_TEX_HASH_CHECK=1` hashes again on each hit and logs the stale ones (none in any route).
+  - The video's YUV to RGB conversion (`sceMpegAvcCsc`) does the edges once per row, shares the chroma of two pixels and uses
+    tables for the products; a picture asked for again is copied instead of converted again. Same pixels (unit test
+    `avc_csc` against the old formula).
+  - The system memory allocator walks the blocks in address order once instead of rescanning the table for every block in the
+    way (thousands of small blocks cost about 150 us per allocation); same addresses as before.
+  - The depth buffer is read back into guest memory only when a draw of the batch wrote it.
+
 ## [0.2.0] - 2026-11-25
 
 Android arrives (arm64, built on the phone from your own disc), with the Respect speed system (Auto
