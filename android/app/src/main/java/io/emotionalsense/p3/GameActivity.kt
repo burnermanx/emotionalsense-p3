@@ -29,6 +29,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_UNLOCK_ITEMS = "unlock_items"
         const val EXTRA_AUDIO_LATENCY_MS = "audio_latency_ms"
         const val EXTRA_VERBOSE = "verbose"
+        const val EXTRA_PERF = "perf"
+        const val EXTRA_MIN_DELAY = "min_delay"
         const val EXTRA_TOUCH_MODE = "touch_mode"
 
         @JvmStatic
@@ -119,6 +121,17 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
         if (intent?.getBooleanExtra(EXTRA_VERBOSE, false) == true) {
             nativeSetenv("EMOTIONALSENSE_LOG", "1")
+        }
+        // Performance log: <files>/logs/perf.log and logcat (tag EmotionalSense).
+        if (intent?.getBooleanExtra(EXTRA_PERF, false) == true) {
+            nativeSetenv("EMOTIONALSENSE_PERF", "1")
+        }
+        // Experimental "fewer wakeups": guest delays shorter than this really last this long, and the
+        // host loop that runs the game hooks ticks at the same pace (docs/diagnostics.md).
+        val minDelay = intent?.getIntExtra(EXTRA_MIN_DELAY, 0) ?: 0
+        if (minDelay > 0) {
+            nativeSetenv("EMOTIONALSENSE_MIN_DELAY_US", minDelay.toString())
+            nativeSetenv("EMOTIONALSENSE_HOST_TICK_US", minDelay.toString())
         }
 
         val locale = Locale.getDefault()

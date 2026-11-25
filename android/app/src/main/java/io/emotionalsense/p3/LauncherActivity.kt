@@ -129,6 +129,9 @@ class LauncherActivity : Activity() {
     private lateinit var spTouchMode: Spinner
     private lateinit var cbAutoLaunch: CheckBox
     private lateinit var cbVerbose: CheckBox
+    private lateinit var cbPerf: CheckBox
+    private lateinit var cbMinDelay: CheckBox
+    private lateinit var btnExportPerf: Button
     private lateinit var btnRestoreDefaults: Button
 
     // Log
@@ -737,6 +740,12 @@ class LauncherActivity : Activity() {
         cbVerbose = addCheckBoxRow(advCard, "Log detalhado (--verbose)") { checked ->
             savePref { putBoolean("verbose", checked) }
         }
+        cbPerf = addCheckBoxRow(advCard, "Registro de desempenho (perf.log)") { checked ->
+            savePref { putBoolean("perf", checked) }
+        }
+        cbMinDelay = addCheckBoxRow(advCard, "Experimental: menos acordadas de thread (esperas curtas de 1 ms)") { checked ->
+            savePref { putBoolean("min_delay", checked) }
+        }
         btnRestoreDefaults = Button(this).apply {
             setOnClickListener { restoreDefaults() }
         }
@@ -757,6 +766,17 @@ class LauncherActivity : Activity() {
         }
         styleActionButton(btnToggleLog, "▸ Log de execução", COLOR_PANEL_BORDER)
         logCard.addView(btnToggleLog)
+        btnExportPerf = Button(this).apply {
+            setOnClickListener { exportPerfLogs() }
+        }
+        styleActionButton(btnExportPerf, "Exportar registro de desempenho", COLOR_PANEL_BORDER)
+        logCard.addView(
+            btnExportPerf,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        )
 
         logContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -835,6 +855,8 @@ class LauncherActivity : Activity() {
             selectValue(spTouchMode, TOUCH_MODE_VALUES, prefs.getString("touch_mode", "auto") ?: "auto")
             cbAutoLaunch.isChecked = prefs.getBoolean("auto_launch", true)
             cbVerbose.isChecked = prefs.getBoolean("verbose", false)
+            cbPerf.isChecked = prefs.getBoolean("perf", false)
+            cbMinDelay.isChecked = prefs.getBoolean("min_delay", false)
         } finally {
             suppressPrefCallbacks = false
         }
@@ -866,6 +888,8 @@ class LauncherActivity : Activity() {
             .putString("touch_mode", TOUCH_MODE_VALUES.getOrElse(spTouchMode.selectedItemPosition) { "auto" })
             .putBoolean("auto_launch", cbAutoLaunch.isChecked)
             .putBoolean("verbose", cbVerbose.isChecked)
+            .putBoolean("perf", cbPerf.isChecked)
+            .putBoolean("min_delay", cbMinDelay.isChecked)
             .apply()
         return prefs
     }
@@ -895,7 +919,31 @@ class LauncherActivity : Activity() {
             putExtra(GameActivity.EXTRA_AUDIO_LATENCY_MS, prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500))
             putExtra(GameActivity.EXTRA_TOUCH_MODE, prefs.getString("touch_mode", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_VERBOSE, prefs.getBoolean("verbose", false))
+            putExtra(GameActivity.EXTRA_PERF, prefs.getBoolean("perf", false))
+            putExtra(GameActivity.EXTRA_MIN_DELAY, if (prefs.getBoolean("min_delay", false)) 1000 else 0)
         }
+    }
+
+    /** Share perf.log and renderer.log (whichever exist) through the system share sheet. */
+    private fun exportPerfLogs() {
+        val dir = LogShareProvider.logsDir(this)
+        val names = LogShareProvider.SHARED_NAMES.filter { File(dir, it).isFile }
+        if (names.isEmpty()) {
+            appendLog("Nada para exportar: jogue uma música com o registro de desempenho ligado e tente de novo.")
+            return
+        }
+        val uris = ArrayList<android.net.Uri>(names.map { LogShareProvider.uriFor(it) })
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "text/plain"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            putExtra(Intent.EXTRA_SUBJECT, "EmotionalSense-P3: registro de desempenho")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            clipData = android.content.ClipData.newRawUri("", uris[0]).also { cd ->
+                uris.drop(1).forEach { cd.addItem(android.content.ClipData.Item(it)) }
+            }
+        }
+        startActivity(Intent.createChooser(send, "Exportar registro de desempenho"))
+        appendLog("Exportando: ${names.joinToString(", ")}")
     }
 
     private fun detectLocalIso() {
