@@ -176,6 +176,34 @@ smooths everything and is the better-looking choice for the art too. Whole-pixel
 only when the window is an exact multiple of the frame, so a 1088-tall 4x
 frame on a 1080p screen is scaled by aspect instead of losing its bottom rows.
 
+### The baton and thread wakeups (round 38)
+
+Guest threads are host threads, and the CPU is handed between them by a baton (`psprecomp/src/hle/threadman.c`): whoever
+holds it runs recompiled code, a thread that blocks gives it away and takes it back when woken. A report from an Android phone
+(not holding 60 fps, crackling audio, neither fixed by the internal resolution or a bigger audio buffer) pointed at the
+scheduler, and the first hypothesis was a thundering herd on the baton's single condition variable (every handover a
+`broadcast`). The performance log (`EMOTIONALSENSE_PERF`, `docs/diagnostics.md`) refuted it: on the PC `baton_wake/s` is 0, the
+baton is never contended. The roughly 8,900 handovers a second, every one a park that ended by its own timeout, are the game's
+own polling: the stream feeder (`sceMpegRingbufferAvailableSize` / `Put` / `sceKernelDelayThreadCB(100)`) about 6,000 a second,
+the host's main loop (the game hooks run between guest slices, one 400 us tick each) about 2,100, the sound threads the rest.
+
+The baton's wake-ups were tried both ways. The default keeps the original behaviour (one condition, every event a
+broadcast) and only skips a broadcast when nobody is asleep, which cannot change who runs. `EMOTIONALSENSE_BATON=targeted` is the
+experiment: acquirers and handover waiters on separate conditions, one acquirer signalled per release. It is not the default,
+because it removed no handover (the baton is never contended) and it changed which thread gets the CPU next: in the
+virtual-clock speed check (`scripts/check_scripts.sh`, `speed in px/s`) the host's life hold ran 1.3 times per vblank instead of 2,
+the song ended in a game over and the check found no moving lanes (reproduced with both binaries side by side). The window
+thread's presenter used to poll for a new frame every millisecond; it now sleeps until a frame is published (8 ms cap for
+its other flags). That alone is about 7 % fewer kernel context switches on the PC (11,278 to 10,472 a second); the handover count
+does not move, because the polling is the game's.
+
+`EMOTIONALSENSE_MIN_DELAY_US` and `EMOTIONALSENSE_HOST_TICK_US` (off by default) trade polling rate for wakeups: with `1000` for
+both the same run does about 2,350 handovers a second and 3,700 kernel switches (a quarter and a third of the default), at the
+same 59.94 vblank/s. They change timing the guest can observe (a 100 us delay lasts 1 ms), so they are an option for a device
+that needs them, not a default. On Android `src/platform.c` also raises the guest threads' priority, sets a 1 ns timer slack,
+opens an ADPF performance-hint session (API 33+) and can pin guest threads to the big cores (`EMOTIONALSENSE_PIN`); none of that
+can be proved without the device, and each decision is logged.
+
 ### Texture dump
 
 `EMOTIONALSENSE_TEX_DUMP=<dir>` writes every texture the game repeats, once, as

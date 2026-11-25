@@ -10,6 +10,23 @@ build the rest from your own disc.
 
 ## [Unreleased]
 
+### Added
+
+- **Performance log** (`EMOTIONALSENSE_PERF=1`, `--verbose`, or "Registro de desempenho" in the Android launcher): one line a second
+  with the frame rate, CPU handovers between guest threads, audio underruns and queue depth, plus the firmware calls and threads
+  that cause the most handovers; on Android it goes to logcat and to `logs/perf.log`, and the launcher can share it with
+  `renderer.log` (system share sheet, no new permission).
+- Android: guest threads get a better priority and a 1 ns timer slack, a Performance Hint (ADPF) session reports each frame's
+  work against the 16.68 ms target (API 33+), and the logs say what the system accepted.
+- Experimental, off by default: `EMOTIONALSENSE_MIN_DELAY_US`, `EMOTIONALSENSE_HOST_TICK_US` (fewer thread wakeups) and
+  `EMOTIONALSENSE_PIN` (core affinity); the Android launcher has one switch for the first two.
+
+### Changed
+
+- The window's presenter sleeps until a frame exists instead of polling every millisecond (about 7 % fewer kernel context
+  switches on a PC; the game's own polling is unchanged), and the scheduler no longer makes wake-up calls nobody is waiting for.
+  A one-waiter baton (`EMOTIONALSENSE_BATON=targeted`) exists as an experiment and is off: it changes thread order.
+
 ## [0.2.0] - 2026-11-25
 
 Android arrives (arm64, built on the phone from your own disc), with the Respect speed system (Auto

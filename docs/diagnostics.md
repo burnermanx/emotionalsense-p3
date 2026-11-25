@@ -120,10 +120,46 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.2.0-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_DATA` | data folder, like `--data` | |
 | `EMOTIONALSENSE_PACK_ORIGINAL` | uses the original `0x7F438` (no wrapper) | A/B escape hatch; breaks on leaving the pause |
 | `EMOTIONALSENSE_AUDIO_LATENCY_MS` | floor of the prefill target | default 40 ms |
+| `EMOTIONALSENSE_PERF=1` (or `--verbose`) | the performance log: one line per second to stderr (logcat, tag `EmotionalSense`, on Android) and to `<data>/logs/perf.log` | see "Performance log" below |
+| `EMOTIONALSENSE_MIN_DELAY_US=<us>` | experimental, off: a guest `sceKernelDelayThread` shorter than this really lasts this long (up to 5000) | fewer host wakeups; see "Performance log" |
+| `EMOTIONALSENSE_HOST_TICK_US=<us>` | experimental, off: how long the host's main loop (the speed, buttons, fever and score hooks) really waits between ticks (400 to 5000, default 400) | same |
+| `EMOTIONALSENSE_BATON=targeted` | experimental, off: the baton wakes one waiting thread per release instead of broadcasting | changes which thread runs next (the virtual-clock speed check fails with it); see `technical.md` |
+| `EMOTIONALSENSE_PIN=<cpu,cpu...>` or `big` | keep every guest thread on those cores (`big` = the highest max frequency, plus the next tier when there is a single prime core); the log says what the system accepted | off by default; a test on a phone, not a setting |
 | `EMOTIONALSENSE_AUDIO_AHEAD_MS` | guest audio slack (A/B override) | default 0 |
 | `EMOTIONALSENSE_CRASH_TEST` | `segv`, `abort`, `guest` or `hang`: provokes that failure about two seconds into the game, to test the crash report | see "Crash reports" below |
 | `EMOTIONALSENSE_CRASH=0` | no crash handler, no log tee | |
 | `EMOTIONALSENSE_HANG_SECONDS` | seconds without a vblank before a "hang" report (default 20) | |
+
+## Performance log
+
+`EMOTIONALSENSE_PERF=1` (the Android launcher's "Registro de desempenho", or `--verbose`) writes one line per second:
+
+```
+perf[110]: vblank/s=60.0 switches/s=8895 parks/s=8895 park_to/s=8895 baton_wake/s=0 baton_useless/s=0 handover_wait/s=444 frame_ms avg=16.69 max=17.65 | audio blocks/s=172 underruns=1 (+0) cb/s=43 cb_gap_max_ms=23.1 queue_ms min=81.3 max=81.3
+```
+
+- `vblank/s`: guest frames per second (59.94 is a game at speed); `frame_ms`: real time between two vblanks, mean and worst of the second.
+- `switches/s`, `parks/s`: CPU handovers between guest threads (every park is one); `park_to/s`: parks that ended by their own timeout
+  instead of by a wakeup; `baton_wake/s` and `baton_useless/s`: host threads woken from the baton condition, and the ones that found
+  the baton taken again. `handover_wait/s`: parks that let another thread go first.
+- audio: blocks the guest delivered per second, underruns (total, and since the previous line), device callbacks per second, the
+  longest gap between two callbacks, and the fullest and emptiest ring in milliseconds.
+
+Every 10 seconds `perf-top[n]` names the firmware calls that caused the most handovers (`name=handovers/timeouts`; "(outside a call)"
+is the host's own loop) and `perf-threads[n]` the guest threads that parked most. When the run ends `perf-top[total]` repeats it
+for the whole run. On Android the lines `platform: ...` (thread priority and timer slack accepted by the system, the Performance
+Hint session, the audio device the driver gave) say what was and was not honoured.
+
+Audio on Android: the performance log's first lines say which SDL audio driver opened and the device buffer it gave (`audio: driver=...`).
+SDL 2.30 lists OpenSL ES before AAudio, so without a choice the driver is OpenSL ES (the launcher's "Driver de áudio" sets
+`SDL_AUDIODRIVER` to `aaudio` or `openslES`). `EMOTIONALSENSE_AUDIO_LATENCY_MS` (the launcher's "Latência de áudio") sets the guest-side
+ring's prefill target, not the device buffer, which stays at 1024 frames (23 ms at 44.1 kHz); the log prints both.
+
+Measured on a PC with 16 threads (opening video, `--renderer null`): about 8,900 handovers a second, every one a park that timed
+out; `baton_wake/s` is 0, so the baton is not contended: the handovers are the game's own polling (the stream feeder calls
+`sceKernelDelayThread(100)` about 6,000 times a second, and the host's main loop ticks every 400 us). The experimental variables above
+trade that polling rate for fewer wakeups (`1000`/`1000`: about a quarter of the handovers). Whether that matters on a phone is
+what the log from the phone is for.
 
 ## Button script
 
