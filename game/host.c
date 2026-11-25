@@ -19,6 +19,7 @@
 
 #include <psprecomp/cpu.h>
 #include "psprecomp/log.h"
+#include "psprecomp/perf.h"
 #include <psprecomp/mem.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/module.h>
@@ -373,6 +374,7 @@ int main(int argc, char **argv) {
     static char data[1024], elf[1200], ms[1200];
     host_stdio_init();
     const char *capture_path = NULL;
+    int verbose_flag = 0;
     const char *renderer = getenv("EMOTIONALSENSE_RENDERER");
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;  /* 0 = auto */
     const char *internal_env = getenv("EMOTIONALSENSE_INTERNAL_SCALE");
@@ -420,7 +422,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--speed") && i + 1 < argc)    speed_mode = argv[++i];
         else if (!strcmp(argv[i], "--buttons") && i + 1 < argc)  buttons_mode = argv[++i];
         else if (!strcmp(argv[i], "--triggers-2t") && i + 1 < argc) trig_mode = argv[++i];
-        else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) psp_log_enable(1);
+        else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
             printf("EmotionalSense-P3-game %s (psprecomp %s)\n",
                    EMOTIONALSENSE_VERSION_FULL, EMOTIONALSENSE_PSPRECOMP);
@@ -507,6 +509,13 @@ int main(int argc, char **argv) {
     psp_out("data: %s\n", data);
     snprintf(ms, sizeof ms, "%s/ms", data);
     host_mkdir(ms);
+    {   /* EMOTIONALSENSE_PERF=1 (or --verbose): one line per second to stderr/logcat and <data>/logs/perf.log */
+        char pd[1100], pp[1200];
+        snprintf(pd, sizeof pd, "%s/logs", data);
+        host_mkdir(pd);
+        snprintf(pp, sizeof pp, "%s/perf.log", pd);
+        psp_perf_start(pp, verbose_flag);
+    }
     es_crash_init(data);             /* crash/hang reports in <data>/crashes (game/crash.c) */
 
     if (psp_mem_init() != 0) { psp_fatal("memory init failed\n"); return 1; }
@@ -833,6 +842,7 @@ int main(int argc, char **argv) {
      * loudest one got (proof the music actually played, dBFS referenced to a
      * full-scale int16). */
     fflush(stdout);
+    psp_perf_stop();
     psprecomp_audio_report();
     /* Phase 0 census: what the game asked the GE for, and which firmware calls
      * it made, at the moment the run ends. */
