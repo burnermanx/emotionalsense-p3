@@ -5,6 +5,7 @@ import android.content.Intent
 import android.hardware.input.InputManager
 import android.os.Bundle
 import android.view.InputDevice
+import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
 import android.widget.RelativeLayout
@@ -94,6 +95,20 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                 )
             }
 
+            // The SDL surface below the overlay: log its life and have the overlay redrawn when it changes
+            // (round 38d, D4). Added next to SDL's own callback, which stays untouched.
+            mSurface?.holder?.addCallback(object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) {
+                    touchOverlay?.redraw("surface created")
+                }
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                    touchOverlay?.redraw("surface changed ${width}x$height format $format")
+                }
+                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    touchOverlay?.redraw("surface destroyed")
+                }
+            })
+
             inputManager = (getSystemService(Context.INPUT_SERVICE) as? InputManager)?.also {
                 it.registerInputDeviceListener(this, null)
             }
@@ -151,6 +166,19 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             }
             nativeSetenv("EMOTIONALSENSE_LANG", esLang)
         }
+
+        // Diagnostics: extra KEY=VALUE lines from <files>/es_env.txt (app-private; written only
+        // through `adb shell run-as` on a debuggable build). Applied last, so they win.
+        val envFile = java.io.File(filesDir, "es_env.txt")
+        if (envFile.isFile) {
+            envFile.readLines().forEach { line ->
+                val t = line.trim()
+                val eq = t.indexOf('=')
+                if (t.isNotEmpty() && !t.startsWith("#") && eq > 0) {
+                    nativeSetenv(t.substring(0, eq).trim(), t.substring(eq + 1).trim())
+                }
+            }
+        }
     }
 
     private fun openLauncherSettings() {
@@ -162,6 +190,21 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         }
         startActivity(settingsIntent)
         finish()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        touchOverlay?.redraw("resume")
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        touchOverlay?.redraw("trim memory $level")
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        touchOverlay?.redraw("activity focus $hasFocus")
     }
 
     override fun onPause() {

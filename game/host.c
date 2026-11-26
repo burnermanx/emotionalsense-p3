@@ -73,6 +73,7 @@ void djmax_speed_flush(void);
 void djmax_speed_set_dir(const char *dir);
 int es_speed_overlay(uint32_t *px, int w, int h);
 int es_speed_ui_overlay(uint32_t *px, int w, int h);
+int es_speed_ui_needs_frame(void);
 int es_exit_overlay(uint32_t *px, int w, int h);
 extern int djmax_score_respect;   /* score.c */
 void djmax_score_sample(uint32_t sum, uint32_t count);
@@ -541,6 +542,7 @@ int main(int argc, char **argv) {
         djmax_buttons_init();
         es_exit_init(cross);
         psp_window_set_overlay(es_overlay_all);     /* exit dialog + speed label, one slot */
+        psp_window_set_overlay_needs_frame(es_speed_ui_needs_frame);   /* the one overlay that reads the frame */
     }
     psp_io_set_root(data);           /* disc0:/ -> <data>/disc, ms0:/ -> <data>/ms */
     {   /* Optional 1.02 data update: <data>/update/DATA.TPA; EMOTIONALSENSE_UPDATE=0 turns it off. */

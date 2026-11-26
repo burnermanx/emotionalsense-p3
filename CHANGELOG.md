@@ -21,6 +21,17 @@ build the rest from your own disc.
 - Experimental, off by default: `EMOTIONALSENSE_MIN_DELAY_US`, `EMOTIONALSENSE_HOST_TICK_US` (fewer thread wakeups) and
   `EMOTIONALSENSE_PIN` (core affinity); the Android launcher has one switch for the first two.
 
+- **Direct present (Vulkan)**: the window can be a Vulkan window and the frame stays on the GPU (copy into a "front" image,
+  blit into the swapchain with the aspect kept, host overlay as a texture), instead of GPU -> host memory -> SDL texture -> GPU.
+  On a phone that read-back was the cost (reading memory the GPU wrote runs at about 100 MB/s on an Adreno 512: 64 % of the guest
+  thread at 1x, and the same again for the scaled frame at 2x). **Default on Android; on a PC the default is unchanged (`copy`)**:
+  `EMOTIONALSENSE_VK_PRESENT=direct|copy`. With it the 1x framebuffer is no longer uploaded from and written back to guest
+  memory (as at 2x and up); a failure at any step falls back to the copy path and says why in `renderer.log`. The presenter
+  sleeps on a condition (a frame, a resize, the window closing) with no timed polling; the performance log shows the present
+  mode, frames shown per second and the presenter's time per frame.
+- Android: the touch controls ask for a redraw on every event that could leave the window without them (layout, visibility,
+  focus, the surface below, memory trims) and once a second, and log those events (`overlay: ...` in logcat).
+
 ### Changed
 
 - The window's presenter sleeps until a frame exists instead of polling every millisecond (about 7 % fewer kernel context

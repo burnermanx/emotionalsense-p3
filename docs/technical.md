@@ -236,6 +236,50 @@ per frame. On a phone the `memcpy` of these copies was a third of the guest thre
 - `EMOTIONALSENSE_UPLOAD_CHECK=1` verifies each skip against guest memory (none differed in gameplay, menus, freestyle, lounge,
   mode 6.2T); the perf log (`vk flush/s`, `up_MB/s`, `up_skip/s`, `rb_MB/s`) shows the traffic.
 
+### Direct present (Vulkan, round 38d)
+
+Until round 38 the frame went GPU -> host memory -> `g_snap` -> SDL texture -> GPU, at every scale. On a phone the first hop
+is the cost: reading memory the GPU wrote is about 100 MB/s on an Adreno 512 (the 1x write-back, 30 MB/s, took 40 % of a core;
+the scaled frame's read-back at 2x the same again). The direct present removes it: `src/vk_present_impl.h`, included by
+`render_vulkan.c`; the window side is `window.c` (`present_direct`).
+- **Choice.** `psp_render_direct_wanted()`: the renderer is Vulkan and `EMOTIONALSENSE_VK_PRESENT` is `direct` (the default on
+  Android) or unset on Android; `copy` (the default elsewhere) is the old path, byte for byte. If true, the SDL window is created
+  with `SDL_WINDOW_VULKAN` (an ordinary window if SDL cannot), and the SDL renderer is not created. `vk_init` then asks the window
+  for the instance extensions, makes a throw-away surface to pick a graphics queue family that can present, enables
+  `VK_KHR_swapchain`, and tells the window the result (`psp_window_direct_state`: 1 swapchain path, -1 not). On -1 the presenter
+  creates the SDL renderer on that window (SDL turns it into an ordinary one) and everything is as before; the reason is in
+  `renderer.log` ("direct present: ..."). `EMOTIONALSENSE_VK_PRESENT_FAIL=1` fakes a failure to test that.
+- **Frame.** At `sceDisplaySetFrameBuf` the guest thread flushes the batch and queues a GPU copy of the colour target into one
+  "front" image (`dp_publish_front`); `display.c` only bumps the snapshot sequence and wakes the presenter (no `g_snap` copy,
+  unless `EMOTIONALSENSE_TRACE_FPS` needs the pixels). The presenter (the window's own thread) acquires a swapchain image,
+  clears it if the picture does not fill it, blits the front image into it (nearest; whole multiples when the window is one,
+  else the aspect kept, black bars), draws the overlay layer if there is one, and presents. FIFO unless `EMOTIONALSENSE_VSYNC=0`
+  (then MAILBOX or IMMEDIATE when offered). The surface formats taken are UNORM (a blit into an sRGB image would encode twice).
+  Identity pre-transform: where the display is rotated against the app, the compositor turns the image (not pre-rotated yet).
+- **Queue.** One queue, so `g_q_lock` guards every submit and present; order on the queue is submission order, which is what keeps
+  a single front image consistent (a blit submitted after a publish sees that frame; the next publish waits for the blit by a
+  transfer-stage dependency). The presenter's acquire, present and vsync wait are outside the lock; the guest thread never
+  waits for the presenter. `g_dp_lock` keeps a whole presented frame apart from `vk_shutdown` and from the Android suspend.
+- **Resident frame.** With the direct present the colour target is the only copy of the frame at every scale (as at 2x and up):
+  the 1x upload of the guest framebuffer and depth buffer and the write-back to guest VRAM are off (`RESIDENT` in the code). A
+  capture (`EMOTIONALSENSE_SHOT`, `--capture`, F12) or `TRACE_FPS` reads the frame back on demand (`vk_frame`).
+  The frame shown is the one just completed, the copy path shows the one before it (see below).
+- **Overlay.** The host overlay (exit dialog, speed label) draws into a CPU buffer. Drawn over black and again over white it
+  gives colour x coverage and the coverage, i.e. premultiplied RGBA; that is uploaded to an overlay texture only when it differs
+  from the last one and drawn over the picture with one textured quad (blend ONE, ONE_MINUS_SRC_ALPHA; shaders
+  `shaders/present.vert|frag`, regenerate with `shaders/gen_shaders.py`). The one overlay that reads the frame it patches (the
+  speed list's pill and badge, scene 2, and the pause in scene 3: `es_speed_ui_needs_frame`) makes the presenter read the front
+  image back for that frame, patch it on the CPU and draw it opaque, for as long as that screen is up (`ov_rb/s` in the performance
+  log); everything else stays on the GPU.
+- **Android lifecycle.** On `SDL_APP_WILLENTERBACKGROUND` the presenter gives up the swapchain and the surface (the window goes
+  away with the activity); on return it makes new ones. `VK_ERROR_OUT_OF_DATE_KHR` and size changes recreate the swapchain.
+- **Test aids.** `EMOTIONALSENSE_VK_PRESENT_SHOT=<file.ppm>:<vblank>` (or `<prefix>:<v>,<v>,...` for `<prefix>_<v>.ppm`) writes the
+  swapchain image of that frame, cut to the picture: it is what the window shows. Measured on a PC (Vulkan, NVIDIA, Wayland):
+  at 2x the captures of the copy path and the direct path are identical at every vblank tried; at 1x the direct path shows frame
+  V where the copy path shows V-1 at the same vblank count (the copy path snapshots the previous front buffer), and the images
+  are byte-identical when compared that way; the swapchain image equals the capture of the same frame; the GPU-composed exit
+  dialog differs from the CPU-composed one by 1 in at most 12 pixels (rounding).
+
 ### Texture dump
 
 `EMOTIONALSENSE_TEX_DUMP=<dir>` writes every texture the game repeats, once, as

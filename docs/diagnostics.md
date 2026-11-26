@@ -121,7 +121,10 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.2.0-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_DEBUG_VPL` | VPL allocation failures | |
 | `EMOTIONALSENSE_FPS` / `--fps` | changes the frame rate (debug tool) | speeds the game up; the default is 59.94 |
 | `EMOTIONALSENSE_UNCAP` | `1` removes the frame limit | same |
-| `EMOTIONALSENSE_VSYNC` | `0` turns the window's vsync off | |
+| `EMOTIONALSENSE_VSYNC` | `0` turns the window's vsync off | with the direct present: MAILBOX or IMMEDIATE instead of FIFO |
+| `EMOTIONALSENSE_VK_PRESENT` | `direct` or `copy`: how the Vulkan renderer shows the frame | default `direct` on Android, `copy` elsewhere; see "Direct present" in `technical.md`. `renderer.log` says which was asked for and which runs |
+| `EMOTIONALSENSE_VK_PRESENT_SHOT=<file.ppm>:<vblank>` | direct present: writes the swapchain image of that frame (or `<prefix>:<v>,<v>,...` as `<prefix>_<v>.ppm`) | a test aid: what the window shows |
+| `EMOTIONALSENSE_VK_PRESENT_FAIL=1` | direct present: pretend its setup failed | a test of the fallback to the copy path |
 | `EMOTIONALSENSE_RENDERER` | initial renderer, like `--renderer` | |
 | `EMOTIONALSENSE_DATA` | data folder, like `--data` | |
 | `EMOTIONALSENSE_PACK_ORIGINAL` | uses the original `0x7F438` (no wrapper) | A/B escape hatch; breaks on leaving the pause |
@@ -148,6 +151,10 @@ perf[110]: vblank/s=60.0 switches/s=8895 parks/s=8895 park_to/s=8895 baton_wake/
 - `switches/s`, `parks/s`: CPU handovers between guest threads (every park is one); `park_to/s`: parks that ended by their own timeout
   instead of by a wakeup; `baton_wake/s` and `baton_useless/s`: host threads woken from the baton condition, and the ones that found
   the baton taken again. `handover_wait/s`: parks that let another thread go first.
+- `present=direct|copy shown/s present_ms wait_ms ov_rb/s`: the present mode, frames the direct present showed per second, the presenter's
+  mean time per frame (CPU work, the lock, acquire and the present call) and the part of it spent waiting (fences, acquire, the present
+  call: with FIFO the vsync wait lands here), and frames a second read back from the GPU for the overlay that patches the frame. All
+  zero with `copy`.
 - audio: blocks the guest delivered per second, underruns (total, and since the previous line), device callbacks per second, the
   longest gap between two callbacks, and the fullest and emptiest ring in milliseconds.
 

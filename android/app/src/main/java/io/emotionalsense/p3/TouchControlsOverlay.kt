@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
+import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.cos
@@ -99,9 +100,80 @@ class TouchControlsOverlay @JvmOverloads constructor(
         invalidate()
     }
 
+    // Round 38d (D4): the controls were reported to vanish during a song and come back at the next
+    // touch, i.e. the view kept its state but its drawing was lost (the touch calls invalidate()). The
+    // trigger is not known (nothing physical is connected; the SDL surface below changes owner with
+    // the direct present), so every event that could leave the window without our pixels asks for a
+    // redraw, logs itself (logcat tag EmotionalSense: "overlay: ..."), and a once-a-second heartbeat
+    // redraws regardless, which bounds the gap if some other event is the cause.
+    private var heartbeats = 0L
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            heartbeats++
+            invalidate()
+            postDelayed(this, 1000L)
+        }
+    }
+
+    private fun note(what: String) {
+        Log.i("EmotionalSense", "overlay: $what (${width}x$height, visibility $visibility, pad $padEnabled, hidden $controlsHidden)")
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        note("attached")
+        removeCallbacks(heartbeat)
+        postDelayed(heartbeat, 1000L)
+        invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(heartbeat)
+        note("detached after $heartbeats heartbeats")
+        super.onDetachedFromWindow()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (changed) note("layout")
+        invalidate()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        note("visibility changed")
+        invalidate()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        note("window visibility $visibility")
+        invalidate()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        note("window focus $hasWindowFocus")
+        invalidate()
+    }
+
+    override fun onWindowSystemUiVisibilityChanged(visible: Int) {
+        super.onWindowSystemUiVisibilityChanged(visible)
+        note("system ui visibility $visible")
+        invalidate()
+    }
+
+    /** Called by the activity for events the view cannot see itself (the surface below, memory trims). */
+    fun redraw(why: String) {
+        note(why)
+        postInvalidate()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         layoutControls(w.toFloat(), h.toFloat())
+        note("size changed from ${oldw}x$oldh")
+        invalidate()
     }
 
     private fun layoutControls(w: Float, h: Float) {

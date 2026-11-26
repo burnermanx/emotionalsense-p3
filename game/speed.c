@@ -570,6 +570,18 @@ int es_speed_ui_overlay(uint32_t *px, int w, int h)
     return drew;
 }
 
+/* Whether es_speed_ui_overlay has something to patch right now. It is the one overlay that reads the
+ * frame (it fills over the game's own sprite using the pixels around it), so while this is nonzero the
+ * Vulkan direct present reads the frame back for it (psp_window_set_overlay_needs_frame); the same
+ * conditions as the function above. */
+int es_speed_ui_needs_frame(void)
+{
+    if (!djmax_speed_respect || djmax_mission_active()) return 0;
+    const int scene = (int)psp_scene_now();
+    if (scene == 2) return atomic_load(&g_pill_vb) != 0 || atomic_load(&g_badge_vb) != 0;
+    return scene == 3 && atomic_load(&g_paused_for) >= 20;
+}
+
 /* ---- the label ---------------------------------------------------------------- */
 
 /* The window's overlay: "AV 2.3" over the frame, where and for as long as the game's own speed sprite
