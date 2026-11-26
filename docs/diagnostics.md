@@ -111,6 +111,10 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.2.0-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_WATCH_ALL` | with `EMOTIONALSENSE_WATCH_W=<addr>`: log every write to the address, not only those that change the value seen before the write | finds the writer of a byte the game also rewrites with the same value |
 | `EMOTIONALSENSE_TEX_HASH_CACHE=0` | Vulkan: hash every texture on every draw (no cache) | a test aid; see "Texture hash cache" in `technical.md` |
 | `EMOTIONALSENSE_TEX_HASH_CHECK=1` | Vulkan: hash again on each cache hit and log `tex-hash-check: hits=.. stale=..` | a test aid; `stale` must stay 0 |
+| `EMOTIONALSENSE_STAGING_CACHED=0` | Vulkan: do not prefer cached (possibly non-coherent) memory for the framebuffer and depth staging | a test aid; `renderer.log` lists the memory types and the one chosen per buffer |
+| `EMOTIONALSENSE_STAGING_SYNC=1` | Vulkan: flush and invalidate the staging ranges even on coherent memory | a test aid: runs the non-coherent path on a PC |
+| `EMOTIONALSENSE_UPLOAD_SKIP=0` | Vulkan: always copy the guest framebuffer and depth buffer to the renderer (no skip) | a test aid; see "Framebuffer staging" in `technical.md` |
+| `EMOTIONALSENSE_UPLOAD_CHECK=1` | Vulkan: compare each skipped upload with guest memory and log `upload-check: ... differs` | a test aid; nothing must be logged |
 | `EMOTIONALSENSE_TEX_DUMP_GLYPH=<dir>` | Vulkan: the button-rewritten textures (`<key>_m<map id>.png`), to compare texel for texel with the dump of the originals | a test aid (button styles, pills) |
 | `EMOTIONALSENSE_DEBUG_FB` | logs `SetFrameBuf` changes | |
 | `EMOTIONALSENSE_DEBUG_THREADS` | thread creation/end | |

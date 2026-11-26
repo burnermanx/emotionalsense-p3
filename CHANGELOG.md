@@ -41,6 +41,17 @@ build the rest from your own disc.
   - The system memory allocator walks the blocks in address order once instead of rescanning the table for every block in the
     way (thousands of small blocks cost about 150 us per allocation); same addresses as before.
   - The depth buffer is read back into guest memory only when a draw of the batch wrote it.
+- **Framebuffer copies and staging memory (Vulkan)**, from a phone profile where `memcpy` was a third of the guest thread:
+  - The staging buffers the CPU reads back (colour and depth) now prefer cached host memory even when it is not coherent
+    (invalidate before the read, flush after the write, ranges rounded to 256 bytes); on mobile GPUs the coherent fallback is
+    uncached memory, where CPU reads are very slow. Buffers the CPU only writes are unchanged. The memory types and the one
+    chosen for each buffer are listed in `renderer.log`; `EMOTIONALSENSE_STAGING_CACHED=0` restores the old choice.
+  - The upload of the guest framebuffer and depth buffer into the renderer is skipped when the renderer already holds that
+    region and the guest has not written it since (two colour staging slots, one per double-buffer target; 8888 only). On a PC
+    that is 783 KB per frame down to nothing after the first two frames; the check `EMOTIONALSENSE_UPLOAD_CHECK=1` compares every
+    skipped upload with guest memory (no difference in any route). `EMOTIONALSENSE_UPLOAD_SKIP=0` turns it off.
+  - The window's presenter copies the newest frame once instead of twice when the host overlay is on.
+  - The performance log has the renderer's flushes, bytes uploaded and written back per second and the bytes copied for the window.
 
 ## [0.2.0] - 2026-11-25
 

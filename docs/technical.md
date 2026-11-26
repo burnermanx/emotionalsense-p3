@@ -219,6 +219,23 @@ a pointer from `psp_mem_ptr`, which call `psp_mem_note_write` (memset/memcpy HLE
 `EMOTIONALSENSE_TEX_HASH_CHECK=1` hashes again on every hit and logs `tex-hash-check: hits=... stale=...` (0 stale in every
 route tried); `EMOTIONALSENSE_TEX_HASH_CACHE=0` turns the cache off.
 
+### Framebuffer staging (Vulkan, 1x)
+
+At 1x every batch copies the guest framebuffer (and depth buffer) into host-visible staging buffers, draws, copies the result
+back and writes it to guest memory, one batch per frame, always the whole 480x272. Measured on a PC: 783 KB up and 783 KB back
+per frame. On a phone the `memcpy` of these copies was a third of the guest thread (Snapdragon 636).
+- Memory: the staging the CPU reads (colour, depth) takes `HOST_VISIBLE|HOST_CACHED` even without `HOST_COHERENT`; then every CPU
+  read is preceded by `vkInvalidateMappedMemoryRanges` and every CPU write followed by `vkFlushMappedMemoryRanges`, over the
+  rows touched, rounded to 256 bytes (the largest `nonCoherentAtomSize` the spec allows). Vertex and texture staging stay coherent.
+- Upload skip: after a write-back the renderer records (address, stride, rectangle, `psp_mem_stamp` of the range) for the staging
+  slot that holds it. The guest double-buffers, so there are two colour slots, one per target. A later batch on the same target
+  and rectangle whose stamp has not changed (the guest wrote nothing to those pages) uses the slot as it is. Colour only in 8888:
+  for 16-bit formats the staging keeps the unquantized GPU colour and the guest the packed one, so the old upload re-expands the
+  guest value. Depth is 16 bits both ways and is skipped the same way. The write-back itself is not skipped: the window and any
+  guest read still need the frame in guest memory, and nothing tells us when the guest reads it.
+- `EMOTIONALSENSE_UPLOAD_CHECK=1` verifies each skip against guest memory (none differed in gameplay, menus, freestyle, lounge,
+  mode 6.2T); the perf log (`vk flush/s`, `up_MB/s`, `up_skip/s`, `rb_MB/s`) shows the traffic.
+
 ### Texture dump
 
 `EMOTIONALSENSE_TEX_DUMP=<dir>` writes every texture the game repeats, once, as
