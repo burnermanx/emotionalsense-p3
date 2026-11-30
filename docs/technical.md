@@ -212,6 +212,35 @@ that needs them, not a default. On Android `src/platform.c` also raises the gues
 opens an ADPF performance-hint session (API 33+) and can pin guest threads to the big cores (`EMOTIONALSENSE_PIN`); none of that
 can be proved without the device, and each decision is logged.
 
+### Preemption at loop back-edges (round 38h)
+
+The baton above hands the CPU over only inside firmware calls. The PSP's kernel is preemptive by priority, and the game relies on it:
+the sound threads (priority 18) interrupt the thread that loads a song (`user_main`, 64). With the baton, loading held the CPU for
+100 to 330 ms at a time on a PC (the longest hold in the performance log, `hold_max_ms`), the audio ring (70 ms) ran dry, and a phone
+that needs two to three times as long cut the music 14 times in 15 s of transitions.
+
+The recompiler marks every backward branch (`b`, `bne`, likely branches, `j` to an earlier address in the same function) with
+`PSP_LOOP`, which in a normal build is `if (psp_preempt_req) psp_preempt_point();`: a load and a branch (not measurable in the
+`gameplay_fast` route). `psp_preempt_req` is raised by the *waiter*, not by a watcher thread: a thread that wants the CPU (blocked in
+`baton_acquire`, in a park's handover wait, or started and never run) waits with a timeout of `EMOTIONALSENSE_PREEMPT_US` (3 ms) and,
+when its priority is strictly better than the owner's and the owner has held the baton for that long, sets the flag. The owner's
+`psp_preempt_point()` clears it, checks again that a better waiter exists, saves its registers like a park does, frees the baton, waits
+until the baton is free and no better thread wants it, and takes it back. The waiting thread has to be timed, always: a park that takes
+the baton back does not wake the sleepers, so the owner can change under them. (The first version slept untimed in the handover wait
+and requests arrived 20 ms late, the handover cap.)
+
+Rules that keep it safe: only strictly better priority preempts (same priority does not); the boot thread (the host's own loop) neither
+preempts nor is preempted; no preemption with interrupts masked (`sceKernelCpuSuspendIntr`), while a callback or an interrupt handler
+runs, or inside any host-to-guest call but the thread's own entry (`psp_host_call_depth() > 1`, the firmware call is half-way in
+those); never with `EMOTIONALSENSE_CLOCK=virtual`, so the deterministic tests are the same program as before. The longest holds that
+remain are firmware calls (an HLE call is never interrupted) and the boot sequence.
+
+Measured on a PC (Ryzen, real clock, `gameplay_fast`, `EMOTIONALSENSE_PERF=1`, the dummy audio driver, which does consume in real time):
+audio underruns over the run 2 to 3 without it (3 runs), 0 with it (3 runs); with the Vulkan renderer 4 and 0; `hold_max_ms` after the
+boot sequence 130 ms without, 12 to 15 ms with; 30 to 40 preemptions a second in the transitions, 0 in play. The save is the same, and
+with the virtual clock the 250/300/500/600 captures are byte-identical to the build without it. The loading itself takes as long or a
+frame longer (the longest frame of a transition 333 ms, in two runs 400 ms): the sound threads now use part of the time the loader had.
+
 ### Texture hash cache and write tracking
 
 The Vulkan renderer keys its texture cache (and the dump and the pack) by a hash of every byte of the texture. A draw asks

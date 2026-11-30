@@ -135,6 +135,8 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.2.0-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_MIN_DELAY_US=<us>` | experimental, off: a guest `sceKernelDelayThread` shorter than this really lasts this long (up to 5000) | fewer host wakeups; see "Performance log" |
 | `EMOTIONALSENSE_HOST_TICK_US=<us>` | experimental, off: how long the host's main loop (the speed, buttons, fever and score hooks) really waits between ticks (400 to 5000, default 400) | same |
 | `EMOTIONALSENSE_BATON=targeted` | experimental, off: the baton wakes one waiting thread per release instead of broadcasting | changes which thread runs next (the virtual-clock speed check fails with it); see `technical.md` |
+| `EMOTIONALSENSE_PREEMPT=0` | turns off preemption at loop back-edges (on by default with a real clock; never active with `EMOTIONALSENSE_CLOCK=virtual`) | a guest thread that computes for long (loading a song) no longer keeps the sound threads waiting; see `technical.md` |
+| `EMOTIONALSENSE_PREEMPT_US=<us>` | how long a thread may hold the CPU before a waiting thread of better priority asks it to yield (200 to 100000, default 3000) | |
 | `EMOTIONALSENSE_PIN=<cpu,cpu...>` or `big` | keep every guest thread on those cores (`big` = the highest max frequency, plus the next tier when there is a single prime core); the log says what the system accepted | off by default; a test on a phone, not a setting |
 | `EMOTIONALSENSE_AUDIO_AHEAD_MS` | guest audio slack (A/B override) | default 0 |
 | `EMOTIONALSENSE_CRASH_TEST` | `segv`, `abort`, `guest` or `hang`: provokes that failure about two seconds into the game, to test the crash report | see "Crash reports" below |
@@ -153,6 +155,10 @@ perf[110]: vblank/s=60.0 switches/s=8895 parks/s=8895 park_to/s=8895 baton_wake/
 - `switches/s`, `parks/s`: CPU handovers between guest threads (every park is one); `park_to/s`: parks that ended by their own timeout
   instead of by a wakeup; `baton_wake/s` and `baton_useless/s`: host threads woken from the baton condition, and the ones that found
   the baton taken again. `handover_wait/s`: parks that let another thread go first.
+- `preempt/s`: times a guest thread gave the CPU at a loop back-edge to a thread of better priority that had been waiting (see
+  `EMOTIONALSENSE_PREEMPT`); `hold_max_ms`: the longest a thread kept the CPU without handing it over, in that second. A loading
+  screen with `hold_max_ms` of 100 or more and audio underruns is the case the preemption exists for; with it on the number stays
+  near the preemption limit (3 ms) plus the longest firmware call.
 - `present=direct|copy shown/s present_ms wait_ms ov_rb/s`: the present mode, frames the direct present showed per second, the presenter's
   mean time per frame (CPU work, the lock, acquire and the present call) and the part of it spent waiting (fences, acquire, the present
   call: with FIFO the vsync wait lands here), and frames a second read back from the GPU for the overlay that patches the frame. All
