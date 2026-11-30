@@ -124,6 +124,7 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.2.0-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_VSYNC` | `0` turns the window's vsync off | with the direct present: MAILBOX or IMMEDIATE instead of FIFO |
 | `EMOTIONALSENSE_VK_PRESENT` | `direct` or `copy`: how the Vulkan renderer shows the frame | default `direct` on Android, `copy` elsewhere; see "Direct present" in `technical.md`. `renderer.log` says which was asked for and which runs |
 | `EMOTIONALSENSE_VK_PRESENT_SHOT=<file.ppm>:<vblank>` | direct present: writes the swapchain image of that frame (or `<prefix>:<v>,<v>,...` as `<prefix>_<v>.ppm`) | a test aid: what the window shows |
+| `EMOTIONALSENSE_VK_INFLIGHT` | direct present: `0` waits for the GPU at every batch (the old behaviour), `2`/`3` the frames in flight (default 3) | a test aid; compare `gpu_wait_ms/s` in the performance log |
 | `EMOTIONALSENSE_VK_PRESENT_FAIL=1` | direct present: pretend its setup failed | a test of the fallback to the copy path |
 | `EMOTIONALSENSE_RENDERER` | initial renderer, like `--renderer` | |
 | `EMOTIONALSENSE_DATA` | data folder, like `--data` | |

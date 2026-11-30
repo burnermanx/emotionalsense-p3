@@ -16,6 +16,9 @@ build the rest from your own disc.
   with the frame rate, CPU handovers between guest threads, audio underruns and queue depth, plus the firmware calls and threads
   that cause the most handovers; on Android it goes to logcat and to `logs/perf.log`, and the launcher can share it with
   `renderer.log` (system share sheet, no new permission).
+- Vulkan direct present (default on Android): up to three frames in flight. The guest thread no longer waits for the GPU after every batch
+  (it waited ~45-110 ms per second on a PC), only when it reuses the slot three submits back; the PC default (copy) is unchanged.
+  `EMOTIONALSENSE_VK_INFLIGHT=0` restores the wait.
 - Android: guest threads get a better priority and a 1 ns timer slack, a Performance Hint (ADPF) session reports each frame's
   work against the 16.68 ms target (API 33+), and the logs say what the system accepted.
 - Experimental, off by default: `EMOTIONALSENSE_MIN_DELAY_US`, `EMOTIONALSENSE_HOST_TICK_US` (fewer thread wakeups) and

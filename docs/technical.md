@@ -264,6 +264,17 @@ the scaled frame's read-back at 2x the same again). The direct present removes i
   the 1x upload of the guest framebuffer and depth buffer and the write-back to guest VRAM are off (`RESIDENT` in the code). A
   capture (`EMOTIONALSENSE_SHOT`, `--capture`, F12) or `TRACE_FPS` reads the frame back on demand (`vk_frame`).
   The frame shown is the one just completed, the copy path shows the one before it (see below).
+- **Frames in flight.** With the direct present `vk_flush` records, submits and goes on (`g_nfl` = 3 slots; `EMOTIONALSENSE_VK_INFLIGHT=0`
+  restores the old wait, `=2` uses two). Slot `k = seq % 3` owns a command buffer, a fence, an occlusion query, a third of the vertex
+  buffer and a third of the texture staging (12 MB each); the guest waits for a slot's fence (`fl_retire`) only when it is about to
+  fill that slot again, three submits later, and that wait is what `gpu_wait_ms/s` counts. The pixel count is read then, without the
+  wait bit (it is a diagnostic). What is shared and how it is kept right: the colour and depth targets persist, so every batch starts
+  with a memory barrier (colour/depth writes and the publish copy's transfer read, before this batch's attachment accesses); a texture
+  image re-uploaded while an earlier batch may still sample it gets a fragment-shader to transfer execution dependency in the upload
+  barrier (one queue, so the order of submission is the order of execution); an image is destroyed (a texture slot reused with another
+  size) only after `fl_retire(gpu_seq)`, `gpu_seq` being the last submit that used it. Anything that reads on the CPU (`vk_copy_frame`:
+  captures, `TRACE_FPS`, the non-direct path after a lost surface) retires every pending submit first. Without the direct present
+  there is one slot and each submit is retired at once, as before (the PC default does not change).
 - **Overlay.** The host overlay (exit dialog, speed label) draws into a CPU buffer. Drawn over black and again over white it
   gives colour x coverage and the coverage, i.e. premultiplied RGBA; that is uploaded to an overlay texture only when it differs
   from the last one and drawn over the picture with one textured quad (blend ONE, ONE_MINUS_SRC_ALPHA; shaders
