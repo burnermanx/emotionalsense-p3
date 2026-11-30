@@ -37,6 +37,7 @@ build the rest from your own disc.
   memory (as at 2x and up); a failure at any step falls back to the copy path and says why in `renderer.log`. The presenter
   sleeps on a condition (a frame, a resize, the window closing) with no timed polling; the performance log shows the present
   mode, frames shown per second and the presenter's time per frame.
+- Android: the launcher keeps the screen on while it prepares the game (extraction and compilation).
 - Android: the two analog touch buttons (A◄, A►) are now one slider for the PSP stick, left/right only: drag the knob, the
   stick follows the finger past a small dead zone and returns to the centre on release.
 - Android: the touch controls no longer blink or vanish during play. They are drawn by the CPU on their own half-size surface

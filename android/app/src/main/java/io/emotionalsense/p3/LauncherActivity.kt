@@ -1109,6 +1109,10 @@ class LauncherActivity : Activity() {
 
     private fun refreshUiState() {
         val busy = isBusy.get()
+        // While preparing (minutes of extraction and compilation) the screen stays on, so the phone
+        // does not sleep and throttle or pause the work.
+        if (busy) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val status = ModuleState.evaluate(this)
         val hasKit = File(filesDir, "kit/kit_manifest.json").isFile
 
