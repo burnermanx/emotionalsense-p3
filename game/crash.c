@@ -118,7 +118,9 @@ static void ap_time(void) {
 /* ---- modules (build-id) --------------------------------------------------------------------- */
 
 typedef struct { char path[256]; uintptr_t base, lo, hi; char id[72]; } mod_t;
-static mod_t g_mod[24];
+/* Android maps well over a hundred system libraries before the game module: a short table missed it. */
+static mod_t g_mod[256];
+static uintptr_t g_native_lr;   /* the caller of the faulting function (aarch64 x30), when known */
 static int g_nmod;
 
 static const mod_t *mod_of(uintptr_t a) {
@@ -245,6 +247,13 @@ static void report_body(const char *kind, const char *detail, uintptr_t fault_ad
         const mod_t *m = mod_of(native_pc);
         if (m) { ap_c(' '); ap_scrub(base_name(m->path), 80); ap_c('+'); ap_x(native_pc - m->base, 8); }
         ap_c('\n');
+        if (g_native_lr) {
+            ap_s("native lr: ");
+            ap_x(g_native_lr, 16);
+            const mod_t *ml = mod_of(g_native_lr);
+            if (ml) { ap_c(' '); ap_scrub(base_name(ml->path), 80); ap_c('+'); ap_x(g_native_lr - ml->base, 8); }
+            ap_c('\n');
+        }
     }
 
     /* guest */
@@ -618,6 +627,9 @@ static void on_signal(int sig, siginfo_t *si, void *uc) {
     int nf = 0;
 #if defined(__GLIBC__) && !defined(__ANDROID__)
     nf = backtrace(frames, 64);
+#endif
+#if defined(__aarch64__)
+    if (uc) g_native_lr = (uintptr_t)((ucontext_t *)uc)->uc_mcontext.regs[30];
 #endif
     char det[48];
     snprintf(det, sizeof det, "signal %d", sig);
