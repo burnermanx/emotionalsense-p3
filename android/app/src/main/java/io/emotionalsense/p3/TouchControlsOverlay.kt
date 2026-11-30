@@ -52,7 +52,7 @@ class TouchControlsOverlay @JvmOverloads constructor(
     private fun renderNow() {
         val h = holder
         if (!h.surface.isValid || width <= 0) return
-        val key = "$width x $height $padEnabled $controlsHidden ${activePointers.values.toSortedSet()}"
+        val key = "$width x $height $padEnabled $controlsHidden ${activePointers.values.toSortedSet()} ${(sliderPos * 16f).toInt()}"
         if (!renderForced && key == lastRendered) return
         val canvas = try {
             h.lockCanvas()
@@ -102,8 +102,7 @@ class TouchControlsOverlay @JvmOverloads constructor(
 
     private enum class Action {
         BUTTON,
-        ANALOG_LEFT,
-        ANALOG_RIGHT,
+        ANALOG_SLIDER,
         TOGGLE_VISIBILITY,
         OPEN_SETTINGS
     }
@@ -130,6 +129,11 @@ class TouchControlsOverlay @JvmOverloads constructor(
     private var lastLy = -1
     private var lastTriggers = -1
 
+    // The analog slider (PSP stick, left/right only): the pointer that grabbed it and its position,
+    // -1 (full left) .. 1 (full right). It follows that finger even outside the track.
+    private var sliderPointer = -1
+    private var sliderPos = 0f
+
     private val controls = listOf(
         Control("L", "L", Action.BUTTON, PSP_CTRL_LTRIGGER, Color.WHITE, isRound = false),
         Control("R", "R", Action.BUTTON, PSP_CTRL_RTRIGGER, Color.WHITE, isRound = false),
@@ -139,8 +143,7 @@ class TouchControlsOverlay @JvmOverloads constructor(
         Control("DOWN", "▼", Action.BUTTON, PSP_CTRL_DOWN, Color.WHITE, isRound = false),
         Control("LEFT", "◄", Action.BUTTON, PSP_CTRL_LEFT, Color.WHITE, isRound = false),
         Control("RIGHT", "►", Action.BUTTON, PSP_CTRL_RIGHT, Color.WHITE, isRound = false),
-        Control("AL", "A◄", Action.ANALOG_LEFT, 0, Color.parseColor("#FF7A59"), isRound = true),
-        Control("AR", "A►", Action.ANALOG_RIGHT, 0, Color.parseColor("#FF7A59"), isRound = true),
+        Control("AX", "", Action.ANALOG_SLIDER, 0, Color.parseColor("#FF7A59"), isRound = false),
         Control("TRI", "△", Action.BUTTON, PSP_CTRL_TRIANGLE, Color.parseColor("#4CD9A6"), isRound = true),
         Control("CIR", "○", Action.BUTTON, PSP_CTRL_CIRCLE, Color.parseColor("#F06A6A"), isRound = true),
         Control("CRO", "✕", Action.BUTTON, PSP_CTRL_CROSS, Color.parseColor("#6BA8FF"), isRound = true),
@@ -270,8 +273,7 @@ class TouchControlsOverlay @JvmOverloads constructor(
         // Horizontal analog buttons for DJMAX analog notes
         val aSize = unit * 1.05f
         val aY = h - margin - aSize / 2f
-        setControl("AL", dCx + unit * 2.25f, aY, aSize, aSize)
-        setControl("AR", dCx + unit * 3.55f, aY, aSize, aSize)
+        setControl("AX", dCx + unit * 2.9f, aY, unit * 2.5f, aSize)
 
         // Right face buttons (PlayStation diamond)
         val fCx = w - margin - unit * 2.1f
@@ -328,7 +330,9 @@ class TouchControlsOverlay @JvmOverloads constructor(
                 canvas.drawRoundRect(c.rect, corner, corner, strokePaint)
             }
 
-            if (c.action == Action.OPEN_SETTINGS) {
+            if (c.action == Action.ANALOG_SLIDER) {
+                drawSlider(canvas, c, pressed, unit)
+            } else if (c.action == Action.OPEN_SETTINGS) {
                 drawGearIcon(canvas, c.rect.centerX(), c.rect.centerY(), minOf(c.rect.width(), c.rect.height()) * 0.28f, pressed)
             } else {
                 textPaint.color = Color.argb(if (pressed) 255 else 200, 255, 255, 255)
@@ -338,6 +342,26 @@ class TouchControlsOverlay @JvmOverloads constructor(
                 canvas.drawText(label, c.rect.centerX(), baseline, textPaint)
             }
         }
+    }
+
+    private fun drawSlider(canvas: Canvas, c: Control, pressed: Boolean, unit: Float) {
+        val r = c.rect.height() * 0.42f
+        val travel = c.rect.width() / 2f - c.rect.height() / 2f
+        textPaint.color = Color.argb(if (pressed) 230 else 170, 255, 255, 255)
+        textPaint.textSize = minOf(c.rect.height() * 0.36f, unit * 0.4f)
+        val baseline = c.rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText("◄", c.rect.left + c.rect.height() * 0.32f, baseline, textPaint)
+        canvas.drawText("►", c.rect.right - c.rect.height() * 0.32f, baseline, textPaint)
+        val kx = c.rect.centerX() + sliderPos * travel
+        fillPaint.color = Color.argb(if (pressed) 200 else 120, Color.red(c.accentColor), Color.green(c.accentColor),
+                                     Color.blue(c.accentColor))
+        canvas.drawCircle(kx, c.rect.centerY(), r, fillPaint)
+        canvas.drawCircle(kx, c.rect.centerY(), r, strokePaint)
+    }
+
+    private fun sliderValue(c: Control, x: Float): Float {
+        val travel = (c.rect.width() / 2f - c.rect.height() / 2f).coerceAtLeast(1f)
+        return ((x - c.rect.centerX()) / travel).coerceIn(-1f, 1f)
     }
 
     private fun drawGearIcon(canvas: Canvas, cx: Float, cy: Float, radius: Float, pressed: Boolean) {
@@ -389,10 +413,14 @@ class TouchControlsOverlay @JvmOverloads constructor(
                 if (hit != null) {
                     if (hit.action == Action.TOGGLE_VISIBILITY) {
                         controlsHidden = !controlsHidden
-                        if (controlsHidden) activePointers.clear()
+                        if (controlsHidden) { activePointers.clear(); sliderPointer = -1; sliderPos = 0f }
                         emitState()
                         requestRender()
                         return true
+                    }
+                    if (hit.action == Action.ANALOG_SLIDER) {
+                        sliderPointer = pid
+                        sliderPos = sliderValue(hit, event.getX(idx))
                     }
                     activePointers[pid] = hit.id
                 }
@@ -401,12 +429,17 @@ class TouchControlsOverlay @JvmOverloads constructor(
                 for (i in 0 until event.pointerCount) {
                     val pid = event.getPointerId(i)
                     val cur = activePointers[pid]
+                    if (pid == sliderPointer) {
+                        sliderPos = sliderValue(controls.first { it.id == "AX" }, event.getX(i))
+                        continue
+                    }
                     if (cur == "TOGGLE") continue
                     val hit = hitTest(event.getX(i), event.getY(i))
                     if (cur == "SETTINGS") {
                         if (hit?.id != "SETTINGS") activePointers.remove(pid)
                     } else if (padEnabled && !controlsHidden) {
-                        if (hit != null && hit.action != Action.TOGGLE_VISIBILITY && hit.action != Action.OPEN_SETTINGS) {
+                        if (hit != null && hit.action != Action.TOGGLE_VISIBILITY && hit.action != Action.OPEN_SETTINGS &&
+                            hit.action != Action.ANALOG_SLIDER) {
                             activePointers[pid] = hit.id
                         } else {
                             activePointers.remove(pid)
@@ -418,6 +451,10 @@ class TouchControlsOverlay @JvmOverloads constructor(
                 val idx = event.actionIndex
                 val pid = event.getPointerId(idx)
                 val prevId = activePointers.remove(pid)
+                if (pid == sliderPointer) {
+                    sliderPointer = -1
+                    sliderPos = 0f
+                }
                 if (prevId == "SETTINGS") {
                     val hit = hitTest(event.getX(idx), event.getY(idx))
                     if (hit?.id == "SETTINGS") {
@@ -430,6 +467,8 @@ class TouchControlsOverlay @JvmOverloads constructor(
             }
             MotionEvent.ACTION_CANCEL -> {
                 activePointers.clear()
+                sliderPointer = -1
+                sliderPos = 0f
             }
         }
 
@@ -440,30 +479,29 @@ class TouchControlsOverlay @JvmOverloads constructor(
 
     fun resetState() {
         activePointers.clear()
+        sliderPointer = -1
+        sliderPos = 0f
         emitState()
         requestRender()
     }
 
     private fun emitState() {
         var buttons = 0
-        var aLeft = false
-        var aRight = false
+        var lx = 128
         if (padEnabled && !controlsHidden) {
             val activeIds = activePointers.values.toSet()
             for (c in controls) {
                 if (c.id !in activeIds) continue
                 when (c.action) {
                     Action.BUTTON -> buttons = buttons or c.bit
-                    Action.ANALOG_LEFT -> aLeft = true
-                    Action.ANALOG_RIGHT -> aRight = true
+                    Action.ANALOG_SLIDER -> {
+                        // A small dead zone in the middle; past it the stick follows the finger.
+                        val v = sliderPos
+                        lx = if (kotlin.math.abs(v) < 0.15f) 128 else (128f + v * 127.5f).toInt().coerceIn(0, 255)
+                    }
                     Action.TOGGLE_VISIBILITY, Action.OPEN_SETTINGS -> {}
                 }
             }
-        }
-        val lx = when {
-            aLeft && !aRight -> 0
-            aRight && !aLeft -> 255
-            else -> 128
         }
         val ly = 128
         val triggers = 0
