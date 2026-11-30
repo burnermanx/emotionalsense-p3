@@ -32,8 +32,9 @@ build the rest from your own disc.
   memory (as at 2x and up); a failure at any step falls back to the copy path and says why in `renderer.log`. The presenter
   sleeps on a condition (a frame, a resize, the window closing) with no timed polling; the performance log shows the present
   mode, frames shown per second and the presenter's time per frame.
-- Android: the touch controls ask for a redraw on every event that could leave the window without them (layout, visibility,
-  focus, the surface below, memory trims) and once a second, and log those events (`overlay: ...` in logcat).
+- Android: the touch controls no longer blink or vanish during play. They are drawn by the CPU on their own half-size surface
+  above the game, only when what they show changes; on an Adreno 512 every GPU-drawn buffer of the app's interface came
+  out one with the controls and one empty. Lifecycle events still ask for a redraw and are logged (`overlay: ...` in logcat).
 
 ### Changed
 

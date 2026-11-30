@@ -4,10 +4,14 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.util.Log
 import android.view.MotionEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import kotlin.math.cos
 import kotlin.math.sin
@@ -15,7 +19,71 @@ import kotlin.math.sin
 class TouchControlsOverlay @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
-) : View(context, attrs) {
+) : SurfaceView(context, attrs), SurfaceHolder.Callback {
+
+    // The controls live on their own surface above the game's (media overlay), drawn by the CPU, not
+    // in the activity window: on the Zenfone Max Pro M1 (Adreno 512, Android 12) every GPU-drawn
+    // buffer of this process's UI (the window, then a hardware canvas) came out one with the controls
+    // and one empty, so the pad blinked or vanished until a touch changed it. A software canvas does
+    // not. To keep its cost off the game, the surface is half the view's size (the compositor scales
+    // it) and is drawn again only when what it shows changes.
+    init {
+        setZOrderMediaOverlay(true)
+        holder.setFormat(PixelFormat.TRANSLUCENT)
+        holder.addCallback(this)
+    }
+
+    private var renderQueued = false
+    private var renderForced = false
+    private var lastRendered = ""
+    private val renderTask = Runnable {
+        renderQueued = false
+        renderNow()
+    }
+
+    /** Coalesced redraw on the UI thread; without [force] it is skipped when the picture would not change. */
+    private fun requestRender(force: Boolean = false) {
+        if (force) renderForced = true
+        if (renderQueued) return
+        renderQueued = true
+        post(renderTask)
+    }
+
+    private fun renderNow() {
+        val h = holder
+        if (!h.surface.isValid || width <= 0) return
+        val key = "$width x $height $padEnabled $controlsHidden ${activePointers.values.toSortedSet()}"
+        if (!renderForced && key == lastRendered) return
+        val canvas = try {
+            h.lockCanvas()
+        } catch (e: Exception) {
+            null
+        } ?: return
+        try {
+            canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            val s = canvas.width.toFloat() / width.toFloat()
+            canvas.scale(s, s)
+            drawControls(canvas)
+            lastRendered = key
+            renderForced = false
+        } finally {
+            h.unlockCanvasAndPost(canvas)
+        }
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        note("own surface created")
+        requestRender(true)
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        requestRender(true)
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        removeCallbacks(renderTask)
+        renderQueued = false
+    }
 
     companion object {
         const val PSP_CTRL_SELECT = 0x0001
@@ -97,24 +165,10 @@ class TouchControlsOverlay @JvmOverloads constructor(
             emitState()
         }
         layoutControls(width.toFloat(), height.toFloat())
-        invalidate()
+        requestRender()
     }
 
-    // Round 38d (D4): the controls were reported to vanish during a song and come back at the next
-    // touch, i.e. the view kept its state but its drawing was lost (the touch calls invalidate()). The
-    // trigger is not known (nothing physical is connected; the SDL surface below changes owner with
-    // the direct present), so every event that could leave the window without our pixels asks for a
-    // redraw, logs itself (logcat tag EmotionalSense: "overlay: ..."), and a once-a-second heartbeat
-    // redraws regardless, which bounds the gap if some other event is the cause.
-    private var heartbeats = 0L
-    private val heartbeat = object : Runnable {
-        override fun run() {
-            heartbeats++
-            invalidate()
-            postDelayed(this, 1000L)
-        }
-    }
-
+    // Lifecycle events log themselves (logcat tag EmotionalSense: "overlay: ...") and ask for a full render.
     private fun note(what: String) {
         Log.i("EmotionalSense", "overlay: $what (${width}x$height, visibility $visibility, pad $padEnabled, hidden $controlsHidden)")
     }
@@ -122,58 +176,51 @@ class TouchControlsOverlay @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         note("attached")
-        removeCallbacks(heartbeat)
-        postDelayed(heartbeat, 1000L)
-        invalidate()
-    }
-
-    override fun onDetachedFromWindow() {
-        removeCallbacks(heartbeat)
-        note("detached after $heartbeats heartbeats")
-        super.onDetachedFromWindow()
+        requestRender(true)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         if (changed) note("layout")
-        invalidate()
+        requestRender(true)
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         note("visibility changed")
-        invalidate()
+        requestRender(true)
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
         note("window visibility $visibility")
-        invalidate()
+        requestRender(true)
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
         note("window focus $hasWindowFocus")
-        invalidate()
+        requestRender(true)
     }
 
     override fun onWindowSystemUiVisibilityChanged(visible: Int) {
         super.onWindowSystemUiVisibilityChanged(visible)
         note("system ui visibility $visible")
-        invalidate()
+        requestRender(true)
     }
 
     /** Called by the activity for events the view cannot see itself (the surface below, memory trims). */
     fun redraw(why: String) {
         note(why)
-        postInvalidate()
+        post { requestRender(true) }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         layoutControls(w.toFloat(), h.toFloat())
+        holder.setFixedSize((w / 2).coerceAtLeast(1), (h / 2).coerceAtLeast(1))
         note("size changed from ${oldw}x$oldh")
-        invalidate()
+        requestRender(true)
     }
 
     private fun layoutControls(w: Float, h: Float) {
@@ -243,8 +290,7 @@ class TouchControlsOverlay @JvmOverloads constructor(
         return true
     }
 
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
+    private fun drawControls(canvas: Canvas) {
         val pressedIds = activePointers.values.toSet()
         val unit = minOf(width / 16f, height / 9f).coerceAtLeast(1f)
         strokePaint.strokeWidth = (unit * 0.045f).coerceAtLeast(2f)
@@ -345,7 +391,7 @@ class TouchControlsOverlay @JvmOverloads constructor(
                         controlsHidden = !controlsHidden
                         if (controlsHidden) activePointers.clear()
                         emitState()
-                        invalidate()
+                        requestRender()
                         return true
                     }
                     activePointers[pid] = hit.id
@@ -376,7 +422,7 @@ class TouchControlsOverlay @JvmOverloads constructor(
                     val hit = hitTest(event.getX(idx), event.getY(idx))
                     if (hit?.id == "SETTINGS") {
                         emitState()
-                        invalidate()
+                        requestRender()
                         onSettingsClicked?.invoke()
                         return true
                     }
@@ -388,14 +434,14 @@ class TouchControlsOverlay @JvmOverloads constructor(
         }
 
         emitState()
-        invalidate()
+        requestRender()
         return true
     }
 
     fun resetState() {
         activePointers.clear()
         emitState()
-        invalidate()
+        requestRender()
     }
 
     private fun emitState() {
