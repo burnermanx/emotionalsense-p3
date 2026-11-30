@@ -379,13 +379,17 @@ object RecompPipeline {
         log("Compiling ${cFiles.size} C files with $clangBin ($jobs parallel workers)...")
 
         val hdrDigest = hashDirHeaders(File(kitDir, "include"))
+        // -fno-semantic-interposition: the game is one .so; calls between its functions need not
+        // allow interposition, so the compiler may call (and inline) them directly.
+        val genCflags = listOf("-fPIC", "-O2", "-fno-semantic-interposition", "-DNDEBUG", "-std=gnu11", "-w")
         val compiledObjs = ArrayList<File>(cFiles.size)
         val pending = ArrayList<Triple<File, File, String>>()
 
         for (src in cFiles) {
             val obj = File(objDir, "${src.name}.o")
             compiledObjs.add(obj)
-            val stamp = sha256Hex(src.readBytes(), hdrDigest, clangTarget.toByteArray(), KIT_FORMAT_STAMP.toByteArray())
+            val stamp = sha256Hex(src.readBytes(), hdrDigest, clangTarget.toByteArray(), KIT_FORMAT_STAMP.toByteArray(),
+                                  genCflags.joinToString(" ").toByteArray())
             val shaFile = File(objDir, "${src.name}.o.sha")
             if (!force && obj.isFile && shaFile.isFile && shaFile.readText() == stamp) {
                 continue
@@ -409,7 +413,7 @@ object RecompPipeline {
                             "-resource-dir=$clangResDir",
                             "--sysroot=$sysrootDir",
                             "-isystem", sysIncludeDir,
-                            "-c", "-fPIC", "-O2", "-DNDEBUG", "-std=gnu11", "-w",
+                            "-c", *genCflags.toTypedArray(),
                             "-I", kitInclude,
                             "-I", genInclude,
                             src.absolutePath,
@@ -463,6 +467,9 @@ object RecompPipeline {
             add("-m")
             add(lldEmulation)
             add("-shared")
+            // Bind calls to functions defined in the game itself directly, not through the PLT
+            // (the recompiled code is tens of thousands of such calls).
+            add("-Bsymbolic-functions")
             add("-z")
             add("max-page-size=16384")
             add("-z")
