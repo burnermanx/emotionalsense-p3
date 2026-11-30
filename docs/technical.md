@@ -176,6 +176,14 @@ smooths everything and is the better-looking choice for the art too. Whole-pixel
 only when the window is an exact multiple of the frame, so a 1088-tall 4x
 frame on a 1080p screen is scaled by aspect instead of losing its bottom rows.
 
+Bilinear in the Vulkan fragment shader (`psprecomp/shaders/psp.frag`) has two paths. At 1x it is spelled out with
+`texelFetch` (four taps, wrap per axis, per-channel rounding) so it matches the software renderer byte for byte. Above 1x
+the software renderer cannot be the reference (it only draws 1x), so the shader uses the sampler (`texture()` on a LINEAR,
+REPEAT sampler; clamp is done by pulling the coordinate to the centres of the edge texels, repeat is the sampler's, equal to
+`& (w-1)` for power-of-two sizes). The result differs from the manual path by rounding only (the sampler's weights have 8
+fractional bits); it saved ~2 ms of GPU time per frame on an Adreno 512 at 2x. `EMOTIONALSENSE_VK_HW_LINEAR=0` keeps the manual
+path at any scale.
+
 ### The baton and thread wakeups (round 38)
 
 Guest threads are host threads, and the CPU is handed between them by a baton (`psprecomp/src/hle/threadman.c`): whoever

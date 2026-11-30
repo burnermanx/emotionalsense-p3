@@ -10,6 +10,11 @@ build the rest from your own disc.
 
 ## [Unreleased]
 
+### Changed
+
+- Vulkan renderer: above 1x the bilinear filter uses the GPU's sampler instead of four manual texel reads (at 1x it is unchanged, byte for
+  byte). The picture differs only by rounding; the GPU time per frame drops on a mobile GPU.
+
 ### Added
 
 - Vulkan direct present: the overlay that reads the frame (the speed pill and badge on the song list, the pause pill) now reads only the
