@@ -623,6 +623,11 @@ int main(int argc, char **argv) {
         psp_fatal("could not open a window\n");
         return 1;
     }
+#ifdef __ANDROID__
+    /* Phones run auto at 1x: 2x and up multiply the GPU's work and slowed a mid-range Adreno (512) well
+     * below full speed. The launcher's option still asks for more. */
+    if (!internal_scale) internal_scale = 1;
+#endif
     if (!internal_scale) {
         int h = psp_window_height();
         int n = h > 0 ? (h + 271) / 272 : 1;
