@@ -582,6 +582,34 @@ int es_speed_ui_needs_frame(void)
     return scene == 3 && atomic_load(&g_paused_for) >= 20;
 }
 
+/* Where es_speed_ui_overlay (and the label, es_speed_overlay) read the frame, in 480x272 units, for the
+ * direct present (psp_window_set_overlay_rects): it reads those and nothing else, and sees zero elsewhere.
+ * Same conditions as es_speed_ui_overlay above. Returns the number of rectangles (x0, y0, x1, y1, exclusive).
+ *  - the pill (scene 2): the scan along row 15 from x 391 stops within 60 units of it, so 64 either side,
+ *    and the patch is rows 15..27;
+ *  - the list's badge (scene 2): P_LIST_DIGIT and P_LIST_CAP, columns 9..40 (the clean columns and the
+ *    signature), rows 205..229 (signature row 206);
+ *  - the pause pill (scene 3): the same, around x 134, rows 141..153;
+ *  - the label (any scene): its 92 x 24 rectangle at the top left. */
+int es_speed_ui_rects(int (*r)[4], int max)
+{
+    int n = 0;
+    if (!djmax_speed_respect || djmax_mission_active() || max < 3) return 0;
+    const int scene = (int)psp_scene_now();
+    if (scene == 2) {
+        if (atomic_load(&g_pill_vb) != 0) { r[n][0] = 327; r[n][1] = 14; r[n][2] = 456; r[n][3] = 30; n++; }
+        if (atomic_load(&g_badge_vb) != 0) { r[n][0] = 8; r[n][1] = 204; r[n][2] = 42; r[n][3] = 231; n++; }
+    } else if (scene == 3 && atomic_load(&g_paused_for) >= 20) {
+        r[n][0] = 70; r[n][1] = 140; r[n][2] = 200; r[n][3] = 156; n++;
+    }
+    unsigned long long l = atomic_load(&g_label_vb);
+    if (l) {
+        long long t = (long long)psp_display_vblanks() - (long long)(l - 1);
+        if (t >= 0 && t < LABEL_HOLD + LABEL_FADE) { r[n][0] = 0; r[n][1] = 0; r[n][2] = 92; r[n][3] = 24; n++; }
+    }
+    return n;
+}
+
 /* ---- the label ---------------------------------------------------------------- */
 
 /* The window's overlay: "AV 2.3" over the frame, where and for as long as the game's own speed sprite

@@ -74,6 +74,8 @@ void djmax_speed_set_dir(const char *dir);
 int es_speed_overlay(uint32_t *px, int w, int h);
 int es_speed_ui_overlay(uint32_t *px, int w, int h);
 int es_speed_ui_needs_frame(void);
+int es_speed_ui_rects(int (*r)[4], int max);
+int es_exit_is_open(void);
 int es_exit_overlay(uint32_t *px, int w, int h);
 extern int djmax_score_respect;   /* score.c */
 void djmax_score_sample(uint32_t sum, uint32_t count);
@@ -274,6 +276,13 @@ static int es_overlay_all(uint32_t *px, int w, int h) {
     int c = es_speed_ui_overlay(px, w, h);
     int b = es_exit_overlay(px, w, h);
     return a | b | c;
+}
+
+/* Where the overlay above reads the frame (the direct present reads only that from the GPU). The exit
+ * dialog dims all of it: 0 = anywhere. */
+static int es_overlay_rects(int (*r)[4], int max) {
+    if (es_exit_is_open()) return 0;
+    return es_speed_ui_rects(r, max);
 }
 
 /* Respect scoring: remember the judge's weight sum and count while a song is
@@ -543,6 +552,7 @@ int main(int argc, char **argv) {
         es_exit_init(cross);
         psp_window_set_overlay(es_overlay_all);     /* exit dialog + speed label, one slot */
         psp_window_set_overlay_needs_frame(es_speed_ui_needs_frame);   /* the one overlay that reads the frame */
+        psp_window_set_overlay_rects(es_overlay_rects);                /* ... and where it reads it */
     }
     psp_io_set_root(data);           /* disc0:/ -> <data>/disc, ms0:/ -> <data>/ms */
     {   /* Optional 1.02 data update: <data>/update/DATA.TPA; EMOTIONALSENSE_UPDATE=0 turns it off. */

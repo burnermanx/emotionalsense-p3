@@ -274,6 +274,9 @@ static void draw_text(uint32_t *px, int w, int h, const es_exit_text *t, float c
 }
 
 /* The overlay: called by the present thread. Returns 1 when it drew. */
+/* The dialog is on screen (it dims the whole frame). */
+int es_exit_is_open(void) { return atomic_load(&g_open); }
+
 int es_exit_overlay(uint32_t *px, int w, int h) {
     if (!atomic_load(&g_open)) return 0;
     int s = w / 480;

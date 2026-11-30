@@ -156,6 +156,14 @@ perf[110]: vblank/s=60.0 switches/s=8895 parks/s=8895 park_to/s=8895 baton_wake/
   mean time per frame (CPU work, the lock, acquire and the present call) and the part of it spent waiting (fences, acquire, the present
   call: with FIFO the vsync wait lands here), and frames a second read back from the GPU for the overlay that patches the frame. All
   zero with `copy`.
+  `ov_rb/s` counts frames where the overlay's rectangles (or, without them, the whole frame) were read.
+- `pub_wait_ms/s`: milliseconds a second the guest thread waited for the previous publish copy, i.e. for the GPU to finish the frame
+  before (not part of `gpu_wait_ms/s`, which is the submit slots).
+- `gpu_ms/frame upload=a/m batch=... publish=... blit=... overlay=... (avg/max)`: GPU time per guest frame by stage (average over the
+  frames of that second / largest single measurement), from timestamp queries; needs `timestampValidBits` (the start of the
+  Vulkan log says `timestamps: N valid bits, X ns per tick`); `upload` = texture uploads and barriers of the batches, `batch` = the
+  render passes (the sum over the frame's batches), `publish` = the copy into the front image, `blit` = the presenter's overlay
+  upload, bar clear and blit, `overlay` = the overlay quad. Zero with `copy`, except the batches.
 - audio: blocks the guest delivered per second, underruns (total, and since the previous line), device callbacks per second, the
   longest gap between two callbacks, and the fullest and emptiest ring in milliseconds.
 

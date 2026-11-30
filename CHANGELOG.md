@@ -12,6 +12,11 @@ build the rest from your own disc.
 
 ### Added
 
+- Vulkan direct present: the overlay that reads the frame (the speed pill and badge on the song list, the pause pill) now reads only the
+  few rectangles it needs from the GPU and uploads only those, instead of reading, copying and comparing the whole frame every presentation
+  (2 MB at 2x, ~100 MB/s on an Adreno 512). The picture is identical.
+- Performance log: `pub_wait_ms/s` (the guest thread waiting for the GPU to finish the previous frame) and `gpu_ms/frame` (GPU time per
+  stage, average and maximum, from timestamp queries) for finding where a frame's GPU time goes.
 - **Performance log** (`EMOTIONALSENSE_PERF=1`, `--verbose`, or "Registro de desempenho" in the Android launcher): one line a second
   with the frame rate, CPU handovers between guest threads, audio underruns and queue depth, plus the firmware calls and threads
   that cause the most handovers; on Android it goes to logcat and to `logs/perf.log`, and the launcher can share it with

@@ -281,7 +281,23 @@ the scaled frame's read-back at 2x the same again). The direct present removes i
   `shaders/present.vert|frag`, regenerate with `shaders/gen_shaders.py`). The one overlay that reads the frame it patches (the
   speed list's pill and badge, scene 2, and the pause in scene 3: `es_speed_ui_needs_frame`) makes the presenter read the front
   image back for that frame, patch it on the CPU and draw it opaque, for as long as that screen is up (`ov_rb/s` in the performance
-  log); everything else stays on the GPU.
+  log); everything else stays on the GPU. Since round 38f the overlay also says *where* it reads (`psp_window_set_overlay_rects`;
+  the game's `es_speed_ui_rects`: the pill's scan row and patch, the badge, the pause pill, and the label's rectangle when it is
+  up; the exit dialog dims everything, so then it is the whole frame): only those rectangles are copied from the front image
+  (a buffer laid out like the whole image, filled where asked), patched, forced opaque, and uploaded row by row where they changed;
+  the layer is transparent (alpha 0) elsewhere. At 2x that is a few KB a frame instead of the 2 MB frame read, the 2 MB
+  `memcpy` and the 4 MB of `memcmp`. A new set of rectangles replaces the whole layer once. The picture is byte-identical to the
+  whole-frame path (swapchain captures compared, 1x and 2x). The overlay must not read or write outside its rectangles.
+- **GPU timestamps (round 38f, `EMOTIONALSENSE_PERF=1` only).** Where the device has `timestampValidBits` for the queue family, the
+  batches (start / end of the texture uploads / end of the render pass), the publish copy, and the presenter's blit and overlay
+  pass write timestamp queries, read once the fence has signalled (no wait bit) and shown as `gpu_ms/frame` in the performance log.
+  Stamps are written at BOTTOM_OF_PIPE; the first of a batch can include the tail of the previous submit, so `upload` is
+  approximate and the sum is the reliable figure. `pub_wait_ms/s` is the guest thread waiting for the previous publish copy.
+  Candidates not done (unmeasured on the phone): the depth attachment is loaded and stored by every batch (dropping it needs
+  `VK_EXT_load_store_op_none` or knowing the depth is dead); the presenter clears the whole swapchain image before the blit when
+  there are bars (the phone's 2160x1080 is not a multiple of 960x544), where one render pass with a clear and a sampled quad
+  would do it in one pass; two publish slots would let the guest run a frame further ahead of the GPU (pub_wait_ms/s says if it
+  matters).
 - **Android lifecycle.** On `SDL_APP_WILLENTERBACKGROUND` the presenter gives up the swapchain and the surface (the window goes
   away with the activity); on return it makes new ones. `VK_ERROR_OUT_OF_DATE_KHR` and size changes recreate the swapchain.
 - **Test aids.** `EMOTIONALSENSE_VK_PRESENT_SHOT=<file.ppm>:<vblank>` (or `<prefix>:<v>,<v>,...` for `<prefix>_<v>.ppm`) writes the
