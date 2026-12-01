@@ -247,8 +247,10 @@ broke up the menu music. The GE of the PSP runs beside its CPU, so the list now 
 (`psp_threadman_host_work_begin`/`end`, threadman.c): the caller stays inside its call while the other guest threads run, and a
 GE lock (ge.c, also taken by `sceDisplaySetFrameBuf` around the present) keeps a second caller out of the GE and the renderer until
 it is done. The work reads no guest registers, and the lock is never held while waiting for the CPU, so there is no deadlock.
-Kept off under the virtual clock and inside callbacks, interrupt handlers and nested host calls; `EMOTIONALSENSE_GE_UNLOCKED=0`
-restores the old behaviour.
+File reads are the same case (`sceIoRead`/`sceIoReadAsync` read synchronously; a song's data took up to 80 ms on the phone): the
+read runs without the CPU under an IO lock that every use of an open file's position takes (iofilemgr.c), and the data is copied
+into guest memory once the CPU is back. Kept off under the virtual clock and inside callbacks, interrupt handlers and nested host
+calls; `EMOTIONALSENSE_HOST_WORK=0` restores the old behaviour.
 
 ### Texture hash cache and write tracking
 
