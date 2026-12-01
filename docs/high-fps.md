@@ -37,7 +37,8 @@ three frames in a row keeps moving by it (menus, the title). That mode is **off 
    copied at the publish before).
 3. At a refresh with no new frame the presenter copies that start into its own target, draws every call of the journal again
    with the lane units' vertices moved, and sends the result through the same blit chain as a real frame (aspect, filter,
-   anti-aliasing, overlay). The overlay (AV label, pills, exit dialog) is the one of the real frame.
+   anti-aliasing, overlay). The overlay (AV label, exit dialog) is the one of the real frame. The song list's speed pills patch the picture itself (the
+   overlay reads the frame back), so extras are not drawn while that overlay is up (nothing moves in the lane there anyway).
 4. Textures the journal samples are **pinned**: a texture slot used by the presentable journal is not overwritten in place or
    evicted until the next frame replaces it (the video texture changes under the next frame otherwise).
 
