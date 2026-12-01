@@ -16,7 +16,8 @@ VALUES = {"fever": es_main.FEVER_VALUES, "score": es_main.SCORE_VALUES, "speed":
           "confirm": es_main.CONFIRM_VALUES, "refresh": es_main.REFRESH_VALUES,
           "button_style": es_main.BUTTON_STYLE_VALUES, "triggers_2t": es_main.TRIGGERS_2T_VALUES,
           "start_mode": es_main.START_MODE_VALUES, "bga_smooth": es_main.BGA_VALUES,
-          "present_filter": es_main.PRESENT_FILTER_VALUES, "aa": es_main.AA_VALUES, "high_fps": es_main.HIGH_FPS_VALUES}
+          "present_filter": es_main.PRESENT_FILTER_VALUES, "aa": es_main.AA_VALUES, "high_fps": es_main.HIGH_FPS_VALUES,
+          "high_fps_effects": es_main.HIGH_FPS_VALUES}
 
 
 class Manifest(unittest.TestCase):

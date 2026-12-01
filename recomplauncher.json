@@ -179,6 +179,15 @@
       "defaults": { "high_fps": "\"off\"" }
     },
     {
+      "id": "high_fps_effects", "label": "High frame rate: effects", "group": "Video",
+      "help": "With High frame rate on: judgment, combo and other effects that grow, move or fade are drawn smoothly between frames too, about one frame (17 ms) late. The notes are not delayed.",
+      "choices": [
+        { "label": "On", "set": { "high_fps_effects": "\"on\"" } },
+        { "label": "Off", "set": { "high_fps_effects": "\"off\"" } }
+      ],
+      "defaults": { "high_fps_effects": "\"on\"" }
+    },
+    {
       "id": "start_mode", "label": "Start in", "group": "Video",
       "help": "Window or full screen when the game starts. Last: as you left it.",
       "choices": [

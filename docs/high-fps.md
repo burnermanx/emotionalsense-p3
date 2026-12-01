@@ -47,7 +47,7 @@ being recorded, and an extra frame never reads what the publish is replacing. Th
 
 ## Presenter pacing
 
-Round 42b: on a FIFO swapchain the presenter has no clock of its own. The present call (two images) is held to the screen's
+Round 42b (changed by 42c below: a real frame is no longer shown raw while something moves): on a FIFO swapchain the presenter has no clock of its own. The present call (two images) is held to the screen's
 refresh, so the loop presents at once, one frame per refresh: the real frame when the guest has published one, else an extra, and
 when nothing moves (no movers, so no extra) the same frame again (one blit, no journal replay), so the cadence stays the screen's.
 Before, the loop slept to a schedule on the host clock (75 exact, the screen is 74.94) and the two clocks beat against each
@@ -155,3 +155,83 @@ round 40b: mean gradient, gradient of the top 0.5 %, laplacian energy):
 
 Fidelity against 4x, same vblank, lane and buttons, off the edges (a 3 px band round any step above 60 in the sum of channels): maximum
 difference 13/255, none above 21; the 2777 pixels above 21 are all in the video behind the lane (its frame differs between two runs).
+
+## Round 42c: every present is drawn for the time it reaches the screen, and the HUD effects (H2)
+
+**What the proof by capture found.** A capture of three consecutive presents of one run (`EMOTIONALSENSE_HFPS_SHOT_EXTRA=both`, see
+below) showed that with a FIFO swapchain of two images a guest frame is on the screen at least one refresh after it was published
+(the loop learns of it only when the present call before returns, up to a refresh later, and the image then waits one more refresh):
+phase 0.8 to 1.7 vblanks at 75 Hz, never 0. Round 42b showed the real frame raw and the extra drawn at phase 1 (clamped) right
+before the next real frame, which stalled the lane for a refresh and then jumped. Now, whenever the journal has something that
+moves, **every present is drawn from the newest journal for the time it will be on the screen**: the phase is taken after the
+acquire, plus one refresh on FIFO, and can go up to 2 when the next frame is late (the lane is deterministic, so it is still
+the right place). The raw guest frame is shown only where nothing moves, in the pause, on a 60 Hz screen and with an overlay that
+reads the frame back. In the performance log `hfps extra/s` is now the presents drawn from the journal (about 75 a second in
+the middle of a song), not 15.
+
+**Effects (`--high-fps-effects off|on`, `EMOTIONALSENSE_HIGH_FPS_EFFECTS`, launcher "High frame rate: effects", on by default).**
+The lane is extrapolated and has no delay. The HUD effects that are animated in position, size or transparency (the judgment
+"MAX 100 %", BREAK, the combo, the rings of a hit) cannot be extrapolated, their motion is not constant; they are drawn
+**between the frame before the journal and the journal**, which delays those draws by about one frame (17 ms at 60, with the
+refresh on top). How a unit becomes an effect (`hfps_effects`, `psprecomp/src/hfps.c`), at the publish, in the gameplay scene only:
+
+- it is not a lane unit, and its key without the size (texture, state, texture coordinates) occurs the same number of times in
+  this frame and the one before, the k-th of one being the k-th of the other (`ekey`);
+- the same number of vertices, nothing moved by more than 48 px, and something changed: a vertex by 1.5 px or more (position or
+  size) or a colour channel by 12 or more (transparency). A change below that is the game's own 1 px bobbing of some bars at 30 Hz and
+  is left alone: it would put most frames on the slow path for nothing;
+- what changes its texture coordinates (a flipbook: the Fever flames, explosions), what appears or disappears between the two
+  frames, and units whose key count changed stay as the game drew them, in frame N.
+
+At a present with phase `phi` the effect units are drawn at `lerp(frame before, frame, t)` in x, y and each colour channel with
+`t = clamp(phi - refresh/16.68 ms, 0, 1)`, so the span of phases a journal is shown for (from one refresh after its publish)
+maps to the whole step and the next journal continues where it ended. The previous frame's vertices of the effect units are
+copied at the publish (`xj_t.pv`), so no third journal is needed.
+
+**The capture.** `EMOTIONALSENSE_HFPS_SHOT_EXTRA=both` with `EMOTIONALSENSE_VK_PRESENT_SHOT=<prefix>:<vblank>` writes, for the
+next three presents, `<prefix>_<k>_shown.ppm` (what went to the screen, cut to the picture) and `<prefix>_<k>_raw.ppm` (the
+guest's own newest frame at that moment, from the front image), and logs one line each: guest vblank of the present, of the raw
+frame, of the journal, the phase and the effects' `t`. The buffers are made a second earlier, so a capture is a GPU copy and does not
+slow the presenter (the first version stalled it and the capture itself changed the rhythm it was measuring).
+`scripts/measure_hfps_shots.py <prefix> <log>` finds the lane's offset in each image (row contrast profile of the lane columns,
+the rows that are a band in all six images dropped) and compares the shown image with `raw(journal) + step x phase`. It needs Pillow and numpy and
+reads only the files you name; the images are the game's picture, they stay in the folder you give.
+
+Proof, `score_max` route, full screen 2560x1080 at 74.94 Hz, KDE Wayland, NVIDIA, FIFO, native scale (picture 1906x1080,
+one guest vblank of the lane = 14.24 px on the formula's step):
+
+| capture at vblank | shot | raw vblank | journal | phase | expected px (raw + formula step x phase) | measured px | error px | objects shown / raw |
+|---|---|---|---|---|---|---|---|---|
+| 1650 | 0 | 1651 | 1651 | 1.121 | 15.96 | 15.99 | +0.02 | 2 / 2 |
+| 1650 | 1 | 1652 | 1652 | 0.894 | 25.72 | 25.98 | +0.26 | 1 / 1 |
+| 1650 | 2 | 1652 | 1652 | 1.693 | 37.09 | 36.96 | -0.13 | 1 / 1 |
+| 1830 | 0 | 1831 | 1831 | 1.258 | 17.92 | 17.95 | +0.03 | 1 / 1 |
+| 1830 | 1 | 1832 | 1832 | 1.030 | 28.42 | 28.36 | -0.06 | 1 / 1 |
+| 1830 | 2 | 1833 | 1833 | 0.855 | 39.21 | 35.33 | -3.88 | 1 / 1 |
+
+Offsets are from the first raw frame of the capture. No object appears twice (the shown image has as many objects as the raw frame of
+its journal, in all six). Five of six are within 0.3 px of the position the formula gives; the sixth is 3.9 px (0.27 vblank) off, which is the
+game's own jitter: the raw frames of the same capture are 13.0 and 13.75 px apart for one vblank, the formula says 14.24, and the
+game's lane has 0.69 px rms of noise at 480x272 (2.7 px at this size, round 42). **A finding: the lane's real step in these two
+captures is 0.91 to 0.95 of the formula's** (13.0 and 13.5 px against 14.24 over one vblank), the same 7 % as the
+y steps of the units in the log (3.25, 3.375, 3.25 against 3.587 at 480x272). The planner takes any step within 3.2 px of the model, so
+this does not break anything, but the extrapolation runs 7 % ahead in that part of the song; the formula's constant
+(`K = 51.6`) or the BPM read at that moment is worth a look in a later round.
+
+**H2 measured** (same route, 44 s of the song, native, effects on against off, `EMOTIONALSENSE_PERF=1`):
+
+| | effects on | effects off |
+|---|---|---|
+| effect units interpolated | 77 a second, 4.2 per frame that has any, in 18.4 frames a second (30 % of the published frames) | 0 |
+| presents drawn from the journal a second | 47 (avg, 0 to 75) | 44 |
+| GPU time per such present | 1.78 ms | 1.69 ms |
+| guest vblank/s | 60.0 (59 or 60 in every second) | 60.0 |
+| shown/s | 74 to 76 (the two seconds of the song loading excepted, 51 and 75) | 74 to 76 (same) |
+| audio underruns | 2, +0 in every second | 2, +0 |
+
+Most of the units are the rings of a hit (a texture region drawn 3 to 4 times, growing and fading) and the combo and judgment sprites.
+Captures at the start of a combo (`MAX 1 %`, `COMBO 1`; vblank 1151) show the judgment and combo at the right place and size in the
+three shown images, the third raw frame being the one where the judgment has started to fade; nothing outside its place.
+Not measured: a G2 reference for the effects (their animations are counted in vblanks, running the guest at 2x only makes them
+faster), the Zenfone (a 60 Hz screen: the journal is not kept, so there is nothing to interpolate and nothing is delayed), and what an
+effect that appears and disappears inside one frame looks like at 144 or 240 Hz.

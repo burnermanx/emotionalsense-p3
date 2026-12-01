@@ -402,6 +402,7 @@ int main(int argc, char **argv) {
     const char *present_filter = getenv("EMOTIONALSENSE_PRESENT_FILTER");
     const char *aa_opt = getenv("EMOTIONALSENSE_AA");
     const char *high_fps = getenv("EMOTIONALSENSE_HIGH_FPS");
+    const char *hf_effects = getenv("EMOTIONALSENSE_HIGH_FPS_EFFECTS");
     const char *unlock_env = getenv("EMOTIONALSENSE_UNLOCK");
     int unlock = !(unlock_env && !strcmp(unlock_env, "0"));
     /* Which face button confirms in menus: circle (the game's own, default) or
@@ -440,6 +441,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--present-filter") && i + 1 < argc) present_filter = argv[++i];
         else if (!strcmp(argv[i], "--aa") && i + 1 < argc) aa_opt = argv[++i];
         else if (!strcmp(argv[i], "--high-fps") && i + 1 < argc) high_fps = argv[++i];
+        else if (!strcmp(argv[i], "--high-fps-effects") && i + 1 < argc) hf_effects = argv[++i];
         else if (!strcmp(argv[i], "--confirm") && i + 1 < argc)  confirm = argv[++i];
         else if (!strcmp(argv[i], "--fullscreen") && i + 1 < argc) fullscreen = argv[++i];
         else if (!strcmp(argv[i], "--fever") && i + 1 < argc)    fever = argv[++i];
@@ -454,7 +456,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps off|on] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps off|on] [--high-fps-effects off|on] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
@@ -620,6 +622,13 @@ int main(int argc, char **argv) {
             const char *hm = getenv("EMOTIONALSENSE_HFPS_MENUS");
             psp_render_high_fps = hm && *hm && *hm != '0' ? 2 : 1;
             djmax_hfps_init();
+            /* the HUD effects (judgment, combo) drawn between two frames, one frame late: on unless asked off */
+            psp_render_high_fps_effects = 1;
+            if (hf_effects && *hf_effects) {
+                if (!strcmp(hf_effects, "off")) psp_render_high_fps_effects = 0;
+                else if (strcmp(hf_effects, "on"))
+                    psp_log("emotionalsense: unknown --high-fps-effects '%s', using on\n", hf_effects);
+            }
         } else if (strcmp(high_fps, "off"))
             psp_log("emotionalsense: unknown --high-fps '%s', using off\n", high_fps);
     }
@@ -712,6 +721,7 @@ int main(int argc, char **argv) {
         if (psp_render_high_fps && strcmp(psp_render_current()->name, "vulkan")) {
             psp_report("high fps: off (the %s renderer cannot draw extra frames)\n", psp_render_current()->name);
             psp_render_high_fps = 0;
+            psp_render_high_fps_effects = 0;
         }
         psp_report("present: filter %s, aa %s (draws at %dx, shown at %dx)\n",
                    psp_present_filter == 0 ? "nearest" : psp_present_filter == 2 ? "linear" : "sharp",

@@ -81,6 +81,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
 
         private val HIGH_FPS_VALUES = listOf("off", "on")
         private val HIGH_FPS_LABELS = listOf("Desligado (padrão)", "Ligado")
+        private val HIGH_FPS_FX_VALUES = listOf("on", "off")
+        private val HIGH_FPS_FX_LABELS = listOf("Ligado (padrão)", "Desligado")
 
         private val BGA_VALUES = listOf("0", "blend")
         private val BGA_LABELS = listOf("Desligado (padrão)", "Suave 50% (blend)")
@@ -135,6 +137,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private lateinit var spPresentFilter: Spinner
     private lateinit var spAa: Spinner
     private lateinit var spHighFps: Spinner
+    private lateinit var spHighFpsFx: Spinner
     private lateinit var spBgaSmooth: Spinner
     private lateinit var cbSubpixel: CheckBox
     private lateinit var etLatency: EditText
@@ -710,6 +713,9 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         spHighFps = addSpinnerRow(gfxCard, "Taxa de quadros alta (telas de 90 Hz ou mais)", HIGH_FPS_LABELS) { pos ->
             savePref { putString("high_fps", HIGH_FPS_VALUES.getOrElse(pos) { "off" }) }
         }
+        spHighFpsFx = addSpinnerRow(gfxCard, "Taxa de quadros alta: efeitos (julgamento e combo, 1 quadro de atraso)", HIGH_FPS_FX_LABELS) { pos ->
+            savePref { putString("high_fps_effects", HIGH_FPS_FX_VALUES.getOrElse(pos) { "on" }) }
+        }
         spBgaSmooth = addSpinnerRow(gfxCard, "Suavização de BGA", BGA_LABELS) { pos ->
             savePref { putString("bga_smooth", BGA_VALUES.getOrElse(pos) { "0" }) }
         }
@@ -890,6 +896,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectValue(spPresentFilter, PRESENT_VALUES, prefs.getString("present_filter", "sharp") ?: "sharp")
             selectValue(spAa, AA_VALUES, prefs.getString("aa", "off") ?: "off")
             selectValue(spHighFps, HIGH_FPS_VALUES, prefs.getString("high_fps", "off") ?: "off")
+            selectValue(spHighFpsFx, HIGH_FPS_FX_VALUES, prefs.getString("high_fps_effects", "on") ?: "on")
             updateDrawWarn()
             selectValue(spBgaSmooth, BGA_VALUES, prefs.getString("bga_smooth", "0") ?: "0")
             cbSubpixel.isChecked = prefs.getBoolean("subpixel", true)
@@ -929,6 +936,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             .putString("present_filter", PRESENT_VALUES.getOrElse(spPresentFilter.selectedItemPosition) { "sharp" })
             .putString("aa", AA_VALUES.getOrElse(spAa.selectedItemPosition) { "off" })
             .putString("high_fps", HIGH_FPS_VALUES.getOrElse(spHighFps.selectedItemPosition) { "off" })
+            .putString("high_fps_effects", HIGH_FPS_FX_VALUES.getOrElse(spHighFpsFx.selectedItemPosition) { "on" })
             .putString("bga_smooth", BGA_VALUES.getOrElse(spBgaSmooth.selectedItemPosition) { "0" })
             .putBoolean("subpixel", cbSubpixel.isChecked)
             .putInt("audio_latency_ms", latency)
@@ -957,6 +965,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             putExtra(GameActivity.EXTRA_PRESENT_FILTER, prefs.getString("present_filter", "sharp") ?: "sharp")
             putExtra(GameActivity.EXTRA_AA, prefs.getString("aa", "off") ?: "off")
             putExtra(GameActivity.EXTRA_HIGH_FPS, prefs.getString("high_fps", "off") ?: "off")
+            putExtra(GameActivity.EXTRA_HIGH_FPS_EFFECTS, prefs.getString("high_fps_effects", "on") ?: "on")
             putExtra(GameActivity.EXTRA_BGA_SMOOTH, prefs.getString("bga_smooth", "0") ?: "0")
             putExtra(GameActivity.EXTRA_SUBPIXEL, prefs.getBoolean("subpixel", true))
             putExtra(GameActivity.EXTRA_CONFIRM, prefs.getString("confirm", "auto") ?: "auto")

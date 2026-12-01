@@ -328,6 +328,7 @@ class Ui:
             ("present_filter", t("options.present"), t("options.present." + str(c.get("present_filter", "sharp")))),
             ("aa", t("options.aa"), t("options.aa." + str(c.get("aa", "off")))),
             ("high_fps", t("options.high_fps"), on(c.get("high_fps", "off") == "on")),
+            ("high_fps_effects", t("options.high_fps_effects"), on(c.get("high_fps_effects", "on") == "on")),
             ("unlock", t("options.unlock"), on(c["unlock"])),
             ("unlock_items", t("options.items"), on(c["unlock_items"])),
             ("key_trim", t("options.key_trim"), t("options.auto") if c["key_trim"] == "default" else str(c["key_trim"])),
@@ -411,6 +412,7 @@ class Ui:
                 else t("options.hint_present") if key == "present_filter"
                 else t("options.hint_aa") if key == "aa"
                 else t("options.hint_high_fps") if key == "high_fps"
+                else t("options.hint_high_fps_effects") if key == "high_fps_effects"
                 else t("options.hint_texpack", size=self._tp().download_size_mb(), minutes=self._tp().ESTIMATE_MINUTES)
                 if key == "texpack"
                 else t("options.hint_update") if key == "update" else t("options.hint_save"))
@@ -604,6 +606,8 @@ class Ui:
             c[key] = cyc(list(self.es_main.AA_VALUES), str(c.get(key, "off")))
         elif key == "high_fps":
             c[key] = cyc(list(self.es_main.HIGH_FPS_VALUES), str(c.get(key, "off")))
+        elif key == "high_fps_effects":
+            c[key] = cyc(list(self.es_main.HIGH_FPS_VALUES), str(c.get(key, "on")))
         elif key == "bga_smooth":
             c["bga_smooth"] = cyc(list(self.es_main.BGA_VALUES), str(c.get("bga_smooth", "0")))
         elif key == "update":

@@ -30,6 +30,7 @@ CONFIG_DEFAULTS = {
     "present_filter": "sharp",  # final picture filter: sharp, nearest, linear
     "aa": "off",              # anti-aliasing: off, ssaa2, ssaa4
     "high_fps": "off",        # frames between the guest's 59.94 Hz ones, at the screen rate: off, on
+    "high_fps_effects": "on", # with high_fps: the HUD effects (judgment, combo) drawn between two frames, one frame late: on, off
     "unlock": True,
     "unlock_items": True,
     "key_trim": "default",    # default or frames
@@ -173,6 +174,8 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
     argv += ["--present-filter", pf if pf in PRESENT_FILTER_VALUES else "sharp", "--aa", aa if aa in AA_VALUES else "off"]
     hf = str(cfg.get("high_fps", "off"))
     argv += ["--high-fps", hf if hf in HIGH_FPS_VALUES else "off"]
+    hfe = str(cfg.get("high_fps_effects", "on"))
+    argv += ["--high-fps-effects", hfe if hfe in HIGH_FPS_VALUES else "on"]
     if cfg.get("renderer", "auto") != "auto":
         argv += ["--renderer", cfg["renderer"]]
     mode = resolve_confirm(confirm or cfg.get("confirm", "auto"), es_i18n.language())

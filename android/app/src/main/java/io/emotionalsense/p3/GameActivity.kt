@@ -21,6 +21,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_PRESENT_FILTER = "present_filter"
         const val EXTRA_AA = "aa"
         const val EXTRA_HIGH_FPS = "high_fps"
+        const val EXTRA_HIGH_FPS_EFFECTS = "high_fps_effects"
         const val EXTRA_HIGH_FPS_RATE = "high_fps_rate"   // a test aid (adb am start --es high_fps_rate 120): pretend the screen has this rate
         const val EXTRA_BGA_SMOOTH = "bga_smooth"
         const val EXTRA_SUBPIXEL = "subpixel"
@@ -274,6 +275,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val presentFilter = intent?.getStringExtra(EXTRA_PRESENT_FILTER) ?: "sharp"
         val aa = intent?.getStringExtra(EXTRA_AA) ?: "off"
         val highFps = intent?.getStringExtra(EXTRA_HIGH_FPS) ?: "off"
+        val highFpsEffects = intent?.getStringExtra(EXTRA_HIGH_FPS_EFFECTS) ?: "on"
         val confirm = intent?.getStringExtra(EXTRA_CONFIRM) ?: "auto"
         val fever = intent?.getStringExtra(EXTRA_FEVER) ?: "respect"
         val speed = intent?.getStringExtra(EXTRA_SPEED) ?: "respect"
@@ -288,6 +290,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "--present-filter", presentFilter,
             "--aa", aa,
             "--high-fps", highFps,
+            "--high-fps-effects", highFpsEffects,
             "--confirm", confirm,
             "--fever", fever,
             "--speed", speed,

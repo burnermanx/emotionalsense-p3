@@ -39,6 +39,19 @@ build the rest from your own disc.
   frame's draws and replays it from the colour and depth the frame started from; what is not the lane repeats (menus can follow
   with `EMOTIONALSENSE_HFPS_MENUS=1`). Timing, audio and score are untouched, and on a 60 Hz screen nothing is kept or drawn. Off by
   default; needs the Vulkan direct present (on PC the option asks for it). See docs/high-fps.md.
+- High frame rate effects, `--high-fps-effects off|on` (`EMOTIONALSENSE_HIGH_FPS_EFFECTS`; launcher "High frame rate: effects" on
+  PC, in the RecompLauncher and on Android; on by default): the HUD effects animated in position, size or transparency (the
+  judgment, the combo, the rings of a hit) are drawn between the guest frame before and the one shown, about one frame late, while
+  the lane stays extrapolated with no delay. Flipbook frames and what appears or disappears stay as the game drew them.
+- `EMOTIONALSENSE_HFPS_SHOT_EXTRA=both` captures three consecutive presents of one run with the guest's own frame beside each, and
+  `scripts/measure_hfps_shots.py` measures where the lane's objects sit in them (no game data in the script).
+
+### Changed
+
+- High frame rate: while something moves every present is drawn from the newest journal for the time it reaches the screen
+  (phase from the acquire plus one refresh on FIFO, up to 2 vblanks), not the raw guest frame with extras between. The raw frame is
+  at least a refresh old when it appears on a FIFO screen, and the extra drawn right before the next real frame stalled the lane for a
+  refresh. An extra is no longer drawn from a journal that was published while the present waited for its image.
 
 ## [0.2.1] - 2026-12-01
 
