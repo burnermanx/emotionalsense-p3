@@ -20,7 +20,7 @@ your ISO ──► launcher ──► <data>/disc/PSP_GAME/…      (ISO9660 ext
 | Old whole-game pipeline (development only) | [`launcher/es_pipeline.py`](../launcher/es_pipeline.py), [`es_dev.py`](../launcher/es_dev.py) |
 | Game host (`main`) | [`game/host.c`](../game/host.c) |
 | Toolkit (submodule, pinned) | [`psprecomp/`](../psprecomp) |
-| Technical notes | [`docs/`](.): anti-copy, video, audio, unlock table, diagnostics |
+| Technical notes | [`docs/`](.): anti-copy, video, audio, unlock table, diagnostics, [high frame rate](high-fps.md) |
 
 ### What the fork adds
 

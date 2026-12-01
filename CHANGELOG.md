@@ -23,6 +23,13 @@ build the rest from your own disc.
   AA factor passes 2x (heavy on mid-range phones).
 - `--internal-scale` goes up to 8 on PC (auto is now the screen height over 272, so 1440p is 6x and 4K 8x); on Android it stays 4.
 - `renderer.log` records the picture filter, the anti-aliasing and the scales.
+- High frame rate, `--high-fps off|on` (`EMOTIONALSENSE_HIGH_FPS`; launcher option "High frame rate" on PC, in the
+  RecompLauncher and on Android). The game stays at 59.94 Hz; on a 75, 90, 120, 144 or 240 Hz screen the Vulkan direct present
+  draws the frame again at each refresh with the lane's notes and bar lines moved on by BPM x speed x time since the frame
+  (extrapolation, no frame held back, so no extra latency), cut at the judgment line. The renderer keeps a journal of each
+  frame's draws and replays it from the colour and depth the frame started from; what is not the lane repeats (menus can follow
+  with `EMOTIONALSENSE_HFPS_MENUS=1`). Timing, audio and score are untouched, and on a 60 Hz screen nothing is kept or drawn. Off by
+  default; needs the Vulkan direct present (on PC the option asks for it). See docs/high-fps.md.
 
 ## [0.2.1] - 2026-12-01
 
