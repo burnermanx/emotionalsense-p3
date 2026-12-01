@@ -53,6 +53,7 @@ build the rest from your own disc.
 - Crash reports name the game module on Android too (the module table was full of system libraries before it) and add the
   caller's address (`native lr`) on aarch64.
 - Android: the launcher keeps the screen on while it prepares the game (extraction and compilation).
+- Android: the app has its icon (adaptive, from the same drawing as the desktop one, `scripts/android_icons.py`).
 - The GE runs display lists (and the renderer presents) and file reads run without holding the guest CPU, as the PSP's GE and disc run beside its CPU: the sound threads keep running while a heavy screen is drawn or a song is loaded, which removes the breaks in the menu music on phones (`EMOTIONALSENSE_HOST_WORK=0` restores the old behaviour).
 - Asynchronous GE: a GE thread runs the display lists beside the game, as the PSP's GE does (the game builds the next commands while the previous ones are drawn, on another core); DrawSync, ListSync and the present wait for it. `EMOTIONALSENSE_GE_ASYNC=0` restores the synchronous GE.
 - Video (H.264) decodes and converts without holding the guest CPU, with FFmpeg slice threads; big textures are decoded on helper threads (`EMOTIONALSENSE_TEX_THREADS`), with the same result texel for texel.
