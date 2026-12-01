@@ -241,6 +241,15 @@ boot sequence 130 ms without, 12 to 15 ms with; 30 to 40 preemptions a second in
 with the virtual clock the 250/300/500/600 captures are byte-identical to the build without it. The loading itself takes as long or a
 frame longer (the longest frame of a transition 333 ms, in two runs 400 ms): the sound threads now use part of the time the loader had.
 
+Preemption cannot reach host code inside a firmware call, and the longest of those was the GE: a display list runs inside
+`sceGeListEnQueue`/`sceGeListUpdateStallAddr`, and on a phone at 2x a title screen's lists took 50 to 60 ms with the CPU held, which
+broke up the menu music. The GE of the PSP runs beside its CPU, so the list now runs without the CPU
+(`psp_threadman_host_work_begin`/`end`, threadman.c): the caller stays inside its call while the other guest threads run, and a
+GE lock (ge.c, also taken by `sceDisplaySetFrameBuf` around the present) keeps a second caller out of the GE and the renderer until
+it is done. The work reads no guest registers, and the lock is never held while waiting for the CPU, so there is no deadlock.
+Kept off under the virtual clock and inside callbacks, interrupt handlers and nested host calls; `EMOTIONALSENSE_GE_UNLOCKED=0`
+restores the old behaviour.
+
 ### Texture hash cache and write tracking
 
 The Vulkan renderer keys its texture cache (and the dump and the pack) by a hash of every byte of the texture. A draw asks

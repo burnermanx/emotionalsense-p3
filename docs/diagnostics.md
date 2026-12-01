@@ -137,6 +137,7 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.2.0-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_BATON=targeted` | experimental, off: the baton wakes one waiting thread per release instead of broadcasting | changes which thread runs next (the virtual-clock speed check fails with it); see `technical.md` |
 | `EMOTIONALSENSE_PREEMPT=0` | turns off preemption at loop back-edges (on by default with a real clock; never active with `EMOTIONALSENSE_CLOCK=virtual`) | a guest thread that computes for long (loading a song) no longer keeps the sound threads waiting; see `technical.md` |
 | `EMOTIONALSENSE_PREEMPT_US=<us>` | how long a thread may hold the CPU before a waiting thread of better priority asks it to yield (200 to 100000, default 3000) | |
+| `EMOTIONALSENSE_GE_UNLOCKED=0` | run display lists and presents with the CPU held, as before: by default the GE works without it and the other guest threads (sound) run meanwhile; always held under `EMOTIONALSENSE_CLOCK=virtual` | |
 | `EMOTIONALSENSE_HOLD_NOTE_MS=<ms>` | with the performance log on, a `hold:` line for every hold of the CPU at least this long (1 to 10000, default 30; at most 500 lines) | |
 | `EMOTIONALSENSE_PIN=<cpu,cpu...>` or `big` | keep every guest thread on those cores (`big` = the highest max frequency, plus the next tier when there is a single prime core); the log says what the system accepted | off by default; a test on a phone, not a setting |
 | `EMOTIONALSENSE_AUDIO_AHEAD_MS` | guest audio slack (A/B override) | default 0 |
@@ -160,9 +161,10 @@ perf[110]: vblank/s=60.0 switches/s=8895 parks/s=8895 park_to/s=8895 baton_wake/
   `EMOTIONALSENSE_PREEMPT`); `hold_max_ms`: the longest a thread kept the CPU without handing it over, in that second. A loading
   screen with `hold_max_ms` of 100 or more and audio underruns is the case the preemption exists for; with it on the number stays
   near the preemption limit (3 ms) plus the longest firmware call.
-- `hold: <ms> ms by <thread> prio <p> vb <n>, let go in <call> after <ms> ms in it, best waiter <p|none>, preempt skips <n> (intr <n> cb <n> call <n>)`: one
+- `hold: <ms> ms by <thread> prio <p> vb <n>, let go in <call> after <ms> ms in it, longest call <call> <ms> ms, best waiter <p|none>, preempt skips <n> (intr <n> cb <n> call <n>)`: one
   long hold (`EMOTIONALSENSE_HOLD_NOTE_MS`). `let go in -` is a preemption (or the boot thread); a hold spent mostly inside the
-  firmware call it let go in is host code, which no loop back-edge of the game can interrupt; `best waiter none` means nobody
+  firmware call it let go in is host code, which no loop back-edge of the game can interrupt; `longest call` is the longest firmware call
+  inside the hold that kept the CPU throughout (one that parked is a wait); `best waiter none` means nobody
   was waiting for the CPU, so the hold starved nobody. The skips are loop back-edges that declined a preemption request, since the
   start, by reason: an interrupt handler, a callback being delivered, or a host-to-guest call inside a firmware call.
 - `present=direct|copy shown/s present_ms wait_ms ov_rb/s`: the present mode, frames the direct present showed per second, the presenter's
