@@ -56,6 +56,9 @@ build the rest from your own disc.
 
 ### Changed
 
+- High frame rate is `--high-fps auto` by default: on for a fixed refresh screen above 62 Hz, off on a 60 Hz or VRR screen; the decision and
+  its reason are in `renderer.log`. The lane step constant K is 48.0 (was 51.6, 7 % ahead of the notes). Wayland: the
+  `Failed to load plugin 'libdecor-gtk.so'` message is gone (the cairo plugin is used on its own).
 - High frame rate: while something moves every present is drawn from the newest journal for the time it reaches the screen
   (phase from the acquire plus one refresh on FIFO, up to 2 vblanks), not the raw guest frame with extras between. The raw frame is
   at least a refresh old when it appears on a FIFO screen, and the extra drawn right before the next real frame stalled the lane for a

@@ -108,7 +108,7 @@
  "options.aa.ssaa4": "4x",
  "options.hint_aa": "Draws at 2x or 4x the resolution and shrinks the result, smoothing jagged edges. Costs graphics power; 2x is light on a modern PC. Off by default.",
  "options.high_fps": "High frame rate",
- "options.hint_high_fps": "Draws extra frames between the game's own 60 per second, so notes and menus move smoothly on a 75, 90, 120, 144 or 240 Hz screen. The game itself, its timing and its score stay as they are, and the notes are not delayed. Needs the Vulkan renderer. Off by default.",
+ "options.hint_high_fps": "Draws extra frames between the game's own 60 per second, so notes and menus move smoothly on a 75, 90, 120, 144 or 240 Hz screen. The game itself, its timing and its score stay as they are, and the notes are not delayed. Needs the Vulkan renderer. Automatic (default) turns it on for a fixed refresh screen above 60 Hz, and leaves it off on a 60 Hz or variable refresh (VRR) screen.",
  "options.high_fps_effects": "High frame rate: effects",
  "options.hint_high_fps_effects": "With High frame rate on: the judgment, combo and other effects that grow, move or fade are drawn smoothly between the game's frames too. They show about one frame (17 ms) late; the notes do not. Off keeps them at the game's own 60 per second. On by default.",
  "options.vrr": "Variable refresh rate (VRR)",

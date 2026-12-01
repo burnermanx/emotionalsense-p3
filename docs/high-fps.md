@@ -1,6 +1,6 @@
 # High frame rate (`--high-fps`)
 
-`--high-fps off|on` (`EMOTIONALSENSE_HIGH_FPS`, launcher "High frame rate"; default **off**). The game keeps running at the PSP's
+`--high-fps auto|off|on` (`EMOTIONALSENSE_HIGH_FPS`, launcher "High frame rate"; default **auto**: on for a fixed refresh screen whose mode is above 62 Hz, off on a 60 Hz screen and on a VRR one, which already follows the guest; `renderer.log` has a `high fps:` line with the decision and why; decided before the window is made, from display 0's mode, `EMOTIONALSENSE_HIGH_FPS_RATE` overrides it, and the effects follow it). The game keeps running at the PSP's
 59.94 Hz: its logic, its audio, its input timing, its judgment windows and its score do not change. What changes is the
 presentation. On a screen faster than 60 Hz (75, 90, 120, 144, 240) the presenter draws the frame **again at every refresh**
 between two guest vblanks, with what moves shifted to where it will be at that moment.
@@ -16,10 +16,9 @@ address. It is found by what it does: at each publish the renderer matches the d
 (same texture, state, size and texture coordinates, nearest step first), and a unit that moved by the lane's speed is a lane unit.
 The speed comes from the game (`game/hfps.c`, read at the publish so a tempo change or the easing of the speed shows at once):
 
-    vy = judge+0x20 (current BPM) / 60 x 51.6 x lane+0x1944 (current speed) / 59.94      pixels of 480x272 per guest vblank
+    vy = judge+0x20 (current BPM) / 60 x 48.0 x lane+0x1944 (current speed) / 59.94      pixels of 480x272 per guest vblank
 
-(`51.6` is the measured px per beat at speed 1, 51.5 to 51.7 on two songs; the formula gives 3.587 on a 114 BPM song at 2.5 and
-the same on a 196 BPM one at 1.2755, as measured). A lane unit is shifted by `vy x phi`, where `phi` is the time since the frame
+(`48.0` is the px per beat at speed 1 at real time; round 41 changed it from 51.6, which came from the H0 study at 2x guest speed and ran about 7 % ahead, see "The lane step (K)" below). A lane unit is shifted by `vy x phi`, where `phi` is the time since the frame
 over the guest vblank period (0 to 1), and it never crosses the judgment line (`lane+0x12B0`, 199.0): a note is gone once judged.
 Not in the pause (`djmax_song_paused`), not outside the gameplay scene.
 
@@ -304,3 +303,17 @@ issue: `LANE_K = 51.6` (from the H0 study at 2x guest speed, which also ran 5 % 
 real time as about **48.0**. The step is quantised (3.19, 3.25, 3.375, 3.44 px in 480x272 against 3.587 by the formula; 2.0 and 6.0 pairs
 at a frame the game skips). The planner takes any step within 3.2 px of the model, so nothing broke; a K of 48 would take the 7 % out. Not
 changed in this round (asked); the next one can set K (and check it against the G2 run at a real clock).
+
+## Round 41: K = 48.0 and `--high-fps auto`
+
+**K.** `LANE_K` is now 48.0 (it was 51.6). Measured again after the change on the first song of the fast route (`gameplay_fast`, native,
+high fps on, 3000 guest frames, `EMOTIONALSENSE_HFPS_LOG`): 1486 lane units with a measured step, **median step / formula 1.017, mean
+1.001** (steps within 0.7 to 1.3; 1485 of 1486). Round 42d's 0.93 to 0.94 is gone.
+
+**auto.** The default `--high-fps auto` is on only when the screen is fixed refresh and its mode is above 62 Hz. With VRR detected on
+(GNOME, see round 42d) it is off: the screen already shows each guest frame when it is ready, and extras would only push it to
+its maximum rate. A 60 Hz screen is off too. The decision is taken in the window thread before the window exists (high fps needs
+the Vulkan window, the direct present, which is asked for when the window is made). Checked on GNOME Wayland, LG 2560x1080 at 75 Hz:
+VRR on gives `high fps: off (auto: the screen is in variable refresh mode, which already follows the guest's rate, mode 75 Hz)`; with the
+mode set to fixed (`ApplyMonitorsConfig`, method 1, temporary) it gives `high fps: on (auto: fixed refresh screen at 75 Hz)`. Android
+cannot tell VRR, so it decides by the mode's rate (a 60 Hz phone: off). `on` and `off` are as before.

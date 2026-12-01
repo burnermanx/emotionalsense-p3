@@ -29,7 +29,7 @@ CONFIG_DEFAULTS = {
     "scale": "auto",          # internal resolution: auto, native (the output's size), 1 to 8
     "present_filter": "sharp",  # final picture filter: sharp, nearest, linear
     "aa": "off",              # anti-aliasing: off, ssaa2, ssaa4
-    "high_fps": "off",        # frames between the guest's 59.94 Hz ones, at the screen rate: off, on
+    "high_fps": "auto",       # frames between the guest's 59.94 Hz ones, at the screen rate: auto (on for a fixed refresh screen above 62 Hz), off, on
     "high_fps_effects": "on", # with high_fps: the HUD effects (judgment, combo) drawn between two frames, one frame late: on, off
     "vrr": "auto",            # variable refresh rate (FreeSync, G-Sync): auto (detected where the system says), on, off
     "unlock": True,
@@ -61,6 +61,7 @@ BGA_VALUES = ("0", "blend")
 PRESENT_FILTER_VALUES = ("sharp", "nearest", "linear")
 AA_VALUES = ("off", "ssaa2", "ssaa4")
 HIGH_FPS_VALUES = ("off", "on")
+HIGH_FPS_MODES = ("auto", "off", "on")
 VRR_VALUES = ("auto", "on", "off")
 
 CONFIRM_VALUES = ("auto", "circle", "cross")
@@ -174,8 +175,8 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
         argv += ["--internal-scale", str(cfg["scale"])]
     pf, aa = str(cfg.get("present_filter", "sharp")), str(cfg.get("aa", "off"))
     argv += ["--present-filter", pf if pf in PRESENT_FILTER_VALUES else "sharp", "--aa", aa if aa in AA_VALUES else "off"]
-    hf = str(cfg.get("high_fps", "off"))
-    argv += ["--high-fps", hf if hf in HIGH_FPS_VALUES else "off"]
+    hf = str(cfg.get("high_fps", "auto"))
+    argv += ["--high-fps", hf if hf in HIGH_FPS_MODES else "auto"]
     hfe = str(cfg.get("high_fps_effects", "on"))
     argv += ["--high-fps-effects", hfe if hfe in HIGH_FPS_VALUES else "on"]
     vrr = str(cfg.get("vrr", "auto"))

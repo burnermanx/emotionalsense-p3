@@ -108,7 +108,7 @@
  "options.aa.ssaa4": "4x",
  "options.hint_aa": "Desenha em 2x ou 4x a resolução e reduz o resultado, suavizando as bordas serrilhadas. Pesa na placa de vídeo; 2x é leve num PC atual. Desligado por padrão.",
  "options.high_fps": "Taxa de quadros alta",
- "options.hint_high_fps": "Desenha quadros extras entre os 60 por segundo do jogo, para as notas e os menus andarem lisos numa tela de 75, 90, 120, 144 ou 240 Hz. O jogo, o tempo dele e a pontuação não mudam, e as notas não são atrasadas. Exige o renderizador Vulkan. Desligado por padrão.",
+ "options.hint_high_fps": "Desenha quadros extras entre os 60 por segundo do jogo, para as notas e os menus andarem lisos numa tela de 75, 90, 120, 144 ou 240 Hz. O jogo, o tempo dele e a pontuação não mudam, e as notas não são atrasadas. Exige o renderizador Vulkan. Automático (padrão) liga numa tela de taxa fixa acima de 60 Hz e deixa desligado numa tela de 60 Hz ou de taxa variável (VRR).",
  "options.high_fps_effects": "Taxa de quadros alta: efeitos",
  "options.hint_high_fps_effects": "Com a taxa de quadros alta ligada: o julgamento, o combo e outros efeitos que crescem, se movem ou esmaecem também são desenhados com fluidez entre os quadros do jogo. Eles aparecem cerca de um quadro (17 ms) atrasados; as notas não. Desligado, ficam nos 60 por segundo do jogo. Ligado por padrão.",
  "options.vrr": "Taxa de atualização variável (VRR)",

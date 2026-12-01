@@ -458,7 +458,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
@@ -617,12 +617,18 @@ int main(int argc, char **argv) {
         else if (strcmp(aa_opt, "off"))
             psp_log("emotionalsense: unknown --aa '%s', using off\n", aa_opt);
     }
-    /* High fps (round 42): off|on. EMOTIONALSENSE_HFPS_MENUS=1 also extrapolates what moves steadily outside
+    /* High fps (round 42): auto|off|on (auto: on for a fixed refresh screen above 62 Hz). EMOTIONALSENSE_HFPS_MENUS=1 also extrapolates what moves steadily outside
      * the lane (menus), see docs/high-fps.md. The renderer refuses it without the direct present. */
-    if (high_fps && *high_fps) {
-        if (!strcmp(high_fps, "on")) {
+    if (!high_fps || !*high_fps) high_fps = "auto";
+    else if (strcmp(high_fps, "on") && strcmp(high_fps, "off") && strcmp(high_fps, "auto")) {
+        psp_log("emotionalsense: unknown --high-fps '%s', using auto\n", high_fps);
+        high_fps = "auto";
+    }
+    {
+        if (!strcmp(high_fps, "on") || !strcmp(high_fps, "auto")) {
             const char *hm = getenv("EMOTIONALSENSE_HFPS_MENUS");
             psp_render_high_fps = hm && *hm && *hm != '0' ? 2 : 1;
+            if (!strcmp(high_fps, "auto")) psp_render_high_fps = -psp_render_high_fps;   /* the window thread decides (window.c) */
             djmax_hfps_init();
             /* the HUD effects (judgment, combo) drawn between two frames, one frame late: on unless asked off */
             psp_render_high_fps_effects = 1;
@@ -631,8 +637,7 @@ int main(int argc, char **argv) {
                 else if (strcmp(hf_effects, "on"))
                     psp_log("emotionalsense: unknown --high-fps-effects '%s', using on\n", hf_effects);
             }
-        } else if (strcmp(high_fps, "off"))
-            psp_log("emotionalsense: unknown --high-fps '%s', using off\n", high_fps);
+        }
     }
     /* Variable refresh rate (round 42d): auto detects where the platform says so (psprecomp window.c) */
     if (vrr_opt && *vrr_opt) {
@@ -735,7 +740,7 @@ int main(int argc, char **argv) {
                    psp_present_filter == 0 ? "nearest" : psp_present_filter == 2 ? "linear" : "sharp",
                    psp_render_aa == 4 ? "ssaa4" : psp_render_aa == 2 ? "ssaa2" : "off",
                    psp_render_scale, psp_render_scale / psp_render_aa);
-        psp_window_vrr();      /* resolve --vrr now so renderer.log says what it found */
+        psp_window_report_modes();      /* vrr and the --high-fps auto decision, resolved when the window started */
         psp_ge_set_async(1);   /* the GE runs beside the game, as on the PSP (EMOTIONALSENSE_GE_ASYNC=0: synchronous) */
         if (psp_render_current()->init(480, 272) != 0) {
             const char *failed = psp_render_current()->name;

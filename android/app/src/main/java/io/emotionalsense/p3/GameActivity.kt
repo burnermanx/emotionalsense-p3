@@ -274,7 +274,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val texFilter = intent?.getStringExtra(EXTRA_TEX_FILTER) ?: "auto"
         val presentFilter = intent?.getStringExtra(EXTRA_PRESENT_FILTER) ?: "sharp"
         val aa = intent?.getStringExtra(EXTRA_AA) ?: "off"
-        val highFps = intent?.getStringExtra(EXTRA_HIGH_FPS) ?: "off"
+        val highFps = intent?.getStringExtra(EXTRA_HIGH_FPS) ?: "auto"
         val highFpsEffects = intent?.getStringExtra(EXTRA_HIGH_FPS_EFFECTS) ?: "on"
         val confirm = intent?.getStringExtra(EXTRA_CONFIRM) ?: "auto"
         val fever = intent?.getStringExtra(EXTRA_FEVER) ?: "respect"

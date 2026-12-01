@@ -171,12 +171,13 @@
     },
     {
       "id": "high_fps", "label": "High frame rate", "group": "Video",
-      "help": "Draws extra frames between the game's own 60 per second so notes and menus move smoothly on a 75 to 240 Hz screen. Timing and score do not change. Needs Vulkan.",
+      "help": "Draws extra frames between the game's own 60 per second so notes and menus move smoothly on a 75 to 240 Hz screen. Timing and score do not change. Needs Vulkan. Automatic turns it on for a fixed refresh screen above 62 Hz and leaves it off on a 60 Hz or VRR screen.",
       "choices": [
+        { "label": "Automatic", "set": { "high_fps": "\"auto\"" } },
         { "label": "Off", "set": { "high_fps": "\"off\"" } },
         { "label": "On", "set": { "high_fps": "\"on\"" } }
       ],
-      "defaults": { "high_fps": "\"off\"" }
+      "defaults": { "high_fps": "\"auto\"" }
     },
     {
       "id": "high_fps_effects", "label": "High frame rate: effects", "group": "Video",

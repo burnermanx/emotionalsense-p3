@@ -327,7 +327,7 @@ class Ui:
             ("scale", t("options.scale"), t("options.auto") if c["scale"] == "auto" else c["scale"] if c["scale"] == "native" else f"{c['scale']}x"),
             ("present_filter", t("options.present"), t("options.present." + str(c.get("present_filter", "sharp")))),
             ("aa", t("options.aa"), t("options.aa." + str(c.get("aa", "off")))),
-            ("high_fps", t("options.high_fps"), on(c.get("high_fps", "off") == "on")),
+            ("high_fps", t("options.high_fps"), t("options." + str(c.get("high_fps", "auto")))),
             ("high_fps_effects", t("options.high_fps_effects"), on(c.get("high_fps_effects", "on") == "on")),
             ("vrr", t("options.vrr"), t("options." + str(c.get("vrr", "auto")))),
             ("unlock", t("options.unlock"), on(c["unlock"])),
@@ -607,7 +607,7 @@ class Ui:
         elif key == "aa":
             c[key] = cyc(list(self.es_main.AA_VALUES), str(c.get(key, "off")))
         elif key == "high_fps":
-            c[key] = cyc(list(self.es_main.HIGH_FPS_VALUES), str(c.get(key, "off")))
+            c[key] = cyc(list(self.es_main.HIGH_FPS_MODES), str(c.get(key, "auto")))
         elif key == "high_fps_effects":
             c[key] = cyc(list(self.es_main.HIGH_FPS_VALUES), str(c.get(key, "on")))
         elif key == "vrr":

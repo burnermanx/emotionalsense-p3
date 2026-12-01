@@ -1,7 +1,7 @@
 /* hfps.c -- what the renderer needs to know to draw the lane between two guest vblanks (high fps).
  *
  * At each publish the renderer asks (psp_render_set_hfps_motion): does the lane scroll now, how fast and where
- * is the judgment line. The notes fall at BPM / 60 x K x speed pixels a second (docs/speed.md, K = 51.6 for the
+ * is the judgment line. The notes fall at BPM / 60 x K x speed pixels a second (docs/speed.md, K = 48.0 for the
  * 480x272 picture, measured on two songs), so per guest vblank at 59.94 Hz:
  *
  *   vy = judge+0x20 (the song's current tempo) / 60 x K x lane+0x1944 (the current speed) / 59.94
@@ -22,7 +22,7 @@ int djmax_song_paused(void);     /* guest_patches.c */
 
 #define APP_PTR     0x000C8B30u
 #define SCENE_PLAY  3
-#define LANE_K      51.6f        /* pixels (480x272) per beat at speed 1 */
+#define LANE_K      48.0f        /* pixels (480x272) per beat at speed 1 */
 #define VBLANK_HZ   59.94f
 
 static int ram_ptr(uint32_t a) { return a >= 0x08000000u && a < 0x0A000000u; }
