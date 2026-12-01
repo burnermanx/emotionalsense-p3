@@ -127,6 +127,11 @@ def check(m: dict, build: Path) -> int:
         f = e["file"]
         if not f.endswith(".c") or "/djmax_" in f:
             continue
+        # A unit test may compile a game source for itself (test_avc_csc builds game/avc_csc.c):
+        # that object belongs to the test target, not to the game, and is not part of the kit.
+        out = e.get("output") or next((t for t in reversed(e["command"].split()) if t.endswith(".o")), "")
+        if "CMakeFiles/test_" in out:
+            continue
         try:
             rel = str(Path(f).resolve().relative_to(ROOT))
         except ValueError:
