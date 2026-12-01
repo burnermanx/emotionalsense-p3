@@ -10,18 +10,13 @@ build the rest from your own disc.
 
 ## [Unreleased]
 
-### Changed
+## [0.2.1] - 2026-12-01
 
-- **Preemption at loop back-edges.** The PSP's kernel is preemptive by priority; here the CPU changed hands only inside firmware calls, so a
-  guest thread that computed for 150 to 300 ms (loading a song) kept the sound threads waiting and the audio ring ran dry (clicks and
-  cuts in the transitions, worst on a phone). The generated code now tests one flag at every backward branch; a waiting thread of strictly
-  better priority raises it once the running thread has held the CPU for 3 ms, and the running thread yields and takes the CPU back when
-  that thread is done. Not applied with interrupts masked, inside callbacks and interrupt handlers, to the host's own loop, or with the
-  virtual clock (the deterministic runs are unchanged). `EMOTIONALSENSE_PREEMPT=0` turns it off, `EMOTIONALSENSE_PREEMPT_US` sets the
-  limit; the performance log has `preempt/s` and `hold_max_ms`. **The generated C changes** (the kit's recompiler emits the flag test),
-  so PREPARE has to run again after the update.
-- Vulkan renderer: above 1x the bilinear filter uses the GPU's sampler instead of four manual texel reads (at 1x it is unchanged, byte for
-  byte). The picture differs only by rounding; the GPU time per frame drops on a mobile GPU.
+Android at a steady 60 fps with clean audio on a modest phone (Snapdragon 636, Adreno 512): direct Vulkan present,
+preemption of long guest computations, the GE, file reads and video decoding off the guest CPU, an asynchronous GE,
+native decryption of the game data and a faster allocator; touch controls that no longer blink, an analog slider,
+the app icon, and preparing that survives the launcher being rebuilt. The PC gets the same lighter CPU path.
+**Run PREPARE again after updating**: the generated C changes.
 
 ### Added
 
@@ -68,6 +63,17 @@ build the rest from your own disc.
   out one with the controls and one empty. Lifecycle events still ask for a redraw and are logged (`overlay: ...` in logcat).
 
 ### Changed
+
+- **Preemption at loop back-edges.** The PSP's kernel is preemptive by priority; here the CPU changed hands only inside firmware calls, so a
+  guest thread that computed for 150 to 300 ms (loading a song) kept the sound threads waiting and the audio ring ran dry (clicks and
+  cuts in the transitions, worst on a phone). The generated code now tests one flag at every backward branch; a waiting thread of strictly
+  better priority raises it once the running thread has held the CPU for 3 ms, and the running thread yields and takes the CPU back when
+  that thread is done. Not applied with interrupts masked, inside callbacks and interrupt handlers, to the host's own loop, or with the
+  virtual clock (the deterministic runs are unchanged). `EMOTIONALSENSE_PREEMPT=0` turns it off, `EMOTIONALSENSE_PREEMPT_US` sets the
+  limit; the performance log has `preempt/s` and `hold_max_ms`. **The generated C changes** (the kit's recompiler emits the flag test),
+  so PREPARE has to run again after the update.
+- Vulkan renderer: above 1x the bilinear filter uses the GPU's sampler instead of four manual texel reads (at 1x it is unchanged, byte for
+  byte). The picture differs only by rounding; the GPU time per frame drops on a mobile GPU.
 
 - The window's presenter sleeps until a frame exists instead of polling every millisecond (about 7 % fewer kernel context
   switches on a PC; the game's own polling is unchanged), and the scheduler no longer makes wake-up calls nobody is waiting for.
