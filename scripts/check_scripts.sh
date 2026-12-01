@@ -179,7 +179,7 @@ check_speed_keys() {
     EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_SCRIPT="@$root/scripts/speed_keys.script" EMOTIONALSENSE_POLL=scene \
         SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$sdata" --frames 3400 --renderer null >/dev/null 2>"$log" || true
-    s=$(sed -n 's/.*start \([0-9]*\)\.\([0-9]\).*/\1\2/p' "$log" | head -1); ok=1; [ -n "$s" ] || { s=25; ok=0; }
+    s=$(sed -n 's/.*song start, \([0-9]*\)\.\([0-9]\) .*/\1\2/p' "$log" | head -1); ok=1; [ -n "$s" ] || { s=25; ok=0; }
     nd=$(( s - 10 )); [ "$nd" -gt 18 ] && nd=18
     low=$(( s - nd )); nu=$(( 70 - low )); [ "$nu" -gt 63 ] && nu=63
     [ "$(grep -c 'speed: down ->' "$log")" = "$nd" ] || ok=0
@@ -195,7 +195,9 @@ check_speed_keys() {
 check_speed_keys
 
 # --- V4b / V4c (round 36b). The start value is read from the log ("speed: respect, start S"), not assumed: the save in use may hold any speed.
-tenths_of() { sed -n 's/.*start \([0-9]*\)\.\([0-9]\).*/\1\2/p' "$1" | head -1; }
+# The last start value before the first step: the list may reload a style's saved speed after the start line.
+tenths_of() { sed -n -e '/speed: \(effector\|up\|down\|list\) /q' -e 's/.*start,\{0,1\} \([0-9]*\)\.\([0-9]\).*/\1\2/p' \
+    -e "s/.*the list set the game's index [0-9]*, speed \([0-9]*\)\.\([0-9]\) .*/\1\2/p" "$1" | tail -1; }
 fmt_t() { echo "$(( $1 / 10 )).$(( $1 % 10 ))"; }
 # The EFFECTOR menu (the list's triangle): its SPEED slot steps by 0.1 in Respect (2 up, 2 down), the game's 0.5 stays in Original.
 check_effector() {
@@ -207,7 +209,7 @@ check_effector() {
     want="up -> $(fmt_t $((s + 1))) up -> $(fmt_t $((s + 2))) down -> $(fmt_t $((s + 1))) down -> $(fmt_t "$s")"
     got=$(grep -o 'effector [a-z]* -> [0-9.]*' "$log" | sed 's/effector //' | tr '\n' ' ' | sed 's/ $//')
     [ "$got" = "$(echo $want)" ] || ok=0
-    grep -q "the list set the game's index" "$log" && ok=0
+    sed -n '/speed: effector/,$p' "$log" | grep -q "the list set the game's index" && ok=0
     rm -f "$log"
     EMOTIONALSENSE_SPEED=original EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_SCRIPT="@$root/scripts/effector_speed.script" \
         SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy "$game" --data "$sdata" --frames 2700 --renderer null >/dev/null 2>"$log" || true
@@ -385,7 +387,7 @@ check_speed_list() {
     log=$(mktemp); sdata=$(fresh_data)
     EMOTIONALSENSE_SPEED=respect EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_SCRIPT="@$root/scripts/speed_list.script" \
         SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy "$game" --data "$sdata" --frames 2000 --renderer null >/dev/null 2>"$log" || true
-    s=$(sed -n 's/.*start \([0-9]*\)\.\([0-9]\).*/\1\2/p' "$log" | head -1); ok=1; [ -n "$s" ] || { s=25; ok=0; }
+    s=$(tenths_of "$log"); ok=1; [ -n "$s" ] || { s=25; ok=0; }
     a=$(( s - 1 )); b=$(( s - 2 ))
     grep -q "speed: list down -> $(( a / 10 )).$(( a % 10 ))" "$log" || ok=0
     grep -q "speed: list down -> $(( b / 10 )).$(( b % 10 ))" "$log" || ok=0
