@@ -14,6 +14,7 @@
 #include <psprecomp/mem.h>
 #include <psprecomp/render.h>
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -811,6 +812,10 @@ static uint8_t *g_au_buf; static size_t g_au_len, g_au_cap;   /* pending video A
 static int      g_au_valid;
 
 static avc_dec *g_avc;
+/* The decoder decodes and converts without the guest CPU (psp_threadman_host_work_begin: a picture took
+ * up to 20 ms on a phone, the sound threads starved meanwhile); every use of g_avc holds this. Never held
+ * while waiting for the CPU. */
+static pthread_mutex_t g_avc_m = PTHREAD_MUTEX_INITIALIZER;
 static at3_dec *g_mpeg_at3;
 
 static uint32_t read_be32(uint32_t addr) {
@@ -835,7 +840,9 @@ static void mpeg_reset_streams(void) {
     g_raw_demuxed = 0;
     g_sig_have = 0;
     g_demux_trace_count = 0;
+    pthread_mutex_lock(&g_avc_m);
     if (g_avc) avc_flush(g_avc);
+    pthread_mutex_unlock(&g_avc_m);
 }
 
 static void demux_pack(const uint8_t *p) {
@@ -1276,8 +1283,10 @@ static void hle_MpegFlushAllStream(void) {
 static void hle_MpegAvcDecodeDetail(void) {
     uint32_t detail = psp_arg(1);
     if (detail) {
+        pthread_mutex_lock(&g_avc_m);
         int w = g_avc ? avc_width(g_avc) : 480;
         int h = g_avc ? avc_height(g_avc) : 272;
+        pthread_mutex_unlock(&g_avc_m);
         if (w <= 0) w = 480;
         if (h <= 0) h = 272;
         psp_write32(detail +  0, 0);
@@ -1294,15 +1303,26 @@ static void hle_MpegAvcDecodeDetail(void) {
 
 static void hle_MpegAvcDecodeYCbCr(void) {
     uint32_t init_flag = psp_arg(3);
-    if (!g_avc) g_avc = avc_open();
-    int got = 0;
-    if (g_avc && g_au_valid) {
-        got = avc_decode(g_avc, g_au_buf, (int)g_au_len);
-        g_au_valid = 0;
+    int got = 0, aw = 0, ah = 0;
+    if (g_au_valid) {
+        /* Take the AU out of g_au_buf before letting the other threads run: GetAvcAu may fill the
+         * next one meanwhile (into a fresh buffer). */
+        uint8_t *au = g_au_buf;
+        const size_t au_len = g_au_len;
+        g_au_buf = NULL; g_au_cap = 0; g_au_valid = 0;
+        pthread_mutex_lock(&g_avc_m);
+        const int tok = psp_threadman_host_work_begin();
+        if (!g_avc) g_avc = avc_open();
+        if (g_avc) got = avc_decode(g_avc, au, (int)au_len);
+        aw = avc_width(g_avc); ah = avc_height(g_avc);
+        pthread_mutex_unlock(&g_avc_m);
+        psp_threadman_host_work_end(tok);
+        if (!g_au_buf) { g_au_buf = au; g_au_cap = au_len; }   /* keep the buffer for the next AU */
+        else free(au);
     }
     if (av_trace()) {
         static int c;
-        if (c++ < 30) psp_log("av: avc decode got=%d (%dx%d)\n", got, avc_width(g_avc), avc_height(g_avc));
+        if (c++ < 30) psp_log("av: avc decode got=%d (%dx%d)\n", got, aw, ah);
     }
     if (mpeg_trace() && got <= 0)
         psp_log("mpeg[%llu]: AvcDecodeYCbCr got=%d au_len=%zu au_valid=%d\n",
@@ -1343,9 +1363,13 @@ static void hle_MpegAvcCsc(void) {
     uint32_t *px = (uint32_t *)psp_mem_ptr(dest, stride * (uint32_t)h * 4u);
     int rc = -1;
     if (px) {
+        pthread_mutex_lock(&g_avc_m);
+        const int tok = psp_threadman_host_work_begin();   /* converting is host work: the others run */
         rc = avc_convert(g_avc, px, (int)stride, x, y, w, h);
         if (rc != 0)
             memset(px, 0, stride * (uint32_t)h * 4u);
+        pthread_mutex_unlock(&g_avc_m);
+        psp_threadman_host_work_end(tok);
         psp_mem_note_write(dest, stride * (uint32_t)h * 4u);
     }
     if (av_trace()) {

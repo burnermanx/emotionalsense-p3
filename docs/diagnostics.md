@@ -137,6 +137,7 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.2.0-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_BATON=targeted` | experimental, off: the baton wakes one waiting thread per release instead of broadcasting | changes which thread runs next (the virtual-clock speed check fails with it); see `technical.md` |
 | `EMOTIONALSENSE_PREEMPT=0` | turns off preemption at loop back-edges (on by default with a real clock; never active with `EMOTIONALSENSE_CLOCK=virtual`) | a guest thread that computes for long (loading a song) no longer keeps the sound threads waiting; see `technical.md` |
 | `EMOTIONALSENSE_PREEMPT_US=<us>` | how long a thread may hold the CPU before a waiting thread of better priority asks it to yield (200 to 100000, default 3000) | |
+| `EMOTIONALSENSE_TEX_THREADS=<n>` | helper threads that decode the rows of big textures (32768 texels or more) beside the caller, 0 to 7, default 3; 0 = all on the caller. The result is the same texel for texel | |
 | `EMOTIONALSENSE_AES_NATIVE=0` | decrypt the game's data with the recompiled Rijndael (`0x81294`) instead of the native one in `game/guest_patches.c` | |
 | `EMOTIONALSENSE_AES_CHECK=1` | run both decryptions on every block and log (`EMOTIONALSENSE_LOG=1`) the blocks they disagree on, with a running count | |
 | `EMOTIONALSENSE_HOST_WORK=0` | run display lists, presents and file reads with the guest CPU held, as before: by default that host work runs without it and the other guest threads (sound) run meanwhile; always held under `EMOTIONALSENSE_CLOCK=virtual` | |

@@ -36,7 +36,10 @@ avc_dec *avc_open(void) {
     d->last = av_frame_alloc();
     if (!d->ctx || !d->pkt || !d->frm || !d->last) { avc_close(d); return NULL; }
     d->ctx->flags |= AV_CODEC_FLAG_LOW_DELAY;       /* one picture per AU, no reorder wait */
-    d->ctx->thread_count = 1;
+    /* Slices of one picture decode on several cores; the output is the same and comes with no delay
+     * (frame threads would hold pictures back, and the game expects each AU's picture at once). */
+    d->ctx->thread_type = FF_THREAD_SLICE;
+    d->ctx->thread_count = 4;
     if (avcodec_open2(d->ctx, c, NULL) < 0) { avc_close(d); return NULL; }
     return d;
 }
