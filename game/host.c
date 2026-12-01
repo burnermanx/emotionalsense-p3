@@ -28,6 +28,7 @@
 #include <psprecomp/window.h>
 
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -395,7 +396,8 @@ int main(int argc, char **argv) {
     const char *renderer = getenv("EMOTIONALSENSE_RENDERER");
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;  /* 0 = auto */
     const char *internal_env = getenv("EMOTIONALSENSE_INTERNAL_SCALE");
-    if (internal_env && *internal_env) internal_scale = atoi(internal_env);  /* "auto" -> 0 */
+    int native = 0;       /* --internal-scale native: the frame is the size of the output's picture (round 42b) */
+    if (internal_env && *internal_env) { internal_scale = atoi(internal_env); native = !strcmp(internal_env, "native"); }  /* "auto" -> 0 */
     const char *tex_filter = getenv("EMOTIONALSENSE_TEX_FILTER");
     const char *present_filter = getenv("EMOTIONALSENSE_PRESENT_FILTER");
     const char *aa_opt = getenv("EMOTIONALSENSE_AA");
@@ -433,7 +435,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--capture") && i + 1 < argc)  capture_path = argv[++i];
         else if (!strcmp(argv[i], "--renderer") && i + 1 < argc) renderer = argv[++i];
         else if (!strcmp(argv[i], "--fps") && i + 1 < argc)      target_fps = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--internal-scale") && i + 1 < argc) internal_scale = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--internal-scale") && i + 1 < argc) { internal_scale = atoi(argv[++i]); native = !strcmp(argv[i], "native"); }
         else if (!strcmp(argv[i], "--tex-filter") && i + 1 < argc) tex_filter = argv[++i];
         else if (!strcmp(argv[i], "--present-filter") && i + 1 < argc) present_filter = argv[++i];
         else if (!strcmp(argv[i], "--aa") && i + 1 < argc) aa_opt = argv[++i];
@@ -452,7 +454,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto] [--tex-filter nearest|linear|auto] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps off|on] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps off|on] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
@@ -678,6 +680,21 @@ int main(int argc, char **argv) {
         int h = psp_window_height();
         int n = h > 0 ? (h + 271) / 272 : 1;
         psp_render_scale = n < 1 ? 1 : n > MAX_INTERNAL_SCALE ? MAX_INTERNAL_SCALE : n;
+#ifndef __ANDROID__
+        /* Native: the frame is the size of the output's picture (the aspect fitted in it), not a whole multiple of 480x272.
+         * The renderer uses it only on the direct present; elsewhere the whole number above stands. */
+        int ow = 0, oh = 0;
+        if (native && psp_window_output_size(&ow, &oh)) {
+            double f = (double)ow / 480.0 < (double)oh / 272.0 ? (double)ow / 480.0 : (double)oh / 272.0;
+            if (f > MAX_INTERNAL_SCALE) f = MAX_INTERNAL_SCALE;
+            if (f >= 1.0) {
+                psp_render_native_w = (int)(480.0 * f + 0.5);
+                psp_render_native_h = (int)(272.0 * f + 0.5);
+                psp_render_scale = (int)ceil(f - 1e-9);
+                aa = 1;
+            }
+        }
+#endif
     }
     /* Supersampling draws at output scale x factor and shows it reduced; where the cap does not leave
      * room for the whole factor, a smaller one (or none) is used. */
@@ -691,6 +708,7 @@ int main(int argc, char **argv) {
         const char *asked = renderer && *renderer ? renderer : "auto";
         psp_report_clear();
         if (!strcmp(psp_render_current()->name, "software")) { psp_render_scale = 1; psp_render_aa = 1; }
+        if (strcmp(psp_render_current()->name, "vulkan")) psp_render_native_w = psp_render_native_h = 0;
         if (psp_render_high_fps && strcmp(psp_render_current()->name, "vulkan")) {
             psp_report("high fps: off (the %s renderer cannot draw extra frames)\n", psp_render_current()->name);
             psp_render_high_fps = 0;

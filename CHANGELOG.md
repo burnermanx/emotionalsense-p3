@@ -23,6 +23,15 @@ build the rest from your own disc.
   AA factor passes 2x (heavy on mid-range phones).
 - `--internal-scale` goes up to 8 on PC (auto is now the screen height over 272, so 1440p is 6x and 4K 8x); on Android it stays 4.
 - `renderer.log` records the picture filter, the anti-aliasing and the scales.
+- High frame rate cadence on a normal compositor (KDE Wayland, FIFO): the presenter no longer keeps its own clock between
+  refreshes. On a FIFO swapchain the present call paces it, every refresh gets a frame (an extra, or the same frame again where
+  nothing moves), and the extra's phase is taken when the picture will reach the screen. Before, 60 to 75 frames a second were
+  shown, unevenly; now 75, with 99.7 % of the intervals at 13 ms. The performance log has the interval histogram (`perf-gaps`).
+- `--internal-scale auto` reads the final size of a full-screen window (the output's), not the initial window: 1080p is 4x
+  from the start, no longer 2x stretched.
+- `--internal-scale native` (launcher "native"): on the Vulkan direct present the frame is drawn at the size of the picture on
+  screen (1906x1080 on a 2560x1080 screen, 3.97x), so nothing is scaled afterwards; sharper than 4x reduced to 1080 or 3x
+  enlarged to it. Not on Android, not with the SDL copy path or the software renderer (they use the whole number above).
 - High frame rate, `--high-fps off|on` (`EMOTIONALSENSE_HIGH_FPS`; launcher option "High frame rate" on PC, in the
   RecompLauncher and on Android). The game stays at 59.94 Hz; on a 75, 90, 120, 144 or 240 Hz screen the Vulkan direct present
   draws the frame again at each refresh with the lane's notes and bar lines moved on by BPM x speed x time since the frame

@@ -253,11 +253,11 @@ static float mask_at(const es_exit_text *t, float u, float v) {   /* bilinear, u
 }
 
 /* the text centred on (cx, cy) in pixels, `alpha` of its colour; 2 / s mask pixels per destination pixel */
-static void draw_text(uint32_t *px, int w, int h, const es_exit_text *t, float cx, float cy, int s, unsigned rgb, float alpha) {
-    const float k = 2.0f / (float)s;                         /* mask pixels per destination pixel */
+static void draw_text(uint32_t *px, int w, int h, const es_exit_text *t, float cx, float cy, float s, unsigned rgb, float alpha) {
+    const float k = 2.0f / s;                           /* mask pixels per destination pixel */
     const float tw = (float)t->w / k, th = (float)t->h / k;
     const int x0 = (int)(cx - tw * 0.5f) - 1, y0 = (int)(cy - th * 0.5f) - 1;
-    const int sub = s >= 2 ? 1 : 2;                          /* at 1x two taps per axis: the mask is 2x */
+    const int sub = s >= 1.99f ? 1 : 2;                         /* at 1x two taps per axis: the mask is 2x */
     for (int y = y0; y < y0 + (int)th + 3; y++)
         for (int x = x0; x < x0 + (int)tw + 3; x++) {
             if (x < 0 || y < 0 || x >= w || y >= h) continue;
@@ -279,11 +279,11 @@ int es_exit_is_open(void) { return atomic_load(&g_open); }
 
 int es_exit_overlay(uint32_t *px, int w, int h) {
     if (!atomic_load(&g_open)) return 0;
-    int s = w / 480;
-    if (s < 1) s = 1;
+    float s = (float)w / 480.0f;      /* not a whole number at the native resolution */
+    if (s < 1.0f) s = 1.0f;
     const es_exit_text *tx = es_exit_texts[g_lang];
     const int sel = atomic_load(&g_sel);
-    const float S = (float)s;
+    const float S = s;
     /* panel: 452 x 140 units, centred; outline 2 units */
     const float pw = 452.0f * S, ph = 140.0f * S, pcx = (float)w * 0.5f, pcy = (float)h * 0.5f;
     const float rr = 6.0f * S, ow = 2.0f * S;

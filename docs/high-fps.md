@@ -47,6 +47,16 @@ being recorded, and an extra frame never reads what the publish is replacing. Th
 
 ## Presenter pacing
 
+Round 42b: on a FIFO swapchain the presenter has no clock of its own. The present call (two images) is held to the screen's
+refresh, so the loop presents at once, one frame per refresh: the real frame when the guest has published one, else an extra, and
+when nothing moves (no movers, so no extra) the same frame again (one blit, no journal replay), so the cadence stays the screen's.
+Before, the loop slept to a schedule on the host clock (75 exact, the screen is 74.94) and the two clocks beat against each
+other: refreshes without a frame, 60 to 75 a second, intervals of 13 and 16-17 ms mixed. The extra's phase is now taken after
+the acquire, plus one refresh (the image reaches the screen one refresh after the acquire returns). MAILBOX and IMMEDIATE keep
+the schedule. The overlay that reads the frame back (song list pills) is the exception: no repeats while it is up.
+
+The schedule below is what MAILBOX and IMMEDIATE still use.
+
 The pace is the screen's. With FIFO the present call is throttled by the compositor; the loop also bounds itself by the period
 of the display mode (`SDL_GetCurrentDisplayMode`, 60 if unknown; `EMOTIONALSENSE_HIGH_FPS_RATE=<hz>` overrides), so MAILBOX and
 IMMEDIATE (`EMOTIONALSENSE_VSYNC=0`) do not spin. A VRR screen works like FIFO. With the option on the swapchain asks for the
@@ -120,3 +130,28 @@ speed routes `speed_a`/`speed_b` stalled at the title in this environment, so th
 is covered only by the speed steps of R/L; perception on a real fast screen and the true latency to the screen (the swapchain asks
 for the minimum image count, no time stamps from the compositor were available); VRR hardware; Windows; the copy path (it refuses);
 a 240 Hz screen only through MAILBOX in gamescope.
+
+## Round 42b: cadence and sharpness, measured on KDE Wayland, 2560x1080 at 74.94 Hz, NVIDIA, FIFO
+
+Method: `gameplay_fast.script`, real clock, full screen, internal scale 4 (`EMOTIONALSENSE_PERF=1`), the seconds of the song.
+Interval = time between two returns of the present call (`perf-gaps`), 1 ms buckets; 13 ms is the screen (13.34).
+
+| | shown/s, every second of the song | intervals |
+|---|---|---|
+| before (round 42) | 62 to 75, 13 of 42 seconds below 70 | 13 ms: 1598 of 2969 (54 %), 16-17 ms: 687, 14-15: 322, the rest scattered |
+| after, 4x | 74 to 76 in all 42 | 13 ms: 3140 of 3151 (99.7 %), 12 and 15 one-offs |
+| after, native, high fps on | 71 to 76 in all 42 (two seconds of 71) | 13 ms: 3112 of 3138 (99.2 %), 15 at 16 ms |
+
+The guest stays at 60.0 vblank/s with the same frame time and the audio underrun counter did not move (2, +0 in every second).
+
+Sharpness of the picture on the swapchain (gamescope headless 2560x1080, the lane and buttons crop, mean of 4 captures; the metric of
+round 40b: mean gradient, gradient of the top 0.5 %, laplacian energy):
+
+| | mean gradient | top 0.5 % | laplacian energy |
+|---|---|---|---|
+| **native** (1906x1080) | 4.56 | 153.2 | 338.8 |
+| 4x reduced to 1080 | 4.25 | 137.2 | 245.6 |
+| 3x enlarged to 1080 | 4.58 | 120.1 | 186.6 |
+
+Fidelity against 4x, same vblank, lane and buttons, off the edges (a 3 px band round any step above 60 in the sum of channels): maximum
+difference 13/255, none above 21; the 2777 pixels above 21 are all in the video behind the lane (its frame differs between two runs).

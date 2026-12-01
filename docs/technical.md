@@ -167,6 +167,17 @@ internal scale when `--scale` is not given, and never grows past the usable
 screen height, so ask for `--scale N` next to `--internal-scale N` to get an
 exact 1:1 window.
 
+Round 42b: the auto scale reads the size the window ends up with, not the 960x544 it is created at: a window that starts full
+screen (and the gamescope case) uses the output's size (`psp_window_output_size`), so 1080p is 4x from the first frame. It is
+computed once at the start; a later resize rescales the picture, not the renderer. `--internal-scale native` makes the resident
+frame exactly the size of the picture on screen (`psp_render_native_w/h`, the output fitted to 480:272, e.g. 1906x1080 on
+2560x1080, 3.971x): there is no scaling left, so it is the sharpest option (measured in `docs/high-fps.md`, "Round 42b"). The
+vertices already reach the target through the clip space, so only the scissors (`vk_scale_rect`, rounded to the nearest pixel)
+and the overlay rectangles needed the fractional factor; the overlays (exit dialog, speed pills and label) take `s = w / 480` as
+a float. Subpixel lane positions, the high fps journal and its scissors, the aspect fit of the present chain all work as they did.
+It works on the Vulkan direct present only (the copy path, the software renderer and Android use the whole number above), AA is
+off with it, and the frame does not follow a later window resize.
+
 Round 40 raises the scale to 8 on PC (auto = the screen height over 272, rounded up: 1440p is 6x, 4K is 8x; Android keeps 4).
 `--present-filter sharp|nearest|linear` (`EMOTIONALSENSE_PRESENT_FILTER`) chooses how the frame reaches the window. `sharp`, the
 default, is sharp bilinear: when the window is not an exact multiple of the frame and at least twice its size, the frame is

@@ -26,7 +26,7 @@ from es_i18n import t  # noqa: E402
 
 CONFIG_DEFAULTS = {
     "language": "auto",
-    "scale": "auto",          # internal resolution: auto, 1 to 8
+    "scale": "auto",          # internal resolution: auto, native (the output's size), 1 to 8
     "present_filter": "sharp",  # final picture filter: sharp, nearest, linear
     "aa": "off",              # anti-aliasing: off, ssaa2, ssaa4
     "high_fps": "off",        # frames between the guest's 59.94 Hz ones, at the screen rate: off, on

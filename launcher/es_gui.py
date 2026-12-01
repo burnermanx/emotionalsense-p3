@@ -35,7 +35,7 @@ from PIL import Image, ImageDraw  # noqa: E402
 
 W, H = th.W, th.H
 PAD_POLL_MS = 8          # pad polled ~120 Hz: a press is seen well inside one 60 Hz frame
-SCALES = ["auto", "1", "2", "3", "4", "5", "6", "7", "8"]
+SCALES = ["auto", "native", "1", "2", "3", "4", "5", "6", "7", "8"]
 RENDERERS = ["auto", "vulkan", "software"]
 KEY_TRIMS = ["default", "0", "256", "512", "1024"]
 
@@ -324,7 +324,7 @@ class Ui:
         lang = c["language"]
         rows = [
             ("language", t("options.language"), t("options.auto") if lang == "auto" else es_i18n.NAMES[lang]),
-            ("scale", t("options.scale"), t("options.auto") if c["scale"] == "auto" else f"{c['scale']}x"),
+            ("scale", t("options.scale"), t("options.auto") if c["scale"] == "auto" else c["scale"] if c["scale"] == "native" else f"{c['scale']}x"),
             ("present_filter", t("options.present"), t("options.present." + str(c.get("present_filter", "sharp")))),
             ("aa", t("options.aa"), t("options.aa." + str(c.get("aa", "off")))),
             ("high_fps", t("options.high_fps"), on(c.get("high_fps", "off") == "on")),
