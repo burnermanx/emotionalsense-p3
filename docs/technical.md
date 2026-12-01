@@ -252,6 +252,15 @@ read runs without the CPU under an IO lock that every use of an open file's posi
 into guest memory once the CPU is back. Kept off under the virtual clock and inside callbacks, interrupt handlers and nested host
 calls; `EMOTIONALSENSE_HOST_WORK=0` restores the old behaviour.
 
+The GE then went one step further and became asynchronous, as on the PSP: a GE thread (ge.c) runs the display lists
+while the game keeps going. `sceGeListEnQueue` queues a list and `sceGeListUpdateStallAddr` moves its stall, and both return
+at once; the thread runs the oldest unfinished list up to its stall (a stalled list holds the later ones back, as the
+hardware does), so the game builds the next commands while the previous ones are translated, on another core.
+`sceGeDrawSync`, `sceGeListSync` and the present in `sceDisplaySetFrameBuf` wait until the GE has run every command it has
+(`psp_ge_drain`), with the guest CPU given away. The queue has its own lock; the GE state and the renderer stay under the
+GE lock. The slot of a finished list is freed by whoever ran it, under the queue lock, never inside the list itself.
+Synchronous under the virtual clock and with `EMOTIONALSENSE_GE_ASYNC=0`.
+
 ### Texture hash cache and write tracking
 
 The Vulkan renderer keys its texture cache (and the dump and the pack) by a hash of every byte of the texture. A draw asks
