@@ -649,6 +649,7 @@ int main(int argc, char **argv) {
         rep_snapshot_env(env_text, sizeof env_text);
         const char *asked = renderer && *renderer ? renderer : "auto";
         psp_report_clear();
+        psp_ge_set_async(1);   /* the GE runs beside the game, as on the PSP (EMOTIONALSENSE_GE_ASYNC=0: synchronous) */
         if (psp_render_current()->init(480, 272) != 0) {
             const char *failed = psp_render_current()->name;
             psp_report("render: %s init failed\n", failed);
