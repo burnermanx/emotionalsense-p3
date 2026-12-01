@@ -73,6 +73,12 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         private val TEX_FILTER_VALUES = listOf("auto", "linear", "nearest")
         private val TEX_FILTER_LABELS = listOf("Auto (padrão)", "Linear", "Nearest")
 
+        private val PRESENT_VALUES = listOf("sharp", "nearest", "linear")
+        private val PRESENT_LABELS = listOf("Nítido (padrão)", "Nearest", "Linear")
+
+        private val AA_VALUES = listOf("off", "ssaa2", "ssaa4")
+        private val AA_LABELS = listOf("Desligado (padrão)", "SSAA 2x", "SSAA 4x")
+
         private val BGA_VALUES = listOf("0", "blend")
         private val BGA_LABELS = listOf("Desligado (padrão)", "Suave 50% (blend)")
 
@@ -123,6 +129,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private lateinit var spRenderer: Spinner
     private lateinit var spInternalScale: Spinner
     private lateinit var spTexFilter: Spinner
+    private lateinit var spPresentFilter: Spinner
+    private lateinit var spAa: Spinner
     private lateinit var spBgaSmooth: Spinner
     private lateinit var cbSubpixel: CheckBox
     private lateinit var etLatency: EditText
@@ -681,6 +689,12 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         spTexFilter = addSpinnerRow(gfxCard, "Filtro de texturas", TEX_FILTER_LABELS) { pos ->
             savePref { putString("tex_filter", TEX_FILTER_VALUES.getOrElse(pos) { "auto" }) }
         }
+        spPresentFilter = addSpinnerRow(gfxCard, "Filtro da imagem final", PRESENT_LABELS) { pos ->
+            savePref { putString("present_filter", PRESENT_VALUES.getOrElse(pos) { "sharp" }) }
+        }
+        spAa = addSpinnerRow(gfxCard, "Anti-serrilhado", AA_LABELS) { pos ->
+            savePref { putString("aa", AA_VALUES.getOrElse(pos) { "off" }) }
+        }
         spBgaSmooth = addSpinnerRow(gfxCard, "Suavização de BGA", BGA_LABELS) { pos ->
             savePref { putString("bga_smooth", BGA_VALUES.getOrElse(pos) { "0" }) }
         }
@@ -844,6 +858,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectValue(spRenderer, RENDERER_VALUES, prefs.getString("renderer", "vulkan") ?: "vulkan")
             selectValue(spInternalScale, SCALE_VALUES, prefs.getString("internal_scale", "auto") ?: "auto")
             selectValue(spTexFilter, TEX_FILTER_VALUES, prefs.getString("tex_filter", "auto") ?: "auto")
+            selectValue(spPresentFilter, PRESENT_VALUES, prefs.getString("present_filter", "sharp") ?: "sharp")
+            selectValue(spAa, AA_VALUES, prefs.getString("aa", "off") ?: "off")
             selectValue(spBgaSmooth, BGA_VALUES, prefs.getString("bga_smooth", "0") ?: "0")
             cbSubpixel.isChecked = prefs.getBoolean("subpixel", true)
             etLatency.setText(prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500).toString())
@@ -879,6 +895,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             .putString("renderer", RENDERER_VALUES.getOrElse(spRenderer.selectedItemPosition) { "vulkan" })
             .putString("internal_scale", SCALE_VALUES.getOrElse(spInternalScale.selectedItemPosition) { "auto" })
             .putString("tex_filter", TEX_FILTER_VALUES.getOrElse(spTexFilter.selectedItemPosition) { "auto" })
+            .putString("present_filter", PRESENT_VALUES.getOrElse(spPresentFilter.selectedItemPosition) { "sharp" })
+            .putString("aa", AA_VALUES.getOrElse(spAa.selectedItemPosition) { "off" })
             .putString("bga_smooth", BGA_VALUES.getOrElse(spBgaSmooth.selectedItemPosition) { "0" })
             .putBoolean("subpixel", cbSubpixel.isChecked)
             .putInt("audio_latency_ms", latency)
@@ -904,6 +922,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             putExtra(GameActivity.EXTRA_RENDERER, prefs.getString("renderer", "vulkan") ?: "vulkan")
             putExtra(GameActivity.EXTRA_INTERNAL_SCALE, prefs.getString("internal_scale", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_TEX_FILTER, prefs.getString("tex_filter", "auto") ?: "auto")
+            putExtra(GameActivity.EXTRA_PRESENT_FILTER, prefs.getString("present_filter", "sharp") ?: "sharp")
+            putExtra(GameActivity.EXTRA_AA, prefs.getString("aa", "off") ?: "off")
             putExtra(GameActivity.EXTRA_BGA_SMOOTH, prefs.getString("bga_smooth", "0") ?: "0")
             putExtra(GameActivity.EXTRA_SUBPIXEL, prefs.getBoolean("subpixel", true))
             putExtra(GameActivity.EXTRA_CONFIRM, prefs.getString("confirm", "auto") ?: "auto")

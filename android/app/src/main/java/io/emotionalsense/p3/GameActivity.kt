@@ -18,6 +18,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_RENDERER = "renderer"
         const val EXTRA_INTERNAL_SCALE = "internal_scale"
         const val EXTRA_TEX_FILTER = "tex_filter"
+        const val EXTRA_PRESENT_FILTER = "present_filter"
+        const val EXTRA_AA = "aa"
         const val EXTRA_BGA_SMOOTH = "bga_smooth"
         const val EXTRA_SUBPIXEL = "subpixel"
         const val EXTRA_CONFIRM = "confirm"
@@ -265,6 +267,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val renderer = intent?.getStringExtra(EXTRA_RENDERER) ?: "vulkan"
         val internalScale = intent?.getStringExtra(EXTRA_INTERNAL_SCALE) ?: "auto"
         val texFilter = intent?.getStringExtra(EXTRA_TEX_FILTER) ?: "auto"
+        val presentFilter = intent?.getStringExtra(EXTRA_PRESENT_FILTER) ?: "sharp"
+        val aa = intent?.getStringExtra(EXTRA_AA) ?: "off"
         val confirm = intent?.getStringExtra(EXTRA_CONFIRM) ?: "auto"
         val fever = intent?.getStringExtra(EXTRA_FEVER) ?: "respect"
         val speed = intent?.getStringExtra(EXTRA_SPEED) ?: "respect"
@@ -276,6 +280,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "--data", filesDir.absolutePath,
             "--renderer", renderer,
             "--tex-filter", texFilter,
+            "--present-filter", presentFilter,
+            "--aa", aa,
             "--confirm", confirm,
             "--fever", fever,
             "--speed", speed,

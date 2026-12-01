@@ -35,7 +35,7 @@ from PIL import Image, ImageDraw  # noqa: E402
 
 W, H = th.W, th.H
 PAD_POLL_MS = 8          # pad polled ~120 Hz: a press is seen well inside one 60 Hz frame
-SCALES = ["auto", "1", "2", "3", "4"]
+SCALES = ["auto", "1", "2", "3", "4", "5", "6", "7", "8"]
 RENDERERS = ["auto", "vulkan", "software"]
 KEY_TRIMS = ["default", "0", "256", "512", "1024"]
 
@@ -325,6 +325,8 @@ class Ui:
         rows = [
             ("language", t("options.language"), t("options.auto") if lang == "auto" else es_i18n.NAMES[lang]),
             ("scale", t("options.scale"), t("options.auto") if c["scale"] == "auto" else f"{c['scale']}x"),
+            ("present_filter", t("options.present"), t("options.present." + str(c.get("present_filter", "sharp")))),
+            ("aa", t("options.aa"), t("options.aa." + str(c.get("aa", "off")))),
             ("unlock", t("options.unlock"), on(c["unlock"])),
             ("unlock_items", t("options.items"), on(c["unlock_items"])),
             ("key_trim", t("options.key_trim"), t("options.auto") if c["key_trim"] == "default" else str(c["key_trim"])),
@@ -405,6 +407,8 @@ class Ui:
                 else t("options.hint_speed") if key == "speed"
                 else t("options.hint_startmode") if key == "start_mode"
                 else t("options.hint_bga") if key == "bga_smooth"
+                else t("options.hint_present") if key == "present_filter"
+                else t("options.hint_aa") if key == "aa"
                 else t("options.hint_texpack", size=self._tp().download_size_mb(), minutes=self._tp().ESTIMATE_MINUTES)
                 if key == "texpack"
                 else t("options.hint_update") if key == "update" else t("options.hint_save"))
@@ -592,6 +596,10 @@ class Ui:
             c["triggers_2t"] = cyc(list(self.es_main.TRIGGERS_2T_VALUES), str(c.get("triggers_2t", "stick")))
         elif key == "start_mode":
             c["start_mode"] = cyc(list(self.es_main.START_MODE_VALUES), str(c.get("start_mode", "last")))
+        elif key == "present_filter":
+            c[key] = cyc(list(self.es_main.PRESENT_FILTER_VALUES), str(c.get(key, "sharp")))
+        elif key == "aa":
+            c[key] = cyc(list(self.es_main.AA_VALUES), str(c.get(key, "off")))
         elif key == "bga_smooth":
             c["bga_smooth"] = cyc(list(self.es_main.BGA_VALUES), str(c.get("bga_smooth", "0")))
         elif key == "update":

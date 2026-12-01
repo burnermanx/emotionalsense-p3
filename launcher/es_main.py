@@ -26,7 +26,9 @@ from es_i18n import t  # noqa: E402
 
 CONFIG_DEFAULTS = {
     "language": "auto",
-    "scale": "auto",          # internal resolution: auto, 1, 2, 3, 4
+    "scale": "auto",          # internal resolution: auto, 1 to 8
+    "present_filter": "sharp",  # final picture filter: sharp, nearest, linear
+    "aa": "off",              # anti-aliasing: off, ssaa2, ssaa4
     "unlock": True,
     "unlock_items": True,
     "key_trim": "default",    # default or frames
@@ -53,6 +55,8 @@ BUTTON_STYLE_VALUES = ("auto", "playstation", "xbox", "steamdeck", "switch")
 TRIGGERS_2T_VALUES = ("stick", "lr")
 START_MODE_VALUES = ("last", "window", "fullscreen")
 BGA_VALUES = ("0", "blend")
+PRESENT_FILTER_VALUES = ("sharp", "nearest", "linear")
+AA_VALUES = ("off", "ssaa2", "ssaa4")
 
 CONFIRM_VALUES = ("auto", "circle", "cross")
 CIRCLE_LANGS = ("ja", "ko")   # Asian languages confirm with circle; every other language with cross
@@ -163,6 +167,8 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
     argv = [str(exe), "--data", str(data)]
     if cfg.get("scale", "auto") != "auto":
         argv += ["--internal-scale", str(cfg["scale"])]
+    pf, aa = str(cfg.get("present_filter", "sharp")), str(cfg.get("aa", "off"))
+    argv += ["--present-filter", pf if pf in PRESENT_FILTER_VALUES else "sharp", "--aa", aa if aa in AA_VALUES else "off"]
     if cfg.get("renderer", "auto") != "auto":
         argv += ["--renderer", cfg["renderer"]]
     mode = resolve_confirm(confirm or cfg.get("confirm", "auto"), es_i18n.language())

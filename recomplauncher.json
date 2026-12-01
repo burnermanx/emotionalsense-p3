@@ -141,9 +141,33 @@
         { "label": "1x", "set": { "scale": "\"1\"" } },
         { "label": "2x", "set": { "scale": "\"2\"" } },
         { "label": "3x", "set": { "scale": "\"3\"" } },
-        { "label": "4x", "set": { "scale": "\"4\"" } }
+        { "label": "4x", "set": { "scale": "\"4\"" } },
+        { "label": "5x", "set": { "scale": "\"5\"" } },
+        { "label": "6x", "set": { "scale": "\"6\"" } },
+        { "label": "7x", "set": { "scale": "\"7\"" } },
+        { "label": "8x", "set": { "scale": "\"8\"" } }
       ],
       "defaults": { "scale": "\"auto\"" }
+    },
+    {
+      "id": "present_filter", "label": "Picture filter", "group": "Video",
+      "help": "How the picture is scaled to your screen. Sharp keeps pixels crisp without uneven columns; Nearest is plain pixels; Linear is smooth.",
+      "choices": [
+        { "label": "Sharp", "set": { "present_filter": "\"sharp\"" } },
+        { "label": "Nearest", "set": { "present_filter": "\"nearest\"" } },
+        { "label": "Linear", "set": { "present_filter": "\"linear\"" } }
+      ],
+      "defaults": { "present_filter": "\"sharp\"" }
+    },
+    {
+      "id": "aa", "label": "Anti-aliasing", "group": "Video",
+      "help": "Draws at 2x or 4x the resolution and shrinks it, smoothing jagged edges. Costs graphics power.",
+      "choices": [
+        { "label": "Off", "set": { "aa": "\"off\"" } },
+        { "label": "2x", "set": { "aa": "\"ssaa2\"" } },
+        { "label": "4x", "set": { "aa": "\"ssaa4\"" } }
+      ],
+      "defaults": { "aa": "\"off\"" }
     },
     {
       "id": "start_mode", "label": "Start in", "group": "Video",
