@@ -167,6 +167,18 @@ internal scale when `--scale` is not given, and never grows past the usable
 screen height, so ask for `--scale N` next to `--internal-scale N` to get an
 exact 1:1 window.
 
+Round 40 raises the scale to 8 on PC (auto = the screen height over 272, rounded up: 1440p is 6x, 4K is 8x; Android keeps 4).
+`--present-filter sharp|nearest|linear` (`EMOTIONALSENSE_PRESENT_FILTER`) chooses how the frame reaches the window. `sharp`, the
+default, is sharp bilinear: when the window is not an exact multiple of the frame and at least twice its size, the frame is
+first zoomed by the next whole number with nearest and then scaled linear to the final size, so edges are crisp and every
+source pixel gets the same width to within a screen pixel; below 2x it is plain linear, at an exact multiple plain nearest.
+In the direct present this is `vkCmdBlitImage` through a scratch image (`vk_present_impl.h`, `dp_scr_blit`); in the copy path
+SDL draws the frame into a middle texture with nearest and then onto the window with linear (`window.c`, `show_frame`).
+`--aa off|ssaa2|ssaa4` (`EMOTIONALSENSE_AA`) is supersampling: the host draws at output scale x factor (capped at the maximum
+scale; a factor that does not fit is halved) and the presenter reduces by the factor with a box filter. A 2:1 linear blit is
+exactly a 2x2 box, so 4 is two blits; the copy path and captures use the same average on the CPU (`vk_frame`), so a capture
+is the picture the window shows. The software renderer ignores the anti-aliasing (it draws at 1x).
+
 `--tex-filter nearest|linear|auto` overrides the game's own TEXFILTER bit
 (`EMOTIONALSENSE_TEX_FILTER` sets the same thing). `auto` is the default and
 does what the GE was told to do, with one exception: at 2x and above the

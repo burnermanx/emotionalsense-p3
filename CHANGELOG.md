@@ -10,6 +10,17 @@ build the rest from your own disc.
 
 ## [Unreleased]
 
+### Added
+
+- Final picture filter, `--present-filter sharp|nearest|linear` (`EMOTIONALSENSE_PRESENT_FILTER`; launcher option "Picture filter"
+  on PC and Android). The default `sharp` is sharp bilinear: a whole-number nearest zoom, then linear to the screen size, so
+  pixels stay crisp without the uneven columns that plain nearest gives on a window that is not a whole multiple (a Steam Deck
+  is 2.94x). Exact multiples stay nearest. Works in the Vulkan direct present, the SDL copy path and the software renderer.
+- Anti-aliasing by supersampling, `--aa off|ssaa2|ssaa4` (`EMOTIONALSENSE_AA`; launcher option "Anti-aliasing"): the game draws at
+  the output scale times 2 or 4 and the picture is shown reduced with a box filter. Off by default.
+- `--internal-scale` goes up to 8 on PC (auto is now the screen height over 272, so 1440p is 6x and 4K 8x); on Android it stays 4.
+- `renderer.log` records the picture filter, the anti-aliasing and the scales.
+
 ## [0.2.1] - 2026-12-01
 
 Android at a steady 60 fps with clean audio on a modest phone (Snapdragon 636, Adreno 512): direct Vulkan present,
