@@ -286,7 +286,7 @@ PY
 for src in $HOST_SRCS; do
     obj="$KIT/objs/${src%.c}.o"
     mkdir -p "$(dirname "$obj")"
-    "$CC" -fPIC -O2 -DNDEBUG -std=gnu11 \
+    "$CC" -fPIC -O2 -fno-semantic-interposition -DNDEBUG -std=gnu11 \
         -DPSPRECOMP_REAL_THREADS=1 -DPSPRECOMP_SDL2=1 -DPSPRECOMP_VULKAN=1 \
         -I"$ROOT/psprecomp/include" \
         -I"$STAGE/include/SDL2" \
@@ -320,7 +320,7 @@ manifest = {
         "PSPRECOMP_SDL2=1",
         "PSPRECOMP_VULKAN=1",
     ],
-    "generated_cflags": ["-O2", "-DNDEBUG", "-std=gnu11", "-fPIC", "-w"],
+    "generated_cflags": ["-O2", "-fno-semantic-interposition", "-DNDEBUG", "-std=gnu11", "-fPIC", "-w"],
     "wrap": wraps,
     "host_objs": [f"objs/{s[:-2]}.o" for s in host_srcs],
     "static_libs": ["libpsprecomp.a"],

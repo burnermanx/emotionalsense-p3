@@ -5,6 +5,7 @@ import android.content.Intent
 import android.hardware.input.InputManager
 import android.os.Bundle
 import android.view.InputDevice
+import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
 import android.widget.RelativeLayout
@@ -29,6 +30,9 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_UNLOCK_ITEMS = "unlock_items"
         const val EXTRA_AUDIO_LATENCY_MS = "audio_latency_ms"
         const val EXTRA_VERBOSE = "verbose"
+        const val EXTRA_PERF = "perf"
+        const val EXTRA_AUDIO_DRIVER = "audio_driver"
+        const val EXTRA_MIN_DELAY = "min_delay"
         const val EXTRA_TOUCH_MODE = "touch_mode"
 
         @JvmStatic
@@ -91,6 +95,20 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                 )
             }
 
+            // The SDL surface below the overlay: log its life and have the overlay redrawn when it changes
+            // (round 38d, D4). Added next to SDL's own callback, which stays untouched.
+            mSurface?.holder?.addCallback(object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) {
+                    touchOverlay?.redraw("surface created")
+                }
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                    touchOverlay?.redraw("surface changed ${width}x$height format $format")
+                }
+                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    touchOverlay?.redraw("surface destroyed")
+                }
+            })
+
             inputManager = (getSystemService(Context.INPUT_SERVICE) as? InputManager)?.also {
                 it.registerInputDeviceListener(this, null)
             }
@@ -120,6 +138,22 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         if (intent?.getBooleanExtra(EXTRA_VERBOSE, false) == true) {
             nativeSetenv("EMOTIONALSENSE_LOG", "1")
         }
+        // SDL audio driver ("auto" leaves SDL's own order: OpenSL ES first, then AAudio).
+        val audioDriver = intent?.getStringExtra(EXTRA_AUDIO_DRIVER) ?: "auto"
+        if (audioDriver == "aaudio" || audioDriver == "openslES") {
+            nativeSetenv("SDL_AUDIODRIVER", audioDriver)
+        }
+        // Performance log: <files>/logs/perf.log and logcat (tag EmotionalSense).
+        if (intent?.getBooleanExtra(EXTRA_PERF, false) == true) {
+            nativeSetenv("EMOTIONALSENSE_PERF", "1")
+        }
+        // Experimental "fewer wakeups": guest delays shorter than this really last this long, and the
+        // host loop that runs the game hooks ticks at the same pace (docs/diagnostics.md).
+        val minDelay = intent?.getIntExtra(EXTRA_MIN_DELAY, 0) ?: 0
+        if (minDelay > 0) {
+            nativeSetenv("EMOTIONALSENSE_MIN_DELAY_US", minDelay.toString())
+            nativeSetenv("EMOTIONALSENSE_HOST_TICK_US", minDelay.toString())
+        }
 
         val locale = Locale.getDefault()
         val lang = locale.language.orEmpty()
@@ -132,6 +166,19 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             }
             nativeSetenv("EMOTIONALSENSE_LANG", esLang)
         }
+
+        // Diagnostics: extra KEY=VALUE lines from <files>/es_env.txt (app-private; written only
+        // through `adb shell run-as` on a debuggable build). Applied last, so they win.
+        val envFile = java.io.File(filesDir, "es_env.txt")
+        if (envFile.isFile) {
+            envFile.readLines().forEach { line ->
+                val t = line.trim()
+                val eq = t.indexOf('=')
+                if (t.isNotEmpty() && !t.startsWith("#") && eq > 0) {
+                    nativeSetenv(t.substring(0, eq).trim(), t.substring(eq + 1).trim())
+                }
+            }
+        }
     }
 
     private fun openLauncherSettings() {
@@ -143,6 +190,21 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         }
         startActivity(settingsIntent)
         finish()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        touchOverlay?.redraw("resume")
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        touchOverlay?.redraw("trim memory $level")
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        touchOverlay?.redraw("activity focus $hasFocus")
     }
 
     override fun onPause() {

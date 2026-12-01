@@ -109,21 +109,98 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.2.0-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_SHOT_OVERLAY` | `1`: the captures (`EMOTIONALSENSE_SHOT`, `--capture`, F12) carry the host overlay (the speed label, the exit dialog) | a test aid; the window's compositor cannot be captured from a script |
 | `EMOTIONALSENSE_OVERLAY_SHOT=<file>` (+ `EMOTIONALSENSE_OVERLAY_SHOT_EVERY=N`) | the first overlaid frame is written to `<file>` (a `.ppm`); with `..._EVERY` one every N vblanks as `<file>.<vblank>.ppm` | a test aid (dialogs, labels) |
 | `EMOTIONALSENSE_WATCH_ALL` | with `EMOTIONALSENSE_WATCH_W=<addr>`: log every write to the address, not only those that change the value seen before the write | finds the writer of a byte the game also rewrites with the same value |
+| `EMOTIONALSENSE_TEX_HASH_CACHE=0` | Vulkan: hash every texture on every draw (no cache) | a test aid; see "Texture hash cache" in `technical.md` |
+| `EMOTIONALSENSE_TEX_HASH_CHECK=1` | Vulkan: hash again on each cache hit and log `tex-hash-check: hits=.. stale=..` | a test aid; `stale` must stay 0 |
+| `EMOTIONALSENSE_STAGING_CACHED=0` | Vulkan: do not prefer cached (possibly non-coherent) memory for the framebuffer and depth staging | a test aid; `renderer.log` lists the memory types and the one chosen per buffer |
+| `EMOTIONALSENSE_STAGING_SYNC=1` | Vulkan: flush and invalidate the staging ranges even on coherent memory | a test aid: runs the non-coherent path on a PC |
+| `EMOTIONALSENSE_UPLOAD_SKIP=0` | Vulkan: always copy the guest framebuffer and depth buffer to the renderer (no skip) | a test aid; see "Framebuffer staging" in `technical.md` |
+| `EMOTIONALSENSE_UPLOAD_CHECK=1` | Vulkan: compare each skipped upload with guest memory and log `upload-check: ... differs` | a test aid; nothing must be logged |
 | `EMOTIONALSENSE_TEX_DUMP_GLYPH=<dir>` | Vulkan: the button-rewritten textures (`<key>_m<map id>.png`), to compare texel for texel with the dump of the originals | a test aid (button styles, pills) |
 | `EMOTIONALSENSE_DEBUG_FB` | logs `SetFrameBuf` changes | |
 | `EMOTIONALSENSE_DEBUG_THREADS` | thread creation/end | |
 | `EMOTIONALSENSE_DEBUG_VPL` | VPL allocation failures | |
 | `EMOTIONALSENSE_FPS` / `--fps` | changes the frame rate (debug tool) | speeds the game up; the default is 59.94 |
 | `EMOTIONALSENSE_UNCAP` | `1` removes the frame limit | same |
-| `EMOTIONALSENSE_VSYNC` | `0` turns the window's vsync off | |
+| `EMOTIONALSENSE_VSYNC` | `0` turns the window's vsync off | with the direct present: MAILBOX or IMMEDIATE instead of FIFO |
+| `EMOTIONALSENSE_VK_PRESENT` | `direct` or `copy`: how the Vulkan renderer shows the frame | default `direct` on Android, `copy` elsewhere; see "Direct present" in `technical.md`. `renderer.log` says which was asked for and which runs |
+| `EMOTIONALSENSE_VK_PRESENT_SHOT=<file.ppm>:<vblank>` | direct present: writes the swapchain image of that frame (or `<prefix>:<v>,<v>,...` as `<prefix>_<v>.ppm`) | a test aid: what the window shows |
+| `EMOTIONALSENSE_VK_HW_LINEAR=0` | Vulkan: bilinear by hand (4 `texelFetch`) at any scale; the default is the sampler above 1x | a test aid: compare the picture and `gpu_ms/frame` |
+| `EMOTIONALSENSE_VK_INFLIGHT` | direct present: `0` waits for the GPU at every batch (the old behaviour), `2`/`3` the frames in flight (default 3) | a test aid; compare `gpu_wait_ms/s` in the performance log |
+| `EMOTIONALSENSE_VK_PRESENT_FAIL=1` | direct present: pretend its setup failed | a test of the fallback to the copy path |
 | `EMOTIONALSENSE_RENDERER` | initial renderer, like `--renderer` | |
 | `EMOTIONALSENSE_DATA` | data folder, like `--data` | |
 | `EMOTIONALSENSE_PACK_ORIGINAL` | uses the original `0x7F438` (no wrapper) | A/B escape hatch; breaks on leaving the pause |
 | `EMOTIONALSENSE_AUDIO_LATENCY_MS` | floor of the prefill target | default 40 ms |
+| `EMOTIONALSENSE_PERF=1` (or `--verbose`) | the performance log: one line per second to stderr (logcat, tag `EmotionalSense`, on Android) and to `<data>/logs/perf.log` | see "Performance log" below |
+| `EMOTIONALSENSE_MIN_DELAY_US=<us>` | experimental, off: a guest `sceKernelDelayThread` shorter than this really lasts this long (up to 5000) | fewer host wakeups; see "Performance log" |
+| `EMOTIONALSENSE_HOST_TICK_US=<us>` | experimental, off: how long the host's main loop (the speed, buttons, fever and score hooks) really waits between ticks (400 to 5000, default 400) | same |
+| `EMOTIONALSENSE_BATON=targeted` | experimental, off: the baton wakes one waiting thread per release instead of broadcasting | changes which thread runs next (the virtual-clock speed check fails with it); see `technical.md` |
+| `EMOTIONALSENSE_PREEMPT=0` | turns off preemption at loop back-edges (on by default with a real clock; never active with `EMOTIONALSENSE_CLOCK=virtual`) | a guest thread that computes for long (loading a song) no longer keeps the sound threads waiting; see `technical.md` |
+| `EMOTIONALSENSE_PREEMPT_US=<us>` | how long a thread may hold the CPU before a waiting thread of better priority asks it to yield (200 to 100000, default 3000) | |
+| `EMOTIONALSENSE_TEX_THREADS=<n>` | helper threads that decode the rows of big textures (32768 texels or more) beside the caller, 0 to 7, default 3; 0 = all on the caller. The result is the same texel for texel | |
+| `EMOTIONALSENSE_AES_NATIVE=0` | decrypt the game's data with the recompiled Rijndael (`0x81294`) instead of the native one in `game/guest_patches.c` | |
+| `EMOTIONALSENSE_AES_CHECK=1` | run both decryptions on every block and log (`EMOTIONALSENSE_LOG=1`) the blocks they disagree on, with a running count | |
+| `EMOTIONALSENSE_GE_ASYNC=0` | run every display list inside the guest's GE call, as before: by default a GE thread runs them beside the game (EnQueue and UpdateStallAddr return at once; DrawSync, ListSync and the present wait for it); always synchronous under `EMOTIONALSENSE_CLOCK=virtual` | |
+| `EMOTIONALSENSE_HOST_WORK=0` | run display lists, presents and file reads with the guest CPU held, as before: by default that host work runs without it and the other guest threads (sound) run meanwhile; always held under `EMOTIONALSENSE_CLOCK=virtual` | |
+| `EMOTIONALSENSE_HOLD_NOTE_MS=<ms>` | with the performance log on, a `hold:` line for every hold of the CPU at least this long (1 to 10000, default 30; at most 500 lines) | |
+| `EMOTIONALSENSE_PIN=<cpu,cpu...>` or `big` | keep every guest thread on those cores (`big` = the highest max frequency, plus the next tier when there is a single prime core); the log says what the system accepted | off by default; a test on a phone, not a setting |
 | `EMOTIONALSENSE_AUDIO_AHEAD_MS` | guest audio slack (A/B override) | default 0 |
 | `EMOTIONALSENSE_CRASH_TEST` | `segv`, `abort`, `guest` or `hang`: provokes that failure about two seconds into the game, to test the crash report | see "Crash reports" below |
 | `EMOTIONALSENSE_CRASH=0` | no crash handler, no log tee | |
 | `EMOTIONALSENSE_HANG_SECONDS` | seconds without a vblank before a "hang" report (default 20) | |
+
+## Performance log
+
+`EMOTIONALSENSE_PERF=1` (the Android launcher's "Registro de desempenho", or `--verbose`) writes one line per second:
+
+```
+perf[110]: vblank/s=60.0 switches/s=8895 parks/s=8895 park_to/s=8895 baton_wake/s=0 baton_useless/s=0 handover_wait/s=444 frame_ms avg=16.69 max=17.65 | audio blocks/s=172 underruns=1 (+0) cb/s=43 cb_gap_max_ms=23.1 queue_ms min=81.3 max=81.3
+```
+
+- `vblank/s`: guest frames per second (59.94 is a game at speed); `frame_ms`: real time between two vblanks, mean and worst of the second.
+- `switches/s`, `parks/s`: CPU handovers between guest threads (every park is one); `park_to/s`: parks that ended by their own timeout
+  instead of by a wakeup; `baton_wake/s` and `baton_useless/s`: host threads woken from the baton condition, and the ones that found
+  the baton taken again. `handover_wait/s`: parks that let another thread go first.
+- `preempt/s`: times a guest thread gave the CPU at a loop back-edge to a thread of better priority that had been waiting (see
+  `EMOTIONALSENSE_PREEMPT`); `hold_max_ms`: the longest a thread kept the CPU without handing it over, in that second. A loading
+  screen with `hold_max_ms` of 100 or more and audio underruns is the case the preemption exists for; with it on the number stays
+  near the preemption limit (3 ms) plus the longest firmware call.
+- `hold: <ms> ms by <thread> prio <p> vb <n>, let go in <call> after <ms> ms in it, longest call <call> <ms> ms, best waiter <p|none>, preempt skips <n> (intr <n> cb <n> call <n>)`: one
+  long hold (`EMOTIONALSENSE_HOLD_NOTE_MS`). `let go in -` is a preemption (or the boot thread); a hold spent mostly inside the
+  firmware call it let go in is host code, which no loop back-edge of the game can interrupt; `longest call` is the longest firmware call
+  inside the hold that kept the CPU throughout (one that parked is a wait); `best waiter none` means nobody
+  was waiting for the CPU, so the hold starved nobody. The skips are loop back-edges that declined a preemption request, since the
+  start, by reason: an interrupt handler, a callback being delivered, or a host-to-guest call inside a firmware call.
+- `present=direct|copy shown/s present_ms wait_ms ov_rb/s`: the present mode, frames the direct present showed per second, the presenter's
+  mean time per frame (CPU work, the lock, acquire and the present call) and the part of it spent waiting (fences, acquire, the present
+  call: with FIFO the vsync wait lands here), and frames a second read back from the GPU for the overlay that patches the frame. All
+  zero with `copy`.
+  `ov_rb/s` counts frames where the overlay's rectangles (or, without them, the whole frame) were read.
+- `pub_wait_ms/s`: milliseconds a second the guest thread waited for the previous publish copy, i.e. for the GPU to finish the frame
+  before (not part of `gpu_wait_ms/s`, which is the submit slots).
+- `gpu_ms/frame upload=a/m batch=... publish=... blit=... overlay=... (avg/max)`: GPU time per guest frame by stage (average over the
+  frames of that second / largest single measurement), from timestamp queries; needs `timestampValidBits` (the start of the
+  Vulkan log says `timestamps: N valid bits, X ns per tick`); `upload` = texture uploads and barriers of the batches, `batch` = the
+  render passes (the sum over the frame's batches), `publish` = the copy into the front image, `blit` = the presenter's overlay
+  upload, bar clear and blit, `overlay` = the overlay quad. Zero with `copy`, except the batches.
+- audio: blocks the guest delivered per second, underruns (total, and since the previous line), device callbacks per second, the
+  longest gap between two callbacks, and the fullest and emptiest ring in milliseconds.
+
+Every 10 seconds `perf-top[n]` names the firmware calls that caused the most handovers (`name=handovers/timeouts`; "(outside a call)"
+is the host's own loop) and `perf-threads[n]` the guest threads that parked most. When the run ends `perf-top[total]` repeats it
+for the whole run. On Android the lines `platform: ...` (thread priority and timer slack accepted by the system, the Performance
+Hint session, the audio device the driver gave) say what was and was not honoured.
+
+Audio on Android: the performance log's first lines say which SDL audio driver opened and the device buffer it gave (`audio: driver=...`).
+SDL 2.30 lists OpenSL ES before AAudio, so without a choice the driver is OpenSL ES (the launcher's "Driver de áudio" sets
+`SDL_AUDIODRIVER` to `aaudio` or `openslES`). `EMOTIONALSENSE_AUDIO_LATENCY_MS` (the launcher's "Latência de áudio") sets the guest-side
+ring's prefill target, not the device buffer, which stays at 1024 frames (23 ms at 44.1 kHz); the log prints both.
+
+Measured on a PC with 16 threads (opening video, `--renderer null`): about 8,900 handovers a second, every one a park that timed
+out; `baton_wake/s` is 0, so the baton is not contended: the handovers are the game's own polling (the stream feeder calls
+`sceKernelDelayThread(100)` about 6,000 times a second, and the host's main loop ticks every 400 us). The experimental variables above
+trade that polling rate for fewer wakeups (`1000`/`1000`: about a quarter of the handovers). Whether that matters on a phone is
+what the log from the phone is for.
 
 ## Button script
 

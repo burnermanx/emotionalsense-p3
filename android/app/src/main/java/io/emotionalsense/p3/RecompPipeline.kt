@@ -48,6 +48,7 @@ object RecompPipeline {
         error("No matching kit-<abi>.tgz asset for ABIs ${Build.SUPPORTED_ABIS.joinToString()}")
     }
 
+    @Synchronized   /* the launcher and a running preparation may both ask; one extracts, the other then finds it done */
     fun ensureKitExtracted(
         context: Context,
         log: (String) -> Unit = {},
@@ -294,9 +295,14 @@ object RecompPipeline {
         progress(0.26f, "Recompiling ELF to C")
         val genDir = File(dataDir, "gen")
         val existingGen = genDir.listFiles { f -> f.isFile && f.name.startsWith("djmax_") && f.name.endsWith(".c") }
-        if (force || existingGen == null || existingGen.isEmpty()) {
-            val recompTool = File(nativeLibDir, "liballegrexrecomp.so")
-            if (!recompTool.canExecute()) throw IOException("Missing executable ${recompTool.absolutePath}")
+        val recompTool = File(nativeLibDir, "liballegrexrecomp.so")
+        if (!recompTool.canExecute()) throw IOException("Missing executable ${recompTool.absolutePath}")
+        // The C is the recompiler's output for this ELF: a new recompiler (a launcher update) must emit it again,
+        // or its changes never reach the game (the cache used to be kept as long as gen/ was not empty).
+        val genStampFile = File(genDir, ".recomp_stamp")
+        val genStamp = sha256Hex(recompTool.readBytes(), ebootElf.readBytes())
+        val genStale = !genStampFile.isFile || genStampFile.readText().trim() != genStamp
+        if (force || existingGen == null || existingGen.isEmpty() || genStale) {
             val workDir = File(dataDir, "work").apply { mkdirs() }
             val freshDir = File(dataDir, "gen.new")
             if (freshDir.exists()) freshDir.deleteRecursively()
@@ -331,6 +337,7 @@ object RecompPipeline {
                 }
             }
             freshDir.deleteRecursively()
+            genStampFile.writeText(genStamp)
         } else {
             log("Using cached gen/ (${existingGen.size} C files)")
         }
@@ -379,13 +386,17 @@ object RecompPipeline {
         log("Compiling ${cFiles.size} C files with $clangBin ($jobs parallel workers)...")
 
         val hdrDigest = hashDirHeaders(File(kitDir, "include"))
+        // -fno-semantic-interposition: the game is one .so; calls between its functions need not
+        // allow interposition, so the compiler may call (and inline) them directly.
+        val genCflags = listOf("-fPIC", "-O2", "-fno-semantic-interposition", "-DNDEBUG", "-std=gnu11", "-w")
         val compiledObjs = ArrayList<File>(cFiles.size)
         val pending = ArrayList<Triple<File, File, String>>()
 
         for (src in cFiles) {
             val obj = File(objDir, "${src.name}.o")
             compiledObjs.add(obj)
-            val stamp = sha256Hex(src.readBytes(), hdrDigest, clangTarget.toByteArray(), KIT_FORMAT_STAMP.toByteArray())
+            val stamp = sha256Hex(src.readBytes(), hdrDigest, clangTarget.toByteArray(), KIT_FORMAT_STAMP.toByteArray(),
+                                  genCflags.joinToString(" ").toByteArray())
             val shaFile = File(objDir, "${src.name}.o.sha")
             if (!force && obj.isFile && shaFile.isFile && shaFile.readText() == stamp) {
                 continue
@@ -409,7 +420,7 @@ object RecompPipeline {
                             "-resource-dir=$clangResDir",
                             "--sysroot=$sysrootDir",
                             "-isystem", sysIncludeDir,
-                            "-c", "-fPIC", "-O2", "-DNDEBUG", "-std=gnu11", "-w",
+                            "-c", *genCflags.toTypedArray(),
                             "-I", kitInclude,
                             "-I", genInclude,
                             src.absolutePath,
@@ -463,6 +474,9 @@ object RecompPipeline {
             add("-m")
             add(lldEmulation)
             add("-shared")
+            // Bind calls to functions defined in the game itself directly, not through the PLT
+            // (the recompiled code is tens of thousands of such calls).
+            add("-Bsymbolic-functions")
             add("-z")
             add("max-page-size=16384")
             add("-z")

@@ -176,6 +176,194 @@ smooths everything and is the better-looking choice for the art too. Whole-pixel
 only when the window is an exact multiple of the frame, so a 1088-tall 4x
 frame on a 1080p screen is scaled by aspect instead of losing its bottom rows.
 
+Bilinear in the Vulkan fragment shader (`psprecomp/shaders/psp.frag`) has two paths. At 1x it is spelled out with
+`texelFetch` (four taps, wrap per axis, per-channel rounding) so it matches the software renderer byte for byte. Above 1x
+the software renderer cannot be the reference (it only draws 1x), so the shader uses the sampler (`texture()` on a LINEAR,
+REPEAT sampler; clamp is done by pulling the coordinate to the centres of the edge texels, repeat is the sampler's, equal to
+`& (w-1)` for power-of-two sizes). The result differs from the manual path by rounding only (the sampler's weights have 8
+fractional bits); it saved ~2 ms of GPU time per frame on an Adreno 512 at 2x. `EMOTIONALSENSE_VK_HW_LINEAR=0` keeps the manual
+path at any scale.
+
+### The baton and thread wakeups (round 38)
+
+Guest threads are host threads, and the CPU is handed between them by a baton (`psprecomp/src/hle/threadman.c`): whoever
+holds it runs recompiled code, a thread that blocks gives it away and takes it back when woken. A report from an Android phone
+(not holding 60 fps, crackling audio, neither fixed by the internal resolution or a bigger audio buffer) pointed at the
+scheduler, and the first hypothesis was a thundering herd on the baton's single condition variable (every handover a
+`broadcast`). The performance log (`EMOTIONALSENSE_PERF`, `docs/diagnostics.md`) refuted it: on the PC `baton_wake/s` is 0, the
+baton is never contended. The roughly 8,900 handovers a second, every one a park that ended by its own timeout, are the game's
+own polling: the stream feeder (`sceMpegRingbufferAvailableSize` / `Put` / `sceKernelDelayThreadCB(100)`) about 6,000 a second,
+the host's main loop (the game hooks run between guest slices, one 400 us tick each) about 2,100, the sound threads the rest.
+
+The baton's wake-ups were tried both ways. The default keeps the original behaviour (one condition, every event a
+broadcast) and only skips a broadcast when nobody is asleep, which cannot change who runs. `EMOTIONALSENSE_BATON=targeted` is the
+experiment: acquirers and handover waiters on separate conditions, one acquirer signalled per release. It is not the default,
+because it removed no handover (the baton is never contended) and it changed which thread gets the CPU next: in the
+virtual-clock speed check (`scripts/check_scripts.sh`, `speed in px/s`) the host's life hold ran 1.3 times per vblank instead of 2,
+the song ended in a game over and the check found no moving lanes (reproduced with both binaries side by side). The window
+thread's presenter used to poll for a new frame every millisecond; it now sleeps until a frame is published (8 ms cap for
+its other flags). That alone is about 7 % fewer kernel context switches on the PC (11,278 to 10,472 a second); the handover count
+does not move, because the polling is the game's.
+
+`EMOTIONALSENSE_MIN_DELAY_US` and `EMOTIONALSENSE_HOST_TICK_US` (off by default) trade polling rate for wakeups: with `1000` for
+both the same run does about 2,350 handovers a second and 3,700 kernel switches (a quarter and a third of the default), at the
+same 59.94 vblank/s. They change timing the guest can observe (a 100 us delay lasts 1 ms), so they are an option for a device
+that needs them, not a default. On Android `src/platform.c` also raises the guest threads' priority, sets a 1 ns timer slack,
+opens an ADPF performance-hint session (API 33+) and can pin guest threads to the big cores (`EMOTIONALSENSE_PIN`); none of that
+can be proved without the device, and each decision is logged.
+
+### Preemption at loop back-edges (round 38h)
+
+The baton above hands the CPU over only inside firmware calls. The PSP's kernel is preemptive by priority, and the game relies on it:
+the sound threads (priority 18) interrupt the thread that loads a song (`user_main`, 64). With the baton, loading held the CPU for
+100 to 330 ms at a time on a PC (the longest hold in the performance log, `hold_max_ms`), the audio ring (70 ms) ran dry, and a phone
+that needs two to three times as long cut the music 14 times in 15 s of transitions.
+
+The recompiler marks every backward branch (`b`, `bne`, likely branches, `j` to an earlier address in the same function) with
+`PSP_LOOP`, which in a normal build is `if (psp_preempt_req) psp_preempt_point();`: a load and a branch (not measurable in the
+`gameplay_fast` route). `psp_preempt_req` is raised by the *waiter*, not by a watcher thread: a thread that wants the CPU (blocked in
+`baton_acquire`, in a park's handover wait, or started and never run) waits with a timeout of `EMOTIONALSENSE_PREEMPT_US` (3 ms) and,
+when its priority is strictly better than the owner's and the owner has held the baton for that long, sets the flag. The owner's
+`psp_preempt_point()` clears it, checks again that a better waiter exists, saves its registers like a park does, frees the baton, waits
+until the baton is free and no better thread wants it, and takes it back. The waiting thread has to be timed, always: a park that takes
+the baton back does not wake the sleepers, so the owner can change under them. (The first version slept untimed in the handover wait
+and requests arrived 20 ms late, the handover cap.)
+
+Rules that keep it safe: only strictly better priority preempts (same priority does not); the boot thread (the host's own loop) neither
+preempts nor is preempted; no preemption with interrupts masked (`sceKernelCpuSuspendIntr`), while a callback or an interrupt handler
+runs, or inside any host-to-guest call but the thread's own entry (`psp_host_call_depth() > 1`, the firmware call is half-way in
+those); never with `EMOTIONALSENSE_CLOCK=virtual`, so the deterministic tests are the same program as before. The longest holds that
+remain are firmware calls (an HLE call is never interrupted) and the boot sequence.
+
+Measured on a PC (Ryzen, real clock, `gameplay_fast`, `EMOTIONALSENSE_PERF=1`, the dummy audio driver, which does consume in real time):
+audio underruns over the run 2 to 3 without it (3 runs), 0 with it (3 runs); with the Vulkan renderer 4 and 0; `hold_max_ms` after the
+boot sequence 130 ms without, 12 to 15 ms with; 30 to 40 preemptions a second in the transitions, 0 in play. The save is the same, and
+with the virtual clock the 250/300/500/600 captures are byte-identical to the build without it. The loading itself takes as long or a
+frame longer (the longest frame of a transition 333 ms, in two runs 400 ms): the sound threads now use part of the time the loader had.
+
+Preemption cannot reach host code inside a firmware call, and the longest of those was the GE: a display list runs inside
+`sceGeListEnQueue`/`sceGeListUpdateStallAddr`, and on a phone at 2x a title screen's lists took 50 to 60 ms with the CPU held, which
+broke up the menu music. The GE of the PSP runs beside its CPU, so the list now runs without the CPU
+(`psp_threadman_host_work_begin`/`end`, threadman.c): the caller stays inside its call while the other guest threads run, and a
+GE lock (ge.c, also taken by `sceDisplaySetFrameBuf` around the present) keeps a second caller out of the GE and the renderer until
+it is done. The work reads no guest registers, and the lock is never held while waiting for the CPU, so there is no deadlock.
+File reads are the same case (`sceIoRead`/`sceIoReadAsync` read synchronously; a song's data took up to 80 ms on the phone): the
+read runs without the CPU under an IO lock that every use of an open file's position takes (iofilemgr.c), and the data is copied
+into guest memory once the CPU is back. Kept off under the virtual clock and inside callbacks, interrupt handlers and nested host
+calls; `EMOTIONALSENSE_HOST_WORK=0` restores the old behaviour.
+
+The GE then went one step further and became asynchronous, as on the PSP: a GE thread (ge.c) runs the display lists
+while the game keeps going. `sceGeListEnQueue` queues a list and `sceGeListUpdateStallAddr` moves its stall, and both return
+at once; the thread runs the oldest unfinished list up to its stall (a stalled list holds the later ones back, as the
+hardware does), so the game builds the next commands while the previous ones are translated, on another core.
+`sceGeDrawSync`, `sceGeListSync` and the present in `sceDisplaySetFrameBuf` wait until the GE has run every command it has
+(`psp_ge_drain`), with the guest CPU given away. The queue has its own lock; the GE state and the renderer stay under the
+GE lock. The slot of a finished list is freed by whoever ran it, under the queue lock, never inside the list itself.
+Synchronous under the virtual clock and with `EMOTIONALSENSE_GE_ASYNC=0`.
+
+### Texture hash cache and write tracking
+
+The Vulkan renderer keys its texture cache (and the dump and the pack) by a hash of every byte of the texture. A draw asks
+for it again each time, and the gameplay screen draws about 130 times a frame, most of them with the 512x512 video texture
+(1 MiB, held across the end of VRAM): 25 GB hashed in 1,700 frames, a third of the guest thread's time on a phone. The value is
+now cached per (address, format, width, height, swizzle) together with a *stamp* from `psp_mem_stamp(addr, len)`
+(`psprecomp/src/mem.c`): the memory layer keeps a write counter for every 4 KB page somebody has stamped, and the stamp is the
+sum of the counters of the range's pages. An entry is valid while the stamp is the one it was filled with; the cache is 64 sets
+of 4 ways. The counters see every guest store (`psp_write8/16/32`, `psp_mem_write_block`) and the host writers that go through
+a pointer from `psp_mem_ptr`, which call `psp_mem_note_write` (memset/memcpy HLE, save-data read, ATRAC and MPEG audio output,
+`sceMpegAvcCsc`, the allocator's zeroing, the renderer's framebuffer and depth write-back). **A new host writer that uses
+`psp_mem_ptr` must call `psp_mem_note_write`**, or a texture written that way can be drawn stale.
+`EMOTIONALSENSE_TEX_HASH_CHECK=1` hashes again on every hit and logs `tex-hash-check: hits=... stale=...` (0 stale in every
+route tried); `EMOTIONALSENSE_TEX_HASH_CACHE=0` turns the cache off.
+
+### Framebuffer staging (Vulkan, 1x)
+
+At 1x every batch copies the guest framebuffer (and depth buffer) into host-visible staging buffers, draws, copies the result
+back and writes it to guest memory, one batch per frame, always the whole 480x272. Measured on a PC: 783 KB up and 783 KB back
+per frame. On a phone the `memcpy` of these copies was a third of the guest thread (Snapdragon 636).
+- Memory: the staging the CPU reads (colour, depth) takes `HOST_VISIBLE|HOST_CACHED` even without `HOST_COHERENT`; then every CPU
+  read is preceded by `vkInvalidateMappedMemoryRanges` and every CPU write followed by `vkFlushMappedMemoryRanges`, over the
+  rows touched, rounded to 256 bytes (the largest `nonCoherentAtomSize` the spec allows). Vertex and texture staging stay coherent.
+- Upload skip: after a write-back the renderer records (address, stride, rectangle, `psp_mem_stamp` of the range) for the staging
+  slot that holds it. The guest double-buffers, so there are two colour slots, one per target. A later batch on the same target
+  and rectangle whose stamp has not changed (the guest wrote nothing to those pages) uses the slot as it is. Colour only in 8888:
+  for 16-bit formats the staging keeps the unquantized GPU colour and the guest the packed one, so the old upload re-expands the
+  guest value. Depth is 16 bits both ways and is skipped the same way. The write-back itself is not skipped: the window and any
+  guest read still need the frame in guest memory, and nothing tells us when the guest reads it.
+- `EMOTIONALSENSE_UPLOAD_CHECK=1` verifies each skip against guest memory (none differed in gameplay, menus, freestyle, lounge,
+  mode 6.2T); the perf log (`vk flush/s`, `up_MB/s`, `up_skip/s`, `rb_MB/s`) shows the traffic.
+
+### Direct present (Vulkan, round 38d)
+
+Until round 38 the frame went GPU -> host memory -> `g_snap` -> SDL texture -> GPU, at every scale. On a phone the first hop
+is the cost: reading memory the GPU wrote is about 100 MB/s on an Adreno 512 (the 1x write-back, 30 MB/s, took 40 % of a core;
+the scaled frame's read-back at 2x the same again). The direct present removes it: `src/vk_present_impl.h`, included by
+`render_vulkan.c`; the window side is `window.c` (`present_direct`).
+- **Choice.** `psp_render_direct_wanted()`: the renderer is Vulkan and `EMOTIONALSENSE_VK_PRESENT` is `direct` (the default on
+  Android) or unset on Android; `copy` (the default elsewhere) is the old path, byte for byte. If true, the SDL window is created
+  with `SDL_WINDOW_VULKAN` (an ordinary window if SDL cannot), and the SDL renderer is not created. `vk_init` then asks the window
+  for the instance extensions, makes a throw-away surface to pick a graphics queue family that can present, enables
+  `VK_KHR_swapchain`, and tells the window the result (`psp_window_direct_state`: 1 swapchain path, -1 not). On -1 the presenter
+  creates the SDL renderer on that window (SDL turns it into an ordinary one) and everything is as before; the reason is in
+  `renderer.log` ("direct present: ..."). `EMOTIONALSENSE_VK_PRESENT_FAIL=1` fakes a failure to test that.
+- **Frame.** At `sceDisplaySetFrameBuf` the guest thread flushes the batch and queues a GPU copy of the colour target into one
+  "front" image (`dp_publish_front`); `display.c` only bumps the snapshot sequence and wakes the presenter (no `g_snap` copy,
+  unless `EMOTIONALSENSE_TRACE_FPS` needs the pixels). The presenter (the window's own thread) acquires a swapchain image,
+  clears it if the picture does not fill it, blits the front image into it (nearest; whole multiples when the window is one,
+  else the aspect kept, black bars), draws the overlay layer if there is one, and presents. FIFO unless `EMOTIONALSENSE_VSYNC=0`
+  (then MAILBOX or IMMEDIATE when offered). The surface formats taken are UNORM (a blit into an sRGB image would encode twice).
+  Identity pre-transform: where the display is rotated against the app, the compositor turns the image (not pre-rotated yet).
+- **Queue.** One queue, so `g_q_lock` guards every submit and present; order on the queue is submission order, which is what keeps
+  a single front image consistent (a blit submitted after a publish sees that frame; the next publish waits for the blit by a
+  transfer-stage dependency). The presenter's acquire, present and vsync wait are outside the lock; the guest thread never
+  waits for the presenter. `g_dp_lock` keeps a whole presented frame apart from `vk_shutdown` and from the Android suspend.
+- **Resident frame.** With the direct present the colour target is the only copy of the frame at every scale (as at 2x and up):
+  the 1x upload of the guest framebuffer and depth buffer and the write-back to guest VRAM are off (`RESIDENT` in the code). A
+  capture (`EMOTIONALSENSE_SHOT`, `--capture`, F12) or `TRACE_FPS` reads the frame back on demand (`vk_frame`).
+  The frame shown is the one just completed, the copy path shows the one before it (see below).
+- **Frames in flight.** With the direct present `vk_flush` records, submits and goes on (`g_nfl` = 3 slots; `EMOTIONALSENSE_VK_INFLIGHT=0`
+  restores the old wait, `=2` uses two). Slot `k = seq % 3` owns a command buffer, a fence, an occlusion query, a third of the vertex
+  buffer and a third of the texture staging (12 MB each); the guest waits for a slot's fence (`fl_retire`) only when it is about to
+  fill that slot again, three submits later, and that wait is what `gpu_wait_ms/s` counts. The pixel count is read then, without the
+  wait bit (it is a diagnostic). What is shared and how it is kept right: the colour and depth targets persist, so every batch starts
+  with a memory barrier (colour/depth writes and the publish copy's transfer read, before this batch's attachment accesses); a texture
+  image re-uploaded while an earlier batch may still sample it gets a fragment-shader to transfer execution dependency in the upload
+  barrier (one queue, so the order of submission is the order of execution); an image is destroyed (a texture slot reused with another
+  size) only after `fl_retire(gpu_seq)`, `gpu_seq` being the last submit that used it. Anything that reads on the CPU (`vk_copy_frame`:
+  captures, `TRACE_FPS`, the non-direct path after a lost surface) retires every pending submit first. Without the direct present
+  there is one slot and each submit is retired at once, as before (the PC default does not change).
+- **Overlay.** The host overlay (exit dialog, speed label) draws into a CPU buffer. Drawn over black and again over white it
+  gives colour x coverage and the coverage, i.e. premultiplied RGBA; that is uploaded to an overlay texture only when it differs
+  from the last one and drawn over the picture with one textured quad (blend ONE, ONE_MINUS_SRC_ALPHA; shaders
+  `shaders/present.vert|frag`, regenerate with `shaders/gen_shaders.py`). The one overlay that reads the frame it patches (the
+  speed list's pill and badge, scene 2, and the pause in scene 3: `es_speed_ui_needs_frame`) makes the presenter read the front
+  image back for that frame, patch it on the CPU and draw it opaque, for as long as that screen is up (`ov_rb/s` in the performance
+  log); everything else stays on the GPU. Since round 38f the overlay also says *where* it reads (`psp_window_set_overlay_rects`;
+  the game's `es_speed_ui_rects`: the pill's scan row and patch, the badge, the pause pill, and the label's rectangle when it is
+  up; the exit dialog dims everything, so then it is the whole frame): only those rectangles are copied from the front image
+  (a buffer laid out like the whole image, filled where asked), patched, forced opaque, and uploaded row by row where they changed;
+  the layer is transparent (alpha 0) elsewhere. At 2x that is a few KB a frame instead of the 2 MB frame read, the 2 MB
+  `memcpy` and the 4 MB of `memcmp`. A new set of rectangles replaces the whole layer once. The picture is byte-identical to the
+  whole-frame path (swapchain captures compared, 1x and 2x). The overlay must not read or write outside its rectangles.
+- **GPU timestamps (round 38f, `EMOTIONALSENSE_PERF=1` only).** Where the device has `timestampValidBits` for the queue family, the
+  batches (start / end of the texture uploads / end of the render pass), the publish copy, and the presenter's blit and overlay
+  pass write timestamp queries, read once the fence has signalled (no wait bit) and shown as `gpu_ms/frame` in the performance log.
+  Stamps are written at BOTTOM_OF_PIPE; the first of a batch can include the tail of the previous submit, so `upload` is
+  approximate and the sum is the reliable figure. `pub_wait_ms/s` is the guest thread waiting for the previous publish copy.
+  Candidates not done (unmeasured on the phone): the depth attachment is loaded and stored by every batch (dropping it needs
+  `VK_EXT_load_store_op_none` or knowing the depth is dead); the presenter clears the whole swapchain image before the blit when
+  there are bars (the phone's 2160x1080 is not a multiple of 960x544), where one render pass with a clear and a sampled quad
+  would do it in one pass; two publish slots would let the guest run a frame further ahead of the GPU (pub_wait_ms/s says if it
+  matters).
+- **Android lifecycle.** On `SDL_APP_WILLENTERBACKGROUND` the presenter gives up the swapchain and the surface (the window goes
+  away with the activity); on return it makes new ones. `VK_ERROR_OUT_OF_DATE_KHR` and size changes recreate the swapchain.
+- **Test aids.** `EMOTIONALSENSE_VK_PRESENT_SHOT=<file.ppm>:<vblank>` (or `<prefix>:<v>,<v>,...` for `<prefix>_<v>.ppm`) writes the
+  swapchain image of that frame, cut to the picture: it is what the window shows. Measured on a PC (Vulkan, NVIDIA, Wayland):
+  at 2x the captures of the copy path and the direct path are identical at every vblank tried; at 1x the direct path shows frame
+  V where the copy path shows V-1 at the same vblank count (the copy path snapshots the previous front buffer), and the images
+  are byte-identical when compared that way; the swapchain image equals the capture of the same frame; the GPU-composed exit
+  dialog differs from the CPU-composed one by 1 in at most 12 pixels (rounding).
+
 ### Texture dump
 
 `EMOTIONALSENSE_TEX_DUMP=<dir>` writes every texture the game repeats, once, as

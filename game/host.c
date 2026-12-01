@@ -19,6 +19,7 @@
 
 #include <psprecomp/cpu.h>
 #include "psprecomp/log.h"
+#include "psprecomp/perf.h"
 #include <psprecomp/mem.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/module.h>
@@ -72,6 +73,9 @@ void djmax_speed_flush(void);
 void djmax_speed_set_dir(const char *dir);
 int es_speed_overlay(uint32_t *px, int w, int h);
 int es_speed_ui_overlay(uint32_t *px, int w, int h);
+int es_speed_ui_needs_frame(void);
+int es_speed_ui_rects(int (*r)[4], int max);
+int es_exit_is_open(void);
 int es_exit_overlay(uint32_t *px, int w, int h);
 extern int djmax_score_respect;   /* score.c */
 void djmax_score_sample(uint32_t sum, uint32_t count);
@@ -274,6 +278,13 @@ static int es_overlay_all(uint32_t *px, int w, int h) {
     return a | b | c;
 }
 
+/* Where the overlay above reads the frame (the direct present reads only that from the GPU). The exit
+ * dialog dims all of it: 0 = anywhere. */
+static int es_overlay_rects(int (*r)[4], int max) {
+    if (es_exit_is_open()) return 0;
+    return es_speed_ui_rects(r, max);
+}
+
 /* Respect scoring: remember the judge's weight sum and count while a song is
  * played (score.c uses them on the result screen). Read-only. */
 static void score_sample_tick(void) {
@@ -373,6 +384,7 @@ int main(int argc, char **argv) {
     static char data[1024], elf[1200], ms[1200];
     host_stdio_init();
     const char *capture_path = NULL;
+    int verbose_flag = 0;
     const char *renderer = getenv("EMOTIONALSENSE_RENDERER");
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;  /* 0 = auto */
     const char *internal_env = getenv("EMOTIONALSENSE_INTERNAL_SCALE");
@@ -420,7 +432,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--speed") && i + 1 < argc)    speed_mode = argv[++i];
         else if (!strcmp(argv[i], "--buttons") && i + 1 < argc)  buttons_mode = argv[++i];
         else if (!strcmp(argv[i], "--triggers-2t") && i + 1 < argc) trig_mode = argv[++i];
-        else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) psp_log_enable(1);
+        else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
             printf("EmotionalSense-P3-game %s (psprecomp %s)\n",
                    EMOTIONALSENSE_VERSION_FULL, EMOTIONALSENSE_PSPRECOMP);
@@ -507,6 +519,13 @@ int main(int argc, char **argv) {
     psp_out("data: %s\n", data);
     snprintf(ms, sizeof ms, "%s/ms", data);
     host_mkdir(ms);
+    {   /* EMOTIONALSENSE_PERF=1 (or --verbose): one line per second to stderr/logcat and <data>/logs/perf.log */
+        char pd[1100], pp[1200];
+        snprintf(pd, sizeof pd, "%s/logs", data);
+        host_mkdir(pd);
+        snprintf(pp, sizeof pp, "%s/perf.log", pd);
+        psp_perf_start(pp, verbose_flag);
+    }
     es_crash_init(data);             /* crash/hang reports in <data>/crashes (game/crash.c) */
 
     if (psp_mem_init() != 0) { psp_fatal("memory init failed\n"); return 1; }
@@ -532,6 +551,8 @@ int main(int argc, char **argv) {
         djmax_buttons_init();
         es_exit_init(cross);
         psp_window_set_overlay(es_overlay_all);     /* exit dialog + speed label, one slot */
+        psp_window_set_overlay_needs_frame(es_speed_ui_needs_frame);   /* the one overlay that reads the frame */
+        psp_window_set_overlay_rects(es_overlay_rects);                /* ... and where it reads it */
     }
     psp_io_set_root(data);           /* disc0:/ -> <data>/disc, ms0:/ -> <data>/ms */
     {   /* Optional 1.02 data update: <data>/update/DATA.TPA; EMOTIONALSENSE_UPDATE=0 turns it off. */
@@ -612,6 +633,11 @@ int main(int argc, char **argv) {
         psp_fatal("could not open a window\n");
         return 1;
     }
+#ifdef __ANDROID__
+    /* Phones run auto at 1x: 2x and up multiply the GPU's work and slowed a mid-range Adreno (512) well
+     * below full speed. The launcher's option still asks for more. */
+    if (!internal_scale) internal_scale = 1;
+#endif
     if (!internal_scale) {
         int h = psp_window_height();
         int n = h > 0 ? (h + 271) / 272 : 1;
@@ -623,6 +649,7 @@ int main(int argc, char **argv) {
         rep_snapshot_env(env_text, sizeof env_text);
         const char *asked = renderer && *renderer ? renderer : "auto";
         psp_report_clear();
+        psp_ge_set_async(1);   /* the GE runs beside the game, as on the PSP (EMOTIONALSENSE_GE_ASYNC=0: synchronous) */
         if (psp_render_current()->init(480, 272) != 0) {
             const char *failed = psp_render_current()->name;
             psp_report("render: %s init failed\n", failed);
@@ -833,6 +860,7 @@ int main(int argc, char **argv) {
      * loudest one got (proof the music actually played, dBFS referenced to a
      * full-scale int16). */
     fflush(stdout);
+    psp_perf_stop();
     psprecomp_audio_report();
     /* Phase 0 census: what the game asked the GE for, and which firmware calls
      * it made, at the moment the run ends. */

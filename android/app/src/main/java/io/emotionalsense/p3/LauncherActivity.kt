@@ -2,12 +2,9 @@ package io.emotionalsense.p3
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.SharedPreferences
-import android.content.pm.PackageInstaller
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -43,15 +40,17 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 
-class LauncherActivity : Activity() {
+class LauncherActivity : Activity(), PrepareJob.Listener {
 
     companion object {
         const val EXTRA_OPEN_SETTINGS = "open_settings"
 
         private const val REQ_PICK_ISO = 1001
         private const val REQ_INSTALL_PERM = 1002
+        private const val REQ_NOTIF_PERM = 1003
+        private const val STATE_ISO_URI = "iso_uri"
+        private const val STATE_ISO_NAME = "iso_name"
         private const val PREFS_NAME = "es_prefs"
 
         private val COLOR_GREEN = Color.rgb(38, 214, 96)      // #26D660
@@ -93,6 +92,9 @@ class LauncherActivity : Activity() {
 
         private val TOUCH_MODE_VALUES = listOf("auto", "on", "off")
         private val TOUCH_MODE_LABELS = listOf("Auto (padrão)", "Sempre", "Desligado")
+        // SDL 2.30 lists OpenSL ES before AAudio, so "auto" is OpenSL ES; the other two force a driver.
+        private val AUDIO_DRIVER_VALUES = listOf("auto", "aaudio", "openslES")
+        private val AUDIO_DRIVER_LABELS = listOf("Automático (padrão)", "AAudio", "OpenSL ES")
     }
 
     private lateinit var tvHeaderMeta: TextView
@@ -127,8 +129,12 @@ class LauncherActivity : Activity() {
 
     // Controles & Avançado
     private lateinit var spTouchMode: Spinner
+    private lateinit var spAudioDriver: Spinner
     private lateinit var cbAutoLaunch: CheckBox
     private lateinit var cbVerbose: CheckBox
+    private lateinit var cbPerf: CheckBox
+    private lateinit var cbMinDelay: CheckBox
+    private lateinit var btnExportPerf: Button
     private lateinit var btnRestoreDefaults: Button
 
     // Log
@@ -139,45 +145,8 @@ class LauncherActivity : Activity() {
     private var logExpanded = false
 
     private var selectedIso: IsoExtractor.IsoSourceSpec? = null
-    private val isBusy = AtomicBoolean(false)
-    private val cancelRequested = AtomicBoolean(false)
-    private var workerThread: Thread? = null
     private var pendingInstallAfterPerm = false
-    private var receiverRegistered = false
     private var suppressPrefCallbacks = false
-
-    private val installReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-            val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
-            when (status) {
-                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                    @Suppress("DEPRECATION")
-                    val confirmIntent = if (Build.VERSION.SDK_INT >= 33) {
-                        intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-                    } else {
-                        intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                    }
-                    if (confirmIntent != null) {
-                        confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        startActivity(confirmIntent)
-                    }
-                }
-                PackageInstaller.STATUS_SUCCESS -> {
-                    GameModulePackager.markModuleInstalled(this@LauncherActivity)
-                    appendLog("Game module installed successfully!")
-                    isBusy.set(false)
-                    refreshUiState()
-                }
-                else -> {
-                    appendLog("Module install failed (status=$status): $msg")
-                    setLogExpanded(true)
-                    isBusy.set(false)
-                    refreshUiState()
-                }
-            }
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -185,7 +154,7 @@ class LauncherActivity : Activity() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val openSettings = intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true
         val autoLaunch = prefs.getBoolean("auto_launch", true)
-        if (savedInstanceState == null && !openSettings && autoLaunch) {
+        if (savedInstanceState == null && !openSettings && autoLaunch && !PrepareJob.busy) {
             val status = ModuleState.evaluate(this)
             if (status.readiness == ReadinessState.READY) {
                 startActivity(buildGameIntent(prefs))
@@ -197,17 +166,47 @@ class LauncherActivity : Activity() {
         buildUi()
         loadPrefsToUi(prefs)
 
-        val filter = IntentFilter(GameModulePackager.ACTION_INSTALL_RESULT)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(installReceiver, filter, RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(installReceiver, filter)
+        // A job (prepare/install) outlives this activity: show what it logged so far and follow it.
+        val history = PrepareJob.attach(this)
+        if (history.isNotEmpty()) tvLog.text = history.joinToString("\n", postfix = "\n")
+        if (PrepareJob.busy) {
+            onProgress(PrepareJob.progressFrac, PrepareJob.progressLabel)
+            setLogExpanded(true)
         }
-        receiverRegistered = true
 
         detectLocalIso()
-        initKitInBackground()
+        restoreSelectedIso(savedInstanceState)
+        if (!PrepareJob.busy) initKitInBackground()
+        refreshUiState()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        (selectedIso as? IsoExtractor.IsoSourceSpec.ContentUri)?.let {
+            outState.putParcelable(STATE_ISO_URI, it.uri)
+            outState.putString(STATE_ISO_NAME, it.displayName)
+        }
+    }
+
+    private fun restoreSelectedIso(state: Bundle?) {
+        @Suppress("DEPRECATION")
+        val uri = state?.getParcelable<Uri>(STATE_ISO_URI) ?: return
+        val name = state.getString(STATE_ISO_NAME) ?: "disc.iso"
+        selectedIso = IsoExtractor.IsoSourceSpec.ContentUri(uri, name)
+        tvIso.text = "ISO (SAF): $name"
+    }
+
+    override fun onLog(line: String) {
+        tvLog.append(line + "\n")
+        svLog.post { svLog.fullScroll(ScrollView.FOCUS_DOWN) }
+    }
+
+    override fun onProgress(frac: Float, label: String) {
+        progressBar.progress = (frac * 1000).toInt()
+        tvProgress.text = label.ifEmpty { "Ocioso" }
+    }
+
+    override fun onFinished() {
         refreshUiState()
     }
 
@@ -230,10 +229,7 @@ class LauncherActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (receiverRegistered) {
-            unregisterReceiver(installReceiver)
-            receiverRegistered = false
-        }
+        PrepareJob.detach(this)
         super.onDestroy()
     }
 
@@ -596,8 +592,8 @@ class LauncherActivity : Activity() {
         }
         btnPrepare = Button(this).apply {
             setOnClickListener {
-                if (isBusy.get()) {
-                    cancelRequested.set(true)
+                if (PrepareJob.busy) {
+                    PrepareJob.cancelRequested.set(true)
                     appendLog("Cancelamento solicitado...")
                 } else {
                     startPrepare()
@@ -731,11 +727,20 @@ class LauncherActivity : Activity() {
         spTouchMode = addSpinnerRow(advCard, "Controles na tela", TOUCH_MODE_LABELS) { pos ->
             savePref { putString("touch_mode", TOUCH_MODE_VALUES.getOrElse(pos) { "auto" }) }
         }
+        spAudioDriver = addSpinnerRow(advCard, "Driver de áudio", AUDIO_DRIVER_LABELS) { pos ->
+            savePref { putString("audio_driver", AUDIO_DRIVER_VALUES.getOrElse(pos) { "auto" }) }
+        }
         cbAutoLaunch = addCheckBoxRow(advCard, "Abrir jogo automaticamente ao iniciar (quando pronto)") { checked ->
             savePref { putBoolean("auto_launch", checked) }
         }
         cbVerbose = addCheckBoxRow(advCard, "Log detalhado (--verbose)") { checked ->
             savePref { putBoolean("verbose", checked) }
+        }
+        cbPerf = addCheckBoxRow(advCard, "Registro de desempenho (perf.log)") { checked ->
+            savePref { putBoolean("perf", checked) }
+        }
+        cbMinDelay = addCheckBoxRow(advCard, "Experimental: menos acordadas de thread (esperas curtas de 1 ms)") { checked ->
+            savePref { putBoolean("min_delay", checked) }
         }
         btnRestoreDefaults = Button(this).apply {
             setOnClickListener { restoreDefaults() }
@@ -757,6 +762,17 @@ class LauncherActivity : Activity() {
         }
         styleActionButton(btnToggleLog, "▸ Log de execução", COLOR_PANEL_BORDER)
         logCard.addView(btnToggleLog)
+        btnExportPerf = Button(this).apply {
+            setOnClickListener { exportPerfLogs() }
+        }
+        styleActionButton(btnExportPerf, "Exportar registro de desempenho", COLOR_PANEL_BORDER)
+        logCard.addView(
+            btnExportPerf,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        )
 
         logContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -833,8 +849,11 @@ class LauncherActivity : Activity() {
             etLatency.setText(prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500).toString())
 
             selectValue(spTouchMode, TOUCH_MODE_VALUES, prefs.getString("touch_mode", "auto") ?: "auto")
+            selectValue(spAudioDriver, AUDIO_DRIVER_VALUES, prefs.getString("audio_driver", "auto") ?: "auto")
             cbAutoLaunch.isChecked = prefs.getBoolean("auto_launch", true)
             cbVerbose.isChecked = prefs.getBoolean("verbose", false)
+            cbPerf.isChecked = prefs.getBoolean("perf", false)
+            cbMinDelay.isChecked = prefs.getBoolean("min_delay", false)
         } finally {
             suppressPrefCallbacks = false
         }
@@ -864,8 +883,11 @@ class LauncherActivity : Activity() {
             .putBoolean("subpixel", cbSubpixel.isChecked)
             .putInt("audio_latency_ms", latency)
             .putString("touch_mode", TOUCH_MODE_VALUES.getOrElse(spTouchMode.selectedItemPosition) { "auto" })
+            .putString("audio_driver", AUDIO_DRIVER_VALUES.getOrElse(spAudioDriver.selectedItemPosition) { "auto" })
             .putBoolean("auto_launch", cbAutoLaunch.isChecked)
             .putBoolean("verbose", cbVerbose.isChecked)
+            .putBoolean("perf", cbPerf.isChecked)
+            .putBoolean("min_delay", cbMinDelay.isChecked)
             .apply()
         return prefs
     }
@@ -895,7 +917,32 @@ class LauncherActivity : Activity() {
             putExtra(GameActivity.EXTRA_AUDIO_LATENCY_MS, prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500))
             putExtra(GameActivity.EXTRA_TOUCH_MODE, prefs.getString("touch_mode", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_VERBOSE, prefs.getBoolean("verbose", false))
+            putExtra(GameActivity.EXTRA_AUDIO_DRIVER, prefs.getString("audio_driver", "auto") ?: "auto")
+            putExtra(GameActivity.EXTRA_PERF, prefs.getBoolean("perf", false))
+            putExtra(GameActivity.EXTRA_MIN_DELAY, if (prefs.getBoolean("min_delay", false)) 1000 else 0)
         }
+    }
+
+    /** Share perf.log and renderer.log (whichever exist) through the system share sheet. */
+    private fun exportPerfLogs() {
+        val dir = LogShareProvider.logsDir(this)
+        val names = LogShareProvider.SHARED_NAMES.filter { File(dir, it).isFile }
+        if (names.isEmpty()) {
+            appendLog("Nada para exportar: jogue uma música com o registro de desempenho ligado e tente de novo.")
+            return
+        }
+        val uris = ArrayList<android.net.Uri>(names.map { LogShareProvider.uriFor(it) })
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "text/plain"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            putExtra(Intent.EXTRA_SUBJECT, "EmotionalSense-P3: registro de desempenho")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            clipData = android.content.ClipData.newRawUri("", uris[0]).also { cd ->
+                uris.drop(1).forEach { cd.addItem(android.content.ClipData.Item(it)) }
+            }
+        }
+        startActivity(Intent.createChooser(send, "Exportar registro de desempenho"))
+        appendLog("Exportando: ${names.joinToString(", ")}")
     }
 
     private fun detectLocalIso() {
@@ -972,34 +1019,30 @@ class LauncherActivity : Activity() {
             setLogExpanded(true)
             return
         }
-        if (!isBusy.compareAndSet(false, true)) return
-        cancelRequested.set(false)
+        requestNotificationPermission()
+        val iso = selectedIso
+        val started = PrepareJob.start(this, PrepareJob.Kind.PREPARE) { ctx ->
+            RecompPipeline.runFullPipeline(
+                context = ctx,
+                isoSpec = iso,
+                force = false,
+                log = { PrepareJob.log(it) },
+                progress = { frac, label -> PrepareJob.progress(ctx, frac, label) },
+                cancelled = { PrepareJob.cancelRequested.get() }
+            )
+        }
+        if (!started) return
         setLogExpanded(true)
         refreshUiState()
+    }
 
-        workerThread = Thread {
-            try {
-                RecompPipeline.runFullPipeline(
-                    context = this,
-                    isoSpec = selectedIso,
-                    force = false,
-                    log = { appendLog(it) },
-                    progress = { frac, label ->
-                        runOnUiThread {
-                            progressBar.progress = (frac.coerceIn(0f, 1f) * 1000).toInt()
-                            tvProgress.text = label
-                        }
-                    },
-                    cancelled = { cancelRequested.get() }
-                )
-            } catch (t: Throwable) {
-                appendLog("ERROR: ${t.message}")
-                t.printStackTrace()
-            } finally {
-                isBusy.set(false)
-                runOnUiThread { refreshUiState() }
-            }
-        }.also { it.start() }
+    /** Android 13+: the progress notification of the preparation is shown only with this permission (the work runs either way). */
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF_PERM)
+        }
     }
 
     private fun startInstallModule() {
@@ -1021,21 +1064,13 @@ class LauncherActivity : Activity() {
             startActivityForResult(permIntent, REQ_INSTALL_PERM)
             return
         }
-        if (!isBusy.compareAndSet(false, true)) return
+        val started = PrepareJob.start(this, PrepareJob.Kind.INSTALL) { ctx ->
+            val signedApk = GameModulePackager.buildAndSignModuleApk(ctx, soFile) { PrepareJob.log(it) }
+            GameModulePackager.installModuleApk(ctx, signedApk) { PrepareJob.log(it) }
+        }
+        if (!started) return
         setLogExpanded(true)
         refreshUiState()
-
-        Thread {
-            try {
-                val signedApk = GameModulePackager.buildAndSignModuleApk(this, soFile) { appendLog(it) }
-                GameModulePackager.installModuleApk(this, signedApk) { appendLog(it) }
-            } catch (t: Throwable) {
-                appendLog("Install error: ${t.message}")
-                t.printStackTrace()
-                isBusy.set(false)
-                runOnUiThread { refreshUiState() }
-            }
-        }.start()
     }
 
     private fun launchGame() {
@@ -1050,7 +1085,11 @@ class LauncherActivity : Activity() {
     }
 
     private fun refreshUiState() {
-        val busy = isBusy.get()
+        val busy = PrepareJob.busy
+        // While preparing (minutes of extraction and compilation) the screen stays on, so the phone
+        // does not sleep and throttle or pause the work.
+        if (busy) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val status = ModuleState.evaluate(this)
         val hasKit = File(filesDir, "kit/kit_manifest.json").isFile
 
@@ -1188,11 +1227,5 @@ class LauncherActivity : Activity() {
         }
     }
 
-    private fun appendLog(line: String) {
-        android.util.Log.i("EmotionalSenseLauncher", line)
-        runOnUiThread {
-            tvLog.append(line + "\n")
-            svLog.post { svLog.fullScroll(ScrollView.FOCUS_DOWN) }
-        }
-    }
+    private fun appendLog(line: String) = PrepareJob.log(line)
 }

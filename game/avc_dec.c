@@ -1,6 +1,7 @@
 /* emotionalsense -- H.264/AVC access-unit decoder (libavcodec). */
 
 #include "avc_dec.h"
+#include "avc_csc.h"
 
 #include <libavcodec/avcodec.h>
 #include <libavutil/imgutils.h>
@@ -15,6 +16,13 @@ struct avc_dec {
     AVFrame *frm;     /* scratch for receive_frame */
     AVFrame *last;    /* latest picture */
     int have;
+    /* The game asks for the same picture again (it converts at the display's pace, the video
+     * comes at 30 Hz): the last conversion is kept, with what it was of, and copied. */
+    uint64_t serial;                          /* counts the pictures */
+    uint32_t *memo;
+    size_t memo_cap;                          /* in pixels */
+    uint64_t memo_serial;
+    int memo_x, memo_y, memo_w, memo_h;
 };
 
 avc_dec *avc_open(void) {
@@ -28,7 +36,10 @@ avc_dec *avc_open(void) {
     d->last = av_frame_alloc();
     if (!d->ctx || !d->pkt || !d->frm || !d->last) { avc_close(d); return NULL; }
     d->ctx->flags |= AV_CODEC_FLAG_LOW_DELAY;       /* one picture per AU, no reorder wait */
-    d->ctx->thread_count = 1;
+    /* Slices of one picture decode on several cores; the output is the same and comes with no delay
+     * (frame threads would hold pictures back, and the game expects each AU's picture at once). */
+    d->ctx->thread_type = FF_THREAD_SLICE;
+    d->ctx->thread_count = 4;
     if (avcodec_open2(d->ctx, c, NULL) < 0) { avc_close(d); return NULL; }
     return d;
 }
@@ -45,6 +56,7 @@ int avc_decode(avc_dec *d, const uint8_t *au, int size) {
         av_frame_unref(d->last);
         av_frame_move_ref(d->last, d->frm);
         d->have = got = 1;
+        d->serial++;
     }
     return got;
 }
@@ -53,37 +65,35 @@ void avc_flush(avc_dec *d) {
     if (d && d->ctx) avcodec_flush_buffers(d->ctx);
 }
 
-static uint8_t clamp8(int v) { return (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v); }
-
 int avc_convert(avc_dec *d, uint32_t *dst, int stride_px, int x0, int y0, int w, int h) {
     if (!d || !d->have || !dst) return -1;
     const AVFrame *f = d->last;
-    const int fw = f->width, fh = f->height;
     const int planar420 = f->format == AV_PIX_FMT_YUV420P || f->format == AV_PIX_FMT_YUVJ420P;
     const int full = f->format == AV_PIX_FMT_YUVJ420P;
-    for (int j = 0; j < h; j++) {
-        int sy = y0 + j;
-        uint32_t *row = dst + (size_t)j * (size_t)stride_px;
-        for (int i = 0; i < w; i++) {
-            int sx = x0 + i;
-            if (!planar420 || sx < 0 || sy < 0 || sx >= fw || sy >= fh) { row[i] = 0xFF000000u; continue; }
-            int Y = f->data[0][sy * f->linesize[0] + sx];
-            int U = f->data[1][(sy >> 1) * f->linesize[1] + (sx >> 1)] - 128;
-            int V = f->data[2][(sy >> 1) * f->linesize[2] + (sx >> 1)] - 128;
-            int r, g, b;
-            if (full) {
-                r = Y + ((91881 * V) >> 16);
-                g = Y - ((22554 * U + 46802 * V) >> 16);
-                b = Y + ((116130 * U) >> 16);
-            } else {                                   /* BT.601 limited range */
-                int c = (Y - 16) * 76309;
-                r = (c + 104597 * V + 32768) >> 16;
-                g = (c - 25675 * U - 53279 * V + 32768) >> 16;
-                b = (c + 132201 * U + 32768) >> 16;
-            }
-            row[i] = 0xFF000000u | ((uint32_t)clamp8(b) << 16) | ((uint32_t)clamp8(g) << 8) | clamp8(r);
-        }
+    if (w <= 0 || h <= 0) return 0;
+    const size_t px = (size_t)w * (size_t)h;
+    if (d->memo && d->memo_serial == d->serial && d->memo_x == x0 && d->memo_y == y0 &&
+        d->memo_w == w && d->memo_h == h) {
+        for (int j = 0; j < h; j++)
+            memcpy(dst + (size_t)j * (size_t)stride_px, d->memo + (size_t)j * (size_t)w, (size_t)w * 4u);
+        return 0;
     }
+    if (px > d->memo_cap) {
+        uint32_t *n = (uint32_t *)realloc(d->memo, px * 4u);
+        if (!n) {                                   /* no room to keep it: convert straight into dst */
+            d->memo_serial = 0;
+            avc_csc_420(planar420 ? f->data[0] : NULL, f->linesize[0], f->data[1], f->linesize[1],
+                        f->data[2], f->linesize[2], f->width, f->height, full, dst, stride_px, x0, y0, w, h);
+            return 0;
+        }
+        d->memo = n;
+        d->memo_cap = px;
+    }
+    avc_csc_420(planar420 ? f->data[0] : NULL, f->linesize[0], f->data[1], f->linesize[1],
+                f->data[2], f->linesize[2], f->width, f->height, full, d->memo, w, x0, y0, w, h);
+    d->memo_serial = d->serial; d->memo_x = x0; d->memo_y = y0; d->memo_w = w; d->memo_h = h;
+    for (int j = 0; j < h; j++)
+        memcpy(dst + (size_t)j * (size_t)stride_px, d->memo + (size_t)j * (size_t)w, (size_t)w * 4u);
     return 0;
 }
 
@@ -96,5 +106,6 @@ void avc_close(avc_dec *d) {
     if (d->pkt) av_packet_free(&d->pkt);
     if (d->frm) av_frame_free(&d->frm);
     if (d->last) av_frame_free(&d->last);
+    free(d->memo);
     free(d);
 }
