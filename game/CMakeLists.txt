@@ -68,6 +68,7 @@ if(NOT MSVC)
         -Wl,--wrap=psp_func_0000163C
         -Wl,--wrap=psp_func_00054EF4
         -Wl,--wrap=psp_func_00055EF4
+        -Wl,--wrap=psp_func_00081294
         -Wl,--build-id=sha1)
 endif()
 if(ANDROID)

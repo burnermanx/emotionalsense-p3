@@ -54,7 +54,8 @@ build the rest from your own disc.
   caller's address (`native lr`) on aarch64.
 - Android: the launcher keeps the screen on while it prepares the game (extraction and compilation).
 - The GE runs display lists (and the renderer presents) and file reads run without holding the guest CPU, as the PSP's GE and disc run beside its CPU: the sound threads keep running while a heavy screen is drawn or a song is loaded, which removes the breaks in the menu music on phones (`EMOTIONALSENSE_HOST_WORK=0` restores the old behaviour).
-- Faster user-memory and VPL allocator (no linear scans; the game holds thousands of small blocks): less CPU in menus and loading, where it starved the sound threads on phones. Placement is unchanged.
+- The game's data decryption (Rijndael, `0x81294`) runs as native code on the game's own tables and keys: it was a fifth of the CPU of a song's loading on a phone. Checked block by block against the recompiled one (`EMOTIONALSENSE_AES_CHECK=1`, 131072 blocks, none differ).
+- Faster user-memory and VPL allocator (no linear scans; low placement is a first fit over the free gaps; the game holds thousands of small blocks): less CPU in menus and loading, where it starved the sound threads on phones. Placement is unchanged.
 - Android: preparing recompiles the game to C again when the recompiler changed (a launcher update); it used to keep the C of the first preparation as long as it existed, so changes to the generated code (the preemption of the sound threads) never reached the phone.
 - Android: preparing and installing the game module run in a foreground service with a progress notification: they survive the launcher being rotated, rebuilt, sent to the background or the screen going off, and the launcher shows the running job, its log and its progress when it comes back.
 - Android: the two analog touch buttons (A◄, A►) are now one slider for the PSP stick, left/right only: drag the knob, the

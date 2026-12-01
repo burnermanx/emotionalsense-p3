@@ -340,3 +340,81 @@ void __wrap_psp_func_00055EF4(void)
         psp_log("have: vb=%llu a0=0x%X a1=%u a2=%u a3=%u -> %u ra=0x%08X\n", (unsigned long long)psp_display_vblanks(), a0,
                 a1 & 0xFFu, a2 & 0xFFu, a3 & 0xFFu, psp_cpu.r[PSP_REG_V0], ra);
 }
+
+/* 0x81294 -- Rijndael block decryption, rijndaelDecrypt(ctx, in, out): the game decrypts its data
+ * (the .TPA archives, the streams) one 16-byte block at a time. With a 16-byte block (*(ctx+4) == 16)
+ * it runs 0x808C4: the T-table decryption, round keys every 32 bytes from ctx+504, Nr at ctx+984,
+ * the tables Td0..Td3 at 0xC4648 (1 KB each) and the inverse S-box at 0xC3548. Recompiled, every
+ * table lookup is a guest memory access; it was a fifth of the CPU of a song's loading on a phone
+ * and the largest guest function in the profile. This is the same computation in native code, on the
+ * game's own tables and round keys; other block sizes still go to the original.
+ * EMOTIONALSENSE_AES_NATIVE=0 keeps the original; EMOTIONALSENSE_AES_CHECK=1 runs both and logs any
+ * block they disagree on. */
+void __real_psp_func_00081294(void);
+
+static const uint8_t *g_aes_td, *g_aes_s;
+
+static inline uint32_t aes_td(int t, uint32_t i) {
+    uint32_t v;
+    memcpy(&v, g_aes_td + (size_t)t * 1024u + (i & 255u) * 4u, 4);   /* guest words are little-endian, as the host */
+    return v;
+}
+
+static inline uint32_t aes_be32(uint32_t a) {
+    return ((uint32_t)psp_read8(a) << 24) | ((uint32_t)psp_read8(a + 1) << 16) |
+           ((uint32_t)psp_read8(a + 2) << 8) | (uint32_t)psp_read8(a + 3);
+}
+
+/* Decrypt the block at `in` into o[16]. 0 if this is not the case it handles. */
+static int aes_dec16(uint32_t ctx, uint32_t in, uint8_t o[16]) {
+    if (!g_aes_td) {
+        g_aes_td = (const uint8_t *)psp_mem_ptr(0x000C4648u, 4096);
+        g_aes_s  = (const uint8_t *)psp_mem_ptr(0x000C3548u, 256);
+    }
+    const int nr = (int32_t)psp_read32(ctx + 984);
+    if (!g_aes_td || !g_aes_s || nr < 1 || nr > 14) return 0;
+    uint32_t rk = ctx + 504;
+    uint32_t s0 = aes_be32(in) ^ psp_read32(rk),          s1 = aes_be32(in + 4) ^ psp_read32(rk + 4);
+    uint32_t s2 = aes_be32(in + 8) ^ psp_read32(rk + 8),  s3 = aes_be32(in + 12) ^ psp_read32(rk + 12);
+    for (int r = 1; r < nr; r++) {
+        rk += 32;
+        const uint32_t t0 = aes_td(0, s0 >> 24) ^ aes_td(1, s3 >> 16) ^ aes_td(2, s2 >> 8) ^ aes_td(3, s1) ^ psp_read32(rk);
+        const uint32_t t1 = aes_td(0, s1 >> 24) ^ aes_td(1, s0 >> 16) ^ aes_td(2, s3 >> 8) ^ aes_td(3, s2) ^ psp_read32(rk + 4);
+        const uint32_t t2 = aes_td(0, s2 >> 24) ^ aes_td(1, s1 >> 16) ^ aes_td(2, s0 >> 8) ^ aes_td(3, s3) ^ psp_read32(rk + 8);
+        const uint32_t t3 = aes_td(0, s3 >> 24) ^ aes_td(1, s2 >> 16) ^ aes_td(2, s1 >> 8) ^ aes_td(3, s0) ^ psp_read32(rk + 12);
+        s0 = t0; s1 = t1; s2 = t2; s3 = t3;
+    }
+    rk = ctx + 504 + (uint32_t)nr * 32u;
+    const uint32_t s[4] = { s0, s1, s2, s3 };
+    for (int w = 0; w < 4; w++) {
+        const uint32_t k = psp_read32(rk + 4u * (uint32_t)w);
+        o[4 * w + 0] = (uint8_t)(g_aes_s[(s[w] >> 24) & 255u] ^ (k >> 24));
+        o[4 * w + 1] = (uint8_t)(g_aes_s[(s[(w + 3) & 3] >> 16) & 255u] ^ (k >> 16));
+        o[4 * w + 2] = (uint8_t)(g_aes_s[(s[(w + 2) & 3] >> 8) & 255u] ^ (k >> 8));
+        o[4 * w + 3] = (uint8_t)(g_aes_s[s[(w + 1) & 3] & 255u] ^ k);
+    }
+    return 1;
+}
+
+void __wrap_psp_func_00081294(void)
+{
+    static int mode = -1;   /* 0 original, 1 native, 2 both and compare */
+    if (mode < 0) {
+        const char *n = getenv("EMOTIONALSENSE_AES_NATIVE"), *c = getenv("EMOTIONALSENSE_AES_CHECK");
+        mode = (n && n[0] == '0') ? 0 : (c && c[0] && c[0] != '0') ? 2 : 1;
+    }
+    const uint32_t ctx = psp_cpu.r[PSP_REG_A0], in = psp_cpu.r[PSP_REG_A1], out = psp_cpu.r[PSP_REG_A2];
+    uint8_t o[16];
+    if (mode == 0 || psp_read32(ctx + 4) != 16 || !aes_dec16(ctx, in, o)) { __real_psp_func_00081294(); return; }
+    if (mode == 2) {
+        static unsigned long long blocks, bad;
+        __real_psp_func_00081294();
+        blocks++;
+        int same = 1;
+        for (int i = 0; i < 16; i++) if (psp_read8(out + (uint32_t)i) != o[i]) same = 0;
+        if (!same && ++bad <= 8) psp_log("aes: block %llu differs (ctx 0x%08X in 0x%08X out 0x%08X)\n", blocks, ctx, in, out);
+        if ((blocks & (blocks - 1)) == 0) psp_log("aes: %llu blocks checked, %llu differ\n", blocks, bad);
+        return;
+    }
+    for (int i = 0; i < 16; i++) psp_write8(out + (uint32_t)i, o[i]);
+}
