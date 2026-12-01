@@ -27,6 +27,14 @@ build the rest from your own disc.
   refreshes. On a FIFO swapchain the present call paces it, every refresh gets a frame (an extra, or the same frame again where
   nothing moves), and the extra's phase is taken when the picture will reach the screen. Before, 60 to 75 frames a second were
   shown, unevenly; now 75, with 99.7 % of the intervals at 13 ms. The performance log has the interval histogram (`perf-gaps`).
+- Variable refresh rate, `--vrr auto|on|off` (`EMOTIONALSENSE_VRR`; launcher option "Variable refresh rate (VRR)" on PC and in the
+  RecompLauncher manifest). On a FreeSync / G-Sync screen with VRR on in the system, GNOME's compositor already follows the
+  presents of a full-screen Vulkan window: measured on a 40 to 75 Hz LG UltraWide, the screen showed a frame every 16.7 ms (the
+  game's 59.94 Hz, 98 % of the intervals within 16.0 to 17.5 ms) where a fixed 75 Hz screen shows 13.3 and 26.7 ms in turn.
+  `auto` detects it on GNOME (Linux) and `renderer.log` says what it found and why when it cannot tell (KDE, X11, Windows,
+  Android); with high frame rate on, the extras stay at the screen's maximum rate. Android ignores it.
+- `EMOTIONALSENSE_PRESENT_WAIT=1` (Vulkan direct present, diagnostic): times when the compositor says each present reached the
+  screen, as `perf-shown` lines in the performance log (`VK_KHR_present_wait`).
 - `--internal-scale auto` reads the final size of a full-screen window (the output's), not the initial window: 1080p is 4x
   from the start, no longer 2x stretched.
 - `--internal-scale native` (launcher "native"): on the Vulkan direct present the frame is drawn at the size of the picture on

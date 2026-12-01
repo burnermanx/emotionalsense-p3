@@ -403,6 +403,7 @@ int main(int argc, char **argv) {
     const char *aa_opt = getenv("EMOTIONALSENSE_AA");
     const char *high_fps = getenv("EMOTIONALSENSE_HIGH_FPS");
     const char *hf_effects = getenv("EMOTIONALSENSE_HIGH_FPS_EFFECTS");
+    const char *vrr_opt = getenv("EMOTIONALSENSE_VRR");
     const char *unlock_env = getenv("EMOTIONALSENSE_UNLOCK");
     int unlock = !(unlock_env && !strcmp(unlock_env, "0"));
     /* Which face button confirms in menus: circle (the game's own, default) or
@@ -442,6 +443,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--aa") && i + 1 < argc) aa_opt = argv[++i];
         else if (!strcmp(argv[i], "--high-fps") && i + 1 < argc) high_fps = argv[++i];
         else if (!strcmp(argv[i], "--high-fps-effects") && i + 1 < argc) hf_effects = argv[++i];
+        else if (!strcmp(argv[i], "--vrr") && i + 1 < argc) vrr_opt = argv[++i];
         else if (!strcmp(argv[i], "--confirm") && i + 1 < argc)  confirm = argv[++i];
         else if (!strcmp(argv[i], "--fullscreen") && i + 1 < argc) fullscreen = argv[++i];
         else if (!strcmp(argv[i], "--fever") && i + 1 < argc)    fever = argv[++i];
@@ -456,7 +458,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps off|on] [--high-fps-effects off|on] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
@@ -632,6 +634,12 @@ int main(int argc, char **argv) {
         } else if (strcmp(high_fps, "off"))
             psp_log("emotionalsense: unknown --high-fps '%s', using off\n", high_fps);
     }
+    /* Variable refresh rate (round 42d): auto detects where the platform says so (psprecomp window.c) */
+    if (vrr_opt && *vrr_opt) {
+        if (!strcmp(vrr_opt, "on")) psp_render_vrr = 1;
+        else if (!strcmp(vrr_opt, "off")) psp_render_vrr = 0;
+        else if (strcmp(vrr_opt, "auto")) psp_log("emotionalsense: unknown --vrr '%s', using auto\n", vrr_opt);
+    }
     psp_render_scale = internal_scale ? internal_scale : 1;
     /* EMOTIONALSENSE_SUBPIXEL=0|1: keep the fractional lane positions above 1x
      * (default on; 0 = the original rounding, for comparing). */
@@ -727,6 +735,7 @@ int main(int argc, char **argv) {
                    psp_present_filter == 0 ? "nearest" : psp_present_filter == 2 ? "linear" : "sharp",
                    psp_render_aa == 4 ? "ssaa4" : psp_render_aa == 2 ? "ssaa2" : "off",
                    psp_render_scale, psp_render_scale / psp_render_aa);
+        psp_window_vrr();      /* resolve --vrr now so renderer.log says what it found */
         psp_ge_set_async(1);   /* the GE runs beside the game, as on the PSP (EMOTIONALSENSE_GE_ASYNC=0: synchronous) */
         if (psp_render_current()->init(480, 272) != 0) {
             const char *failed = psp_render_current()->name;

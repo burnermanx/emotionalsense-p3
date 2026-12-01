@@ -188,6 +188,16 @@
       "defaults": { "high_fps_effects": "\"on\"" }
     },
     {
+      "id": "vrr", "label": "Variable refresh rate (VRR)", "group": "Video",
+      "help": "For FreeSync / G-Sync screens with VRR on in the system: each game frame is shown when it is ready, none repeated. Automatic detects it where the system says so (GNOME on Linux); On says it is; Off treats the screen as fixed.",
+      "choices": [
+        { "label": "Automatic", "set": { "vrr": "\"auto\"" } },
+        { "label": "On", "set": { "vrr": "\"on\"" } },
+        { "label": "Off", "set": { "vrr": "\"off\"" } }
+      ],
+      "defaults": { "vrr": "\"auto\"" }
+    },
+    {
       "id": "start_mode", "label": "Start in", "group": "Video",
       "help": "Window or full screen when the game starts. Last: as you left it.",
       "choices": [

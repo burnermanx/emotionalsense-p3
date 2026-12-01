@@ -111,6 +111,8 @@
  "options.hint_high_fps": "Desenha quadros extras entre os 60 por segundo do jogo, para as notas e os menus andarem lisos numa tela de 75, 90, 120, 144 ou 240 Hz. O jogo, o tempo dele e a pontuação não mudam, e as notas não são atrasadas. Exige o renderizador Vulkan. Desligado por padrão.",
  "options.high_fps_effects": "Taxa de quadros alta: efeitos",
  "options.hint_high_fps_effects": "Com a taxa de quadros alta ligada: o julgamento, o combo e outros efeitos que crescem, se movem ou esmaecem também são desenhados com fluidez entre os quadros do jogo. Eles aparecem cerca de um quadro (17 ms) atrasados; as notas não. Desligado, ficam nos 60 por segundo do jogo. Ligado por padrão.",
+ "options.vrr": "Taxa de atualização variável (VRR)",
+ "options.hint_vrr": "Para telas FreeSync, G-Sync e outras de taxa variável, com o VRR ligado no sistema: cada quadro do jogo aparece assim que fica pronto, sem repetir nenhum, e a tela roda nos 59,94 Hz do jogo. Com a taxa de quadros alta ligada, os quadros extras ficam na taxa máxima da tela. Automático detecta onde o sistema informa (GNOME no Linux); Ligado afirma que há VRR; Desligado trata a tela como fixa. Muda pouco numa tela fixa, então Automático é seguro.",
  "options.update": "Atualização de dados 1.02",
  "options.update.none": "Não instalada",
  "options.update.on": "Ligada ({count} arquivos)",

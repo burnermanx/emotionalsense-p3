@@ -111,6 +111,8 @@
  "options.hint_high_fps": "Draws extra frames between the game's own 60 per second, so notes and menus move smoothly on a 75, 90, 120, 144 or 240 Hz screen. The game itself, its timing and its score stay as they are, and the notes are not delayed. Needs the Vulkan renderer. Off by default.",
  "options.high_fps_effects": "High frame rate: effects",
  "options.hint_high_fps_effects": "With High frame rate on: the judgment, combo and other effects that grow, move or fade are drawn smoothly between the game's frames too. They show about one frame (17 ms) late; the notes do not. Off keeps them at the game's own 60 per second. On by default.",
+ "options.vrr": "Variable refresh rate (VRR)",
+ "options.hint_vrr": "For FreeSync, G-Sync and other variable refresh screens, with the system's VRR on: each game frame is shown the moment it is ready, with none repeated, so the screen runs at the game's 59.94 Hz. With High frame rate on, the extra frames stay at the screen's top rate. Automatic detects it where the system says so (GNOME on Linux); On says it is; Off treats the screen as fixed. It changes little when the screen is fixed, so Automatic is safe.",
  "options.update": "Data update 1.02",
  "options.update.none": "Not installed",
  "options.update.on": "On ({count} files)",

@@ -10,10 +10,12 @@
  * the song is paused or not running, nor outside the gameplay scene. */
 
 #include <psprecomp/hle.h>
+#include <psprecomp/log.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/render.h>
 
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 int djmax_song_paused(void);     /* guest_patches.c */
@@ -46,6 +48,11 @@ static int motion(psp_hfps_motion *out)
     if (!ram_ptr(lane) || !psp_mem_ptr(lane + 0x1948, 4) || !psp_mem_ptr(lane + 0x12B4, 4)) return 0;
     const float bpm = load_f(judge + 0x20), speed = load_f(lane + 0x1944), line = load_f(lane + 0x12B0);
     if (!(bpm >= 30.f && bpm <= 1000.f) || !(speed > 0.f && speed < 100.f)) return 0;
+    {   /* a diagnosis aid: what the formula reads, when it changes (EMOTIONALSENSE_HFPS_LOG) */
+        static float lb, ls; static int on = -1;
+        if (on < 0) { const char *e = getenv("EMOTIONALSENSE_HFPS_LOG"); on = e && *e; }
+        if (on && (bpm != lb || speed != ls)) { lb = bpm; ls = speed; psp_log("hfps: bpm %.3f speed %.4f\n", (double)bpm, (double)speed); }
+    }
     out->vy = bpm / 60.f * LANE_K * speed / VBLANK_HZ;
     out->line_y = line > 100.f && line < 272.f ? line : 199.f;
     return 1;

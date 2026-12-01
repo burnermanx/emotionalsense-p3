@@ -235,3 +235,72 @@ three shown images, the third raw frame being the one where the judgment has sta
 Not measured: a G2 reference for the effects (their animations are counted in vblanks, running the guest at 2x only makes them
 faster), the Zenfone (a 60 Hz screen: the journal is not kept, so there is nothing to interpolate and nothing is delayed), and what an
 effect that appears and disappears inside one frame looks like at 144 or 240 Hz.
+
+## Round 42d: variable refresh rate (FreeSync / G-Sync), `--vrr auto|on|off`
+
+`--vrr auto|on|off` (`EMOTIONALSENSE_VRR`, launcher "Variable refresh rate (VRR)"; default `auto`).
+
+**What was found.** Method: LG UltraWide 2560x1080, VRR range 40 to 75 Hz (EDID), RTX 3060 driver 620.73, GNOME 51 Wayland (mutter),
+the system's "Refresh rate: Variable" on, full screen, Vulkan direct present (FIFO, 2 images), native scale, no change to the
+present mode. The time between two presents is measured **as the compositor reports it**: `EMOTIONALSENSE_PRESENT_WAIT=1` enables
+`VK_KHR_present_id` and `VK_KHR_present_wait`, and a thread waits for each present id (`perf-shown` in the performance log, 0.5 ms
+buckets). The older `perf-gaps` (the return of the present call) cannot tell a fixed screen from a VRR one: with a 60 fps game over a
+75 Hz screen the queue never fills, so the call returns on the game's rhythm in both cases.
+
+**Does mutter apply VRR to the full-screen window with our present mode? Yes**, with no change in the application: with the system
+setting on, the screen shows a frame every 16.7 ms, the game's rate; with it off the same binary shows 13.3 and 26.7 ms in turn
+(a 60 fps game on the 75 Hz grid: 3 of 4 intervals at 13.3 ms and 1 at 26.7 ms, judder). The temporary switch used for the
+comparison was made through mutter's `ApplyMonitorsConfig` (method 1, not saved) and undone.
+
+| `gameplay_fast`, native, 35 s of the song (seconds 6 to 40) | intervals between presentations | guest vblanks / shown |
+|---|---|---|
+| fixed 75 Hz, high fps off | 13.0 to 13.5 ms: 74.5 %, 26.0 to 27.0 ms: 24.9 % (mean 16.7) | 2012 / 2013 |
+| **VRR, high fps off** | 16.0 to 17.5 ms: 93.6 %, 13.0 to 13.5: 1.8 %, 14.5 to 15: 1.5 %, 18 to 18.5: 1.7 %, 31.5: 0.5 % (mean 16.72) | 2015 / 2016 |
+| fixed 75 Hz, high fps on | 13.0 to 13.5 ms: 98.9 %, 26.5: 0.8 % | 2012 / 2580 |
+| VRR, high fps on | 13.0 to 13.5 ms: 96.4 %, the rest from 14 to 19 ms (3 %) | 2014 / 2576 |
+
+A whole song (`score_max`, 6261 guest vblanks in the seconds 25 to 130, three VRR runs, high fps off): 98.6 %, 94.9 % and 94.4 % of the
+intervals in 16.0 to 17.5 ms (mean 16.70, 16.68 and 16.69 ms), against 0 % on the fixed screen (74.6 % at 13.0 to 13.5, 25 % at
+26.5). **No repeated frame**: presentations minus guest vblanks over the song were -1, -2 and -4 (0.06 %: the seconds' edges,
+and the guest's catch-up after the stall below), so the drift against the music is within a frame in two runs and 4 in the
+run with the double stall. With high fps on and VRR (the same song): 99.0 % at 13.0 to 13.5 ms (7841 presentations in 105 s, 74.7 a second; 6261 guest vblanks).
+Underruns of the audio in the song: the same in every mode (see the stall below), none added by VRR.
+
+**A stall of the guest, not of the presenter.** In every run of this route, VRR or fixed, the guest has two frames of 216 and 335 ms
+in a row somewhere between seconds 70 and 86 of the run (the same two values in the fixed run, `frame_ms max` 216.7 and 336.0),
+which costs one audio underrun and a catch-up second (63 vblanks). It is in the guest's own frame time, so it is not the presenter's; the
+cause was not looked for (some work the song does at that point, a video or an effect).
+
+**Present mode and what `--vrr` changes.** Nothing needed to change in the present mode: FIFO on a VRR window already follows the
+presents (mutter lets the compositor flip at the time of the present, and holds a present no earlier than the mode's maximum rate, which
+is also what keeps the high fps extras at 75 a second). Without high fps the presenter only presents when the guest published a frame,
+so no frame was ever repeated; with high fps the extras are drawn at the screen's maximum rate as before (the 42c drawing for the time the
+picture reaches the screen: the one-refresh lag it assumes is the maximum rate's, which a VRR screen also has). So `--vrr` today decides
+the report and the code path, and leaves the pacing as it is; `off` and `on` only say what the report says. A lower uniform rate for
+the extras (say 60 Hz on a 40 to 75 Hz range) was **not** built: paced against a FIFO present that is already throttled at the maximum, the real frames
+and the extras interleave unevenly (a try at 66 Hz gave 13 and 16.5 ms in turn), and it needs a clock of its own.
+
+**Detection.** `auto` asks the system:
+- GNOME (mutter) on Linux: `org.gnome.Mutter.DisplayConfig.GetCurrentState` through `gdbus`: the current mode of a monitor has
+  `'refresh-rate-mode': <'variable'>`. Any monitor counts (a multi-monitor setup with VRR on one of them reads as on).
+- `/sys/class/drm/*/vrr_capable` says only that a monitor can; it is not there on NVIDIA at all, and says nothing of the setting. Not used.
+- KDE, X11 and the others: nothing readable without privilege in this build. Windows: no call tells that a screen is in
+  G-Sync / FreeSync mode (DXGI's `PRESENT_ALLOW_TEARING` says only that it can); nothing is detected. Android: ignored, the system handles it.
+- If it cannot tell, `auto` is the 42b/42c behaviour and `renderer.log` has the line `vrr: off (auto: cannot tell, <why>; --vrr on says it is)`.
+  Because the pacing is the same either way, a wrong answer costs nothing but the line in the log.
+
+**The lane step (K), measured and not changed.** The 42c capture found the lane at 0.91 to 0.95 of the formula. The log of the
+published frames (`EMOTIONALSENSE_HFPS_LOG`, now with a `hfps: bpm .. speed ..` line when the song's values change) gives, for the lane units that
+had a measured step (`dy`), the ratio to the formula's `vy`; native, high fps on, 3000 frames each:
+
+| song (BPM, speed that Auto Velocity set) | lane units | median step / formula | mean (steps within 0.7 to 1.3) | K that matches |
+|---|---|---|---|---|
+| 114, 2.5 (first song) | 2145 | 0.941 | 0.930 | 48.0 |
+| 152, 2.5 (a song down the list, speed eased to 1.6447) | 1810 | 0.941 | 0.930 | 48.0 |
+| 105, 2.381 (Trip) | 1104 | 0.941 | 0.930 | 48.0 |
+
+The ratio is the same in three songs of different tempo and speed, so the BPM and speed reads are right and the constant is the
+issue: `LANE_K = 51.6` (from the H0 study at 2x guest speed, which also ran 5 % fast against real time) matches the step per vblank at
+real time as about **48.0**. The step is quantised (3.19, 3.25, 3.375, 3.44 px in 480x272 against 3.587 by the formula; 2.0 and 6.0 pairs
+at a frame the game skips). The planner takes any step within 3.2 px of the model, so nothing broke; a K of 48 would take the 7 % out. Not
+changed in this round (asked); the next one can set K (and check it against the G2 run at a real clock).
