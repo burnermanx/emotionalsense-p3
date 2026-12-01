@@ -48,6 +48,7 @@ object RecompPipeline {
         error("No matching kit-<abi>.tgz asset for ABIs ${Build.SUPPORTED_ABIS.joinToString()}")
     }
 
+    @Synchronized   /* the launcher and a running preparation may both ask; one extracts, the other then finds it done */
     fun ensureKitExtracted(
         context: Context,
         log: (String) -> Unit = {},

@@ -53,6 +53,7 @@ build the rest from your own disc.
 - Crash reports name the game module on Android too (the module table was full of system libraries before it) and add the
   caller's address (`native lr`) on aarch64.
 - Android: the launcher keeps the screen on while it prepares the game (extraction and compilation).
+- Android: preparing and installing the game module run in a foreground service with a progress notification: they survive the launcher being rotated, rebuilt, sent to the background or the screen going off, and the launcher shows the running job, its log and its progress when it comes back.
 - Android: the two analog touch buttons (A◄, A►) are now one slider for the PSP stick, left/right only: drag the knob, the
   stick follows the finger past a small dead zone and returns to the centre on release.
 - Android: the touch controls no longer blink or vanish during play. They are drawn by the CPU on their own half-size surface
