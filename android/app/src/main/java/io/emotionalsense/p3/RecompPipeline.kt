@@ -295,9 +295,14 @@ object RecompPipeline {
         progress(0.26f, "Recompiling ELF to C")
         val genDir = File(dataDir, "gen")
         val existingGen = genDir.listFiles { f -> f.isFile && f.name.startsWith("djmax_") && f.name.endsWith(".c") }
-        if (force || existingGen == null || existingGen.isEmpty()) {
-            val recompTool = File(nativeLibDir, "liballegrexrecomp.so")
-            if (!recompTool.canExecute()) throw IOException("Missing executable ${recompTool.absolutePath}")
+        val recompTool = File(nativeLibDir, "liballegrexrecomp.so")
+        if (!recompTool.canExecute()) throw IOException("Missing executable ${recompTool.absolutePath}")
+        // The C is the recompiler's output for this ELF: a new recompiler (a launcher update) must emit it again,
+        // or its changes never reach the game (the cache used to be kept as long as gen/ was not empty).
+        val genStampFile = File(genDir, ".recomp_stamp")
+        val genStamp = sha256Hex(recompTool.readBytes(), ebootElf.readBytes())
+        val genStale = !genStampFile.isFile || genStampFile.readText().trim() != genStamp
+        if (force || existingGen == null || existingGen.isEmpty() || genStale) {
             val workDir = File(dataDir, "work").apply { mkdirs() }
             val freshDir = File(dataDir, "gen.new")
             if (freshDir.exists()) freshDir.deleteRecursively()
@@ -332,6 +337,7 @@ object RecompPipeline {
                 }
             }
             freshDir.deleteRecursively()
+            genStampFile.writeText(genStamp)
         } else {
             log("Using cached gen/ (${existingGen.size} C files)")
         }
