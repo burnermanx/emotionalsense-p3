@@ -17,7 +17,10 @@ build the rest from your own disc.
   pixels stay crisp without the uneven columns that plain nearest gives on a window that is not a whole multiple (a Steam Deck
   is 2.94x). Exact multiples stay nearest. Works in the Vulkan direct present, the SDL copy path and the software renderer.
 - Anti-aliasing by supersampling, `--aa off|ssaa2|ssaa4` (`EMOTIONALSENSE_AA`; launcher option "Anti-aliasing"): the game draws at
-  the output scale times 2 or 4 and the picture is shown reduced with a box filter. Off by default.
+  the output scale times 2 or 4 and the picture is shown reduced with a box filter. Off by default. The reduction goes straight
+  from the drawn size to the window rectangle in one pass (box halvings while the half still covers the window, then one linear
+  step), with no second enlargement, so it is not blurrier than plain scaling. The Android launcher warns when scale times the
+  AA factor passes 2x (heavy on mid-range phones).
 - `--internal-scale` goes up to 8 on PC (auto is now the screen height over 272, so 1440p is 6x and 4K 8x); on Android it stays 4.
 - `renderer.log` records the picture filter, the anti-aliasing and the scales.
 

@@ -175,9 +175,12 @@ source pixel gets the same width to within a screen pixel; below 2x it is plain 
 In the direct present this is `vkCmdBlitImage` through a scratch image (`vk_present_impl.h`, `dp_scr_blit`); in the copy path
 SDL draws the frame into a middle texture with nearest and then onto the window with linear (`window.c`, `show_frame`).
 `--aa off|ssaa2|ssaa4` (`EMOTIONALSENSE_AA`) is supersampling: the host draws at output scale x factor (capped at the maximum
-scale; a factor that does not fit is halved) and the presenter reduces by the factor with a box filter. A 2:1 linear blit is
-exactly a 2x2 box, so 4 is two blits; the copy path and captures use the same average on the CPU (`vk_frame`), so a capture
-is the picture the window shows. The software renderer ignores the anti-aliasing (it draws at 1x).
+scale; a factor that does not fit is halved) and the presenter reduces it straight to the window rectangle (round 40b): box halvings (a 2:1 linear blit is exactly a 2x2 box)
+only while the half still covers the rectangle, then one linear blit to the exact size, never a reduction below the window
+followed by an enlargement (that was the blur of round 40). The copy path does the same on the CPU in `vk_frame`, reducing
+only while the result stays at least the window picture size (`psp_present_out_w/h`, set by `show_frame`); captures get that
+frame. The gain exists only when the drawn size is above the window picture: at 1x + ssaa2 on a window of 2x or more the
+drawn 960x544 is just scaled up, as sharp as a plain 2x render. The software renderer ignores the anti-aliasing (it draws at 1x).
 
 `--tex-filter nearest|linear|auto` overrides the game's own TEXFILTER bit
 (`EMOTIONALSENSE_TEX_FILTER` sets the same thing). `auto` is the default and

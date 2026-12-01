@@ -685,6 +685,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         }
         spInternalScale = addSpinnerRow(gfxCard, "Resolução interna", SCALE_LABELS) { pos ->
             savePref { putString("internal_scale", SCALE_VALUES.getOrElse(pos) { "auto" }) }
+            updateDrawWarn()
         }
         spTexFilter = addSpinnerRow(gfxCard, "Filtro de texturas", TEX_FILTER_LABELS) { pos ->
             savePref { putString("tex_filter", TEX_FILTER_VALUES.getOrElse(pos) { "auto" }) }
@@ -694,7 +695,14 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         }
         spAa = addSpinnerRow(gfxCard, "Anti-serrilhado", AA_LABELS) { pos ->
             savePref { putString("aa", AA_VALUES.getOrElse(pos) { "off" }) }
+            updateDrawWarn()
         }
+        tvDrawWarn = TextView(this).apply {
+            textSize = 12f
+            setTextColor(COLOR_AMBER)
+            visibility = View.GONE
+        }
+        gfxCard.addView(tvDrawWarn)
         spBgaSmooth = addSpinnerRow(gfxCard, "Suavização de BGA", BGA_LABELS) { pos ->
             savePref { putString("bga_smooth", BGA_VALUES.getOrElse(pos) { "0" }) }
         }
@@ -834,6 +842,20 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         }
     }
 
+    private lateinit var tvDrawWarn: TextView
+
+    /** Warns when scale x AA factor passes 2x: the game draws that many times 480x272 (heavy on a mid-range phone). */
+    private fun updateDrawWarn() {
+        val sc = SCALE_VALUES.getOrElse(spInternalScale.selectedItemPosition) { "auto" }
+        val scale = sc.toIntOrNull()
+            ?: (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) + 271) / 272
+        val factor = when (AA_VALUES.getOrElse(spAa.selectedItemPosition) { "off" }) { "ssaa2" -> 2; "ssaa4" -> 4; else -> 1 }
+        val drawn = minOf(scale.coerceIn(1, 4) * factor, 8)
+        tvDrawWarn.visibility = if (drawn > 2) View.VISIBLE else View.GONE
+        tvDrawWarn.text = "Atenção: com essa resolução e anti-serrilhado o jogo desenha em ${drawn}x " +
+            "(480x272 multiplicado). Acima de 2x pode ficar abaixo de 60 fps em aparelhos médios."
+    }
+
     private fun savePref(block: SharedPreferences.Editor.() -> Unit) {
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().apply(block).apply()
     }
@@ -860,6 +882,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectValue(spTexFilter, TEX_FILTER_VALUES, prefs.getString("tex_filter", "auto") ?: "auto")
             selectValue(spPresentFilter, PRESENT_VALUES, prefs.getString("present_filter", "sharp") ?: "sharp")
             selectValue(spAa, AA_VALUES, prefs.getString("aa", "off") ?: "off")
+            updateDrawWarn()
             selectValue(spBgaSmooth, BGA_VALUES, prefs.getString("bga_smooth", "0") ?: "0")
             cbSubpixel.isChecked = prefs.getBoolean("subpixel", true)
             etLatency.setText(prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500).toString())
