@@ -29,6 +29,7 @@ CONFIG_DEFAULTS = {
     "scale": "auto",          # internal resolution: auto, 1 to 8
     "present_filter": "sharp",  # final picture filter: sharp, nearest, linear
     "aa": "off",              # anti-aliasing: off, ssaa2, ssaa4
+    "high_fps": "off",        # frames between the guest's 59.94 Hz ones, at the screen rate: off, on
     "unlock": True,
     "unlock_items": True,
     "key_trim": "default",    # default or frames
@@ -57,6 +58,7 @@ START_MODE_VALUES = ("last", "window", "fullscreen")
 BGA_VALUES = ("0", "blend")
 PRESENT_FILTER_VALUES = ("sharp", "nearest", "linear")
 AA_VALUES = ("off", "ssaa2", "ssaa4")
+HIGH_FPS_VALUES = ("off", "on")
 
 CONFIRM_VALUES = ("auto", "circle", "cross")
 CIRCLE_LANGS = ("ja", "ko")   # Asian languages confirm with circle; every other language with cross
@@ -169,6 +171,8 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
         argv += ["--internal-scale", str(cfg["scale"])]
     pf, aa = str(cfg.get("present_filter", "sharp")), str(cfg.get("aa", "off"))
     argv += ["--present-filter", pf if pf in PRESENT_FILTER_VALUES else "sharp", "--aa", aa if aa in AA_VALUES else "off"]
+    hf = str(cfg.get("high_fps", "off"))
+    argv += ["--high-fps", hf if hf in HIGH_FPS_VALUES else "off"]
     if cfg.get("renderer", "auto") != "auto":
         argv += ["--renderer", cfg["renderer"]]
     mode = resolve_confirm(confirm or cfg.get("confirm", "auto"), es_i18n.language())

@@ -20,6 +20,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_TEX_FILTER = "tex_filter"
         const val EXTRA_PRESENT_FILTER = "present_filter"
         const val EXTRA_AA = "aa"
+        const val EXTRA_HIGH_FPS = "high_fps"
+        const val EXTRA_HIGH_FPS_RATE = "high_fps_rate"   // a test aid (adb am start --es high_fps_rate 120): pretend the screen has this rate
         const val EXTRA_BGA_SMOOTH = "bga_smooth"
         const val EXTRA_SUBPIXEL = "subpixel"
         const val EXTRA_CONFIRM = "confirm"
@@ -121,6 +123,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
     private fun applyLaunchEnvironment() {
         val internalScale = intent?.getStringExtra(EXTRA_INTERNAL_SCALE) ?: "auto"
         nativeSetenv("EMOTIONALSENSE_INTERNAL_SCALE", internalScale)
+
+        intent?.getStringExtra(EXTRA_HIGH_FPS_RATE)?.let { nativeSetenv("EMOTIONALSENSE_HIGH_FPS_RATE", it) }
 
         val bgaSmooth = intent?.getStringExtra(EXTRA_BGA_SMOOTH) ?: "0"
         nativeSetenv("EMOTIONALSENSE_BGA_SMOOTH", bgaSmooth)
@@ -269,6 +273,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val texFilter = intent?.getStringExtra(EXTRA_TEX_FILTER) ?: "auto"
         val presentFilter = intent?.getStringExtra(EXTRA_PRESENT_FILTER) ?: "sharp"
         val aa = intent?.getStringExtra(EXTRA_AA) ?: "off"
+        val highFps = intent?.getStringExtra(EXTRA_HIGH_FPS) ?: "off"
         val confirm = intent?.getStringExtra(EXTRA_CONFIRM) ?: "auto"
         val fever = intent?.getStringExtra(EXTRA_FEVER) ?: "respect"
         val speed = intent?.getStringExtra(EXTRA_SPEED) ?: "respect"
@@ -282,6 +287,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "--tex-filter", texFilter,
             "--present-filter", presentFilter,
             "--aa", aa,
+            "--high-fps", highFps,
             "--confirm", confirm,
             "--fever", fever,
             "--speed", speed,

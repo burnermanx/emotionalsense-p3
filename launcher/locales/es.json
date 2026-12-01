@@ -107,6 +107,8 @@
  "options.aa.ssaa2": "2x",
  "options.aa.ssaa4": "4x",
  "options.hint_aa": "Dibuja a 2x o 4x la resolución y reduce el resultado, suavizando los bordes dentados. Exige a la tarjeta gráfica; 2x es ligero en un PC actual. Desactivado por defecto.",
+ "options.high_fps": "Tasa de cuadros alta",
+ "options.hint_high_fps": "Dibuja cuadros extra entre los 60 por segundo del juego, para que las notas y los menús se muevan con fluidez en una pantalla de 75, 90, 120, 144 o 240 Hz. El juego, su tiempo y su puntuación no cambian y nada se retrasa. Requiere el renderizador Vulkan. Desactivado por defecto.",
  "options.update": "Actualización de datos 1.02",
  "options.update.none": "No instalada",
  "options.update.on": "Activa ({count} archivos)",

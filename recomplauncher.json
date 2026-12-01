@@ -170,6 +170,15 @@
       "defaults": { "aa": "\"off\"" }
     },
     {
+      "id": "high_fps", "label": "High frame rate", "group": "Video",
+      "help": "Draws extra frames between the game's own 60 per second so notes and menus move smoothly on a 75 to 240 Hz screen. Timing and score do not change. Needs Vulkan.",
+      "choices": [
+        { "label": "Off", "set": { "high_fps": "\"off\"" } },
+        { "label": "On", "set": { "high_fps": "\"on\"" } }
+      ],
+      "defaults": { "high_fps": "\"off\"" }
+    },
+    {
       "id": "start_mode", "label": "Start in", "group": "Video",
       "help": "Window or full screen when the game starts. Last: as you left it.",
       "choices": [
