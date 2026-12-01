@@ -101,6 +101,12 @@ measured is how well the step of two frames predicts the next real frame: title 
 movers covered, 34 of 81 steps off by more than 2 px or at rest (mean error 0.93 px, p95 3.0): bad. The song list: 7 steps, 0 px
 error, 5 % covered. So menus stay **off**; the option exists for experiments.
 
+**Zenfone Max Pro M1** (Snapdragon 636, Adreno 512, 60 Hz screen, APK arm64, module recompiled on the device with the option's code, scale 2, title and
+demo screens; the gameplay needs a song started by hand): with the option on the screen rate is 60, so the journal is not kept and nothing changes: publish
+GPU 0.24 ms (0.25 off), guest frame 16.70 ms (16.68 off), 59.9 vblank/s both, no extras. Before the 60 Hz gate existed (module v26, the journal
+active while no extra could be shown) the same screens measured publish GPU 0.26 -> 0.91 ms per frame at scale 2: the cost a 90 or 120 Hz phone would pay
+for the copies of the colour and depth, besides the extra frames themselves (not measured: no such screen here).
+
 **Other checks.** The score of `score_max` is 1000000 (weights 6500 / 65 notes) with the option on and off; `score_low` varies from
 run to run even with the option off (336615 to 403385 in five runs, the route hammers on timing) and each run satisfies the formula.
 The guest's clock is not touched, so notes against music cannot drift: a whole song (119 s) counted 7115 vblanks on and 7113 off
