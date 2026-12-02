@@ -37,6 +37,7 @@ import os
 import platform
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import time
@@ -338,6 +339,23 @@ def sha256_file(p: Path) -> str:
     return h.hexdigest()
 
 
+# The frozen launcher carries an OpenSSL built on Ubuntu, which looks for certificates in /usr/lib/ssl only;
+# SteamOS, Arch, Fedora and others keep them elsewhere ("unable to get local issuer certificate").
+_CA_FILES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt",
+             "/etc/ssl/ca-bundle.pem", "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", "/etc/ssl/cert.pem")
+
+
+def ssl_context(ca_files=_CA_FILES) -> ssl.SSLContext:
+    """The default verifying context, plus the system's certificate bundle on Linux when there is one."""
+    ctx = ssl.create_default_context()
+    if sys.platform.startswith("linux"):
+        for f in ca_files:
+            if os.path.isfile(f):
+                ctx.load_verify_locations(cafile=f)
+                break
+    return ctx
+
+
 def download(url: str, sha256: str, dest: Path, progress: Callable[[float], None] = lambda f: None,
              cancelled: Callable[[], bool] = lambda: False) -> None:
     """Fetch `url` into `dest` (atomic), refusing a file whose sha256 differs from the pinned one."""
@@ -348,7 +366,7 @@ def download(url: str, sha256: str, dest: Path, progress: Callable[[float], None
     part = dest.with_suffix(dest.suffix + ".part")
     req = urllib.request.Request(url, headers={"User-Agent": "EmotionalSense-P3-launcher"})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as out:
+        with urllib.request.urlopen(req, timeout=60, context=ssl_context()) as r, open(part, "wb") as out:
             total = int(r.headers.get("Content-Length") or 0)
             got = 0
             while True:

@@ -95,6 +95,17 @@ class TexPackTest(unittest.TestCase):
                 T.download("https://example.invalid/x.zip", "0" * 64, Path(td) / "x.zip")
             self.assertFalse((Path(td) / "x.zip").exists())
 
+    def test_ssl_context_adds_the_system_bundle(self):
+        ctx = mock.Mock()
+        with tempfile.TemporaryDirectory() as td, mock.patch("ssl.create_default_context", return_value=ctx), \
+                mock.patch.object(T.sys, "platform", "linux"):
+            bundle = Path(td) / "ca.crt"
+            bundle.write_text("x")
+            self.assertIs(T.ssl_context((str(Path(td) / "missing.crt"), str(bundle))), ctx)
+        ctx.load_verify_locations.assert_called_once_with(cafile=str(bundle))
+        import ssl
+        self.assertEqual(T.ssl_context(()).verify_mode, ssl.CERT_REQUIRED)   # never turned off
+
     def test_pack_env(self):
         with tempfile.TemporaryDirectory() as td:
             data = Path(td)

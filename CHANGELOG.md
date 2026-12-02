@@ -10,6 +10,13 @@ build the rest from your own disc.
 
 ## [Unreleased]
 
+### Fixed
+
+- Building the AI texture pack from the Linux AppImage or tar.gz failed on SteamOS, Arch, Fedora and others with
+  `CERTIFICATE_VERIFY_FAILED ... unable to get local issuer certificate`: the bundled OpenSSL (built on Ubuntu) looks for
+  certificates only in `/usr/lib/ssl`. Downloads now also load the system's certificate bundle (`/etc/ssl/certs/ca-certificates.crt`
+  and the other usual places); verification stays on, and every file is still checked against its pinned sha256.
+
 ## [0.3.0] - 2026-12-02
 
 Highlights for players:
