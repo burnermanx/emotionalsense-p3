@@ -514,30 +514,41 @@ def bootstrap_profile(data: Path, game_exe: Path, cfg: dict, out: Path,
     return prof / "ms"
 
 
+def dump_workers() -> int:
+    """Routes run side by side: each game process uses about one core and the guest scheduler hands over between its
+    own threads, so on a PC the routes do not slow each other. ES_DUMP_JOBS overrides (1 = one after the other)."""
+    try:
+        n = int(os.environ.get("ES_DUMP_JOBS", ""))
+    except ValueError:
+        n = (os.cpu_count() or 4) // 4
+    return max(1, min(n, 4))
+
+
 def dump_textures(data: Path, game_exe: Path, cfg: dict, out: Path,
                   progress: Callable[[float, int, int], None] = lambda f, i, n: None,
                   cancelled: Callable[[], bool] = lambda: False,
-                  log: Callable[[str], None] = lambda s: None, timeout: int = 600) -> int:
+                  log: Callable[[str], None] = lambda s: None, timeout: int = 600,
+                  workers: Optional[int] = None) -> int:
     """Run every route; -> number of distinct textures in out/all. Finished routes are kept
-    (`<route>/.done`), so a cancelled run continues where it stopped."""
+    (`<route>/.done`), so a cancelled run continues where it stopped. Routes are independent (each has its own
+    scratch copy of the save and its own output folder), so `workers` of them run at once."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
     routes = read_routes()
     out.mkdir(parents=True, exist_ok=True)
     ms = bootstrap_profile(data, game_exe, cfg, out, cancelled, log)
-    scratch = scratch_data(data, out / ".scratch", ms=ms)
-    try:
-        for i, (name, frames) in enumerate(routes):
-            progress(i / len(routes), i, len(routes))
+    todo = [(n, f) for n, f in routes if not (out / n / ".done").exists()]
+    done = len(routes) - len(todo)
+
+    def one(name: str, frames: int) -> None:
+        if cancelled():
+            raise Cancelled("cancelled")
+        scratch = scratch_data(data, out / (".scratch-" + name), ms=ms)
+        try:
             rdir = out / name
-            if (rdir / ".done").exists():
-                continue
-            if cancelled():
-                raise Cancelled("cancelled")
             shutil.rmtree(rdir, ignore_errors=True)
             rdir.mkdir(parents=True)
-            poke = ""
             pf = routes_dir() / (name + ".poke")
-            if pf.exists():
-                poke = pf.read_text().strip()
+            poke = pf.read_text().strip() if pf.exists() else ""
             log(f"route {name} ({frames} frames)")
             rc = _run_game(game_exe, scratch, data, cfg, {
                 "EMOTIONALSENSE_POKE": poke, "EMOTIONALSENSE_TEX_DUMP": str(rdir),
@@ -545,9 +556,24 @@ def dump_textures(data: Path, game_exe: Path, cfg: dict, out: Path,
             if not any(rdir.glob("*.png")) and name != "boot":
                 log(f"route {name}: no textures (exit {rc})")
             (rdir / ".done").write_text("ok\n")
-        progress(1.0, len(routes), len(routes))
-    finally:
-        shutil.rmtree(scratch, ignore_errors=True)
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+
+    progress(done / len(routes), done, len(routes))
+    # the longest routes first, so the last one running is a short one
+    todo.sort(key=lambda r: -r[1])
+    with ThreadPoolExecutor(max_workers=workers or dump_workers()) as pool:
+        futs = [pool.submit(one, n, f) for n, f in todo]
+        try:
+            for fut in as_completed(futs):
+                fut.result()
+                done += 1
+                progress(done / len(routes), done, len(routes))
+        except BaseException:
+            for f in futs:
+                f.cancel()
+            raise
+    progress(1.0, len(routes), len(routes))
     return merge_dump(out, [n for n, _ in routes])
 
 

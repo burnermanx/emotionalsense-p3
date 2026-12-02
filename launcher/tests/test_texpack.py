@@ -13,6 +13,17 @@ import es_texpack as T  # noqa: E402
 
 
 class TexPackTest(unittest.TestCase):
+    def test_dump_workers_default_and_override(self):
+        with mock.patch.dict(os.environ, {"ES_DUMP_JOBS": "2"}):
+            self.assertEqual(T.dump_workers(), 2)
+        with mock.patch.dict(os.environ, {"ES_DUMP_JOBS": "99"}):
+            self.assertEqual(T.dump_workers(), 4)
+        with mock.patch.dict(os.environ, {"ES_DUMP_JOBS": "0"}):
+            self.assertEqual(T.dump_workers(), 1)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ES_DUMP_JOBS", None)
+            self.assertTrue(1 <= T.dump_workers() <= 4)
+
     def test_every_tool_is_pinned_by_sha256_and_https(self):
         for key, tools in T.TOOLS.items():
             self.assertEqual({t.name for t in tools}, {"waifu2x", "realesrgan"}, key)

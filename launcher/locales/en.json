@@ -46,7 +46,6 @@
  "options.unlock": "Unlock all songs",
  "options.items": "Unlock all items",
  "options.key_trim": "Key sound latency trim",
- "options.texture_pack": "Texture pack",
  "options.renderer": "Renderer",
  "options.auto": "Automatic",
  "options.on": "On",
@@ -161,7 +160,6 @@
  "options.texpack": "AI high-res textures",
  "options.texpack.off": "Off",
  "options.texpack.on": "On",
- "options.texpack.build": "Build...",
  "options.texpack.na": "Not available",
  "options.hint_texpack": "Sharper textures built on this computer from your own disc with free AI models, downloaded once ({size} MB). Needs a Vulkan graphics driver and about {minutes} minutes the first time.",
  "texpack.body": "This builds a 4x texture pack from your own disc. It downloads free upscaling tools and AI models (about {size} MB, once), plays the game in the background to collect its textures, then upscales them on your graphics card. It takes about {minutes} minutes. Nothing is uploaded.",
@@ -198,5 +196,15 @@
  "options.texpack_model.avideo4": "Standard (any GPU)",
  "options.texpack_model.dat2": "Maximum (slower)",
  "options.hint_texpack_model": "Standard uses the small realesr-animevideov3 model on any Vulkan graphics card (NVIDIA, AMD, Intel, Steam Deck): clean edges, about a minute to upscale. Maximum uses TextureDAT2 through ONNX Runtime: more detail, but it needs CUDA (Linux) or DirectML (Windows) and takes much longer. Changing it rebuilds the pack; the two are never mixed.",
- "texpack.body_avideo4": "This builds a 4x texture pack from your own disc. It downloads a free upscaling tool and its AI model (about {size} MB, once), plays the game in the background to collect its textures, then upscales them on your graphics card (any Vulkan card). It takes about {minutes} minutes. Nothing is uploaded."
+ "texpack.body_avideo4": "This builds a 4x texture pack from your own disc. It downloads a free upscaling tool and its AI model (about {size} MB, once), plays the game in the background to collect its textures, then upscales them on your graphics card (any Vulkan card). It takes about {minutes} minutes. Nothing is uploaded.",
+ "options.tab.video": "Video",
+ "options.tab.textures": "Textures",
+ "options.tab.controls": "Controls",
+ "options.tab.rules": "Game rules",
+ "options.tab.general": "General",
+ "options.texpack.notbuilt": "Not built ({minutes} min)",
+ "invite.body": "Optional: AI hi-res textures. The pack is made on this computer from your own disc and makes the game much sharper. It downloads a free upscaling tool (about {size} MB, once) and takes about {minutes} minutes on this machine. You can cancel at any time and continue later from where it stopped.",
+ "invite.note": "Nothing is sent to the internet. If you choose Later, the Textures tab of the Options has the button.",
+ "invite.now": "Build now",
+ "invite.later": "Later"
 }

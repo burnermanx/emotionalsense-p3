@@ -12,6 +12,14 @@ build the rest from your own disc.
 
 ### Added
 
+- **Options in tabs** (PC launcher and Android app): Video, Textures, Controls, Game rules, General. Tabs switch with LB/RB **or** LT/RT on a
+  controller (the labels follow the style of the controller in use: L1/L2, LB/LT, L/ZL), Q/E or Ctrl+Tab on a keyboard, and by touch on
+  Android. The unused `options.texture_pack` string (it titled the 1.02-update folder dialog) is gone. CJK text now wraps at any character
+  while keeping Latin words whole.
+- The texture dump runs its routes side by side on the PC (`ES_DUMP_JOBS`, default one game process per 4 threads, at most 4): 125 s to 37 s, same textures.
+- **The AI texture pack is optional and explicit.** At the end of Preparing (PC) or when the game is ready (Android) the launcher asks "Build now
+  or later?" with the time estimated for the machine and the note that it can be cancelled and continued; "Later" goes to the Textures tab, which
+  shows "Not built (N min)" with the button.
 - The AI texture pack defaults to **avideo4** (Real-ESRGAN `realesr-animevideov3`, the small SRVGGNet Compact model, BSD-3-Clause) through
   the official `realesrgan-ncnn-vulkan` (pinned URL and sha256, downloaded on demand): any Vulkan GPU (NVIDIA, AMD, Intel, Steam Deck),
   every texture with one model, 286 textures upscaled in about 100 s on an RTX 3060 and 203 MiB on disk. TextureDAT2 through ONNX Runtime

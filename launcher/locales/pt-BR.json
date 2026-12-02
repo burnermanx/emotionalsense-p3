@@ -46,7 +46,6 @@
  "options.unlock": "Desbloquear todas as músicas",
  "options.items": "Desbloquear todos os itens",
  "options.key_trim": "Ajuste de latência do som das teclas",
- "options.texture_pack": "Pacote de texturas",
  "options.renderer": "Renderizador",
  "options.auto": "Automático",
  "options.on": "Ligado",
@@ -161,7 +160,6 @@
  "options.texpack": "Texturas em alta resolução (IA)",
  "options.texpack.off": "Desligado",
  "options.texpack.on": "Ligado",
- "options.texpack.build": "Gerar...",
  "options.texpack.na": "Indisponível",
  "options.hint_texpack": "Texturas mais nítidas geradas neste computador a partir do seu disco, com modelos de IA gratuitos baixados uma vez ({size} MB). Precisa de driver gráfico Vulkan e de cerca de {minutes} minutos na primeira vez.",
  "texpack.body": "Isto gera um pacote de texturas 4x a partir do seu próprio disco. Baixa ferramentas de ampliação e modelos de IA gratuitos (cerca de {size} MB, uma vez), joga o jogo em segundo plano para coletar as texturas e depois as amplia na placa de vídeo. Leva cerca de {minutes} minutos. Nada é enviado para a internet.",
@@ -198,5 +196,15 @@
  "options.texpack_model.avideo4": "Padrão (qualquer GPU)",
  "options.texpack_model.dat2": "Máxima (mais lenta)",
  "options.hint_texpack_model": "Padrão usa o modelo pequeno realesr-animevideov3 em qualquer placa com Vulkan (NVIDIA, AMD, Intel, Steam Deck): bordas limpas, cerca de um minuto para ampliar. Máxima usa o TextureDAT2 pelo ONNX Runtime: mais detalhe, mas exige CUDA (Linux) ou DirectML (Windows) e leva bem mais tempo. Trocar refaz o pacote; os dois nunca se misturam.",
- "texpack.body_avideo4": "Isto gera um pacote de texturas 4x a partir do seu próprio disco. Baixa uma ferramenta de ampliação gratuita e o modelo de IA dela (cerca de {size} MB, uma vez), joga o jogo em segundo plano para coletar as texturas e depois as amplia na placa de vídeo (qualquer placa com Vulkan). Leva cerca de {minutes} minutos. Nada é enviado para a internet."
+ "texpack.body_avideo4": "Isto gera um pacote de texturas 4x a partir do seu próprio disco. Baixa uma ferramenta de ampliação gratuita e o modelo de IA dela (cerca de {size} MB, uma vez), joga o jogo em segundo plano para coletar as texturas e depois as amplia na placa de vídeo (qualquer placa com Vulkan). Leva cerca de {minutes} minutos. Nada é enviado para a internet.",
+ "options.tab.video": "Vídeo",
+ "options.tab.textures": "Texturas",
+ "options.tab.controls": "Controles",
+ "options.tab.rules": "Regras do jogo",
+ "options.tab.general": "Geral",
+ "options.texpack.notbuilt": "Não montado ({minutes} min)",
+ "invite.body": "Opcional: texturas de IA em alta resolução. O pacote é feito neste computador a partir do seu próprio disco e deixa o jogo bem mais nítido. Baixa uma ferramenta de ampliação gratuita (cerca de {size} MB, uma vez) e leva cerca de {minutes} minutos nesta máquina. Dá para cancelar a qualquer momento e continuar depois de onde parou.",
+ "invite.note": "Nada é enviado para a internet. Se escolher Depois, a aba Texturas das Opções tem o botão.",
+ "invite.now": "Montar agora",
+ "invite.later": "Depois"
 }

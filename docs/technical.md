@@ -407,6 +407,17 @@ every FreeStyle list, the studio and gameplay in each style; each one is run wit
 `EMOTIONALSENSE_TEX_DUMP=<dir>` and `EMOTIONALSENSE_SCRIPT=@scripts/dump/<name>.script` on a copy of a
 data folder, and the dumps are merged by `launcher/es_texpack.py` (`merge_dump`).
 
+The routes run side by side, up to `cpu_count / 4` game processes (at most 4; `ES_DUMP_JOBS=<n>` overrides, 1 = one after the other), each
+on its own scratch copy of the save and its own output folder, so the whole dump of an RTX 3060 / 16-thread PC went from 125 s to 37 s with the
+same textures (round 41e). The runs are already faster than real time (`EMOTIONALSENSE_CLOCK=virtual`, dummy audio and video: about 1000
+guest frames/s on that PC). On the Zenfone they are not: about 55 frames/s, and the CPU is idle for half of it: `simpleperf --trace-offcpu`
+shows the game's threads parked in `baton_wait_free_locked`, that is, the cost is the thousands of guest-thread handovers a second
+(`switches/s` of the performance log), not the renderer. Skipping the frame read-back and the window present of a textures-only run
+(tried as `EMOTIONALSENSE_NO_FRAMES`) removed the presenter thread's work (half of the profile) but not a second of wall time
+(59 s for 3000 frames either way), and it made a route hang now and then, so it was not adopted. Routes that add no texture the others lack
+(boot, modes, menu, c4t/c6t/e32/n42 playing) could be dropped, but the key set of the *same* route changes by 1 to 36 textures from run to run
+(the game is not deterministic enough), so a shorter list is only identical to the full one within that noise.
+
 ### Texture pack
 
 `<data>/textures/<key>.png` replaces a texture at upload, at any integer

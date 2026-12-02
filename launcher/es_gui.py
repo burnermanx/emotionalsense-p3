@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import re
 import os
 import queue
 import subprocess
@@ -81,6 +82,17 @@ def open_folder(p: Path) -> None:
                          env=es_env.child_env())
 
 
+# The option tabs (round 41e): name, rows. LB/RB and LT/RT (pad), Q/E or Ctrl+Tab (keyboard) switch.
+OPTION_TABS = (
+    ("video", ("scale", "present_filter", "aa", "start_mode", "refresh", "vrr", "high_fps", "high_fps_effects",
+               "bga_smooth", "renderer")),
+    ("textures", ("texpack", "texpack_model", "tex_upscale")),
+    ("controls", ("confirm", "button_style", "triggers_2t", "key_trim")),
+    ("rules", ("speed", "score", "fever", "unlock", "unlock_items", "update")),
+    ("general", ("language", "restore")),
+)
+
+
 class Ui:
     """State and drawing, no Tk."""
 
@@ -94,7 +106,8 @@ class Ui:
         self.cfg = es_main.load_config(data)
         es_i18n.set_language(self.cfg["language"])
         self.screen = "setup"
-        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0}
+        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0}
+        self.tab = 0                        # options tab (index in OPTION_TABS)
         self.iso: Optional[Path] = None
         self.iso_status = ("", "")          # (kind ok|err|"", text)
         self.message = ""
@@ -139,9 +152,11 @@ class Ui:
         f = th.font_for(es_i18n.language(), size)
         lines, cur = [], ""
         cjk = es_i18n.language() in ("ja", "ko")
-        tokens = list(s) if (cjk and " " not in s) else s.split(" ")
+        width -= 40 if cjk else 0            # the slanted CJK type leans out of its box
+        # CJK text breaks anywhere, but a Latin word or a number stays whole (spaces are kept as characters)
+        tokens = re.findall(r"[A-Za-z0-9_.,:;%/+\-()\[\]]+|.", s) if cjk else s.split(" ")
         for tok in tokens:
-            trial = cur + ("" if cjk and " " not in s else (" " if cur else "")) + tok
+            trial = cur + ("" if cjk else " " if cur else "") + tok
             if f.getlength(trial) <= width or not cur:
                 cur = trial
             else:
@@ -325,6 +340,12 @@ class Ui:
             return es_version.VERSION
 
     def options_rows(self):
+        """The rows of the current tab."""
+        keys = OPTION_TABS[self.tab][1]
+        every = {r[0]: r for r in self.all_option_rows()}
+        return [every[k] for k in keys]
+
+    def all_option_rows(self):
         c = self.cfg
         on = lambda v: t("options.on") if v else t("options.off")  # noqa: E731
         lang = c["language"]
@@ -353,8 +374,8 @@ class Ui:
             ("renderer", t("options.renderer"), t("options.auto") if c["renderer"] == "auto" else c["renderer"]),
             ("restore", t("options.restore"), ""),
         ]
-        rows.insert(5, ("texpack", t("options.texpack"), self.texpack_label()))
-        rows.insert(6, ("texpack_model", t("options.texpack_model"), t("options.texpack_model." + es_texpack_model(c))))
+        rows.append(("texpack", t("options.texpack"), self.texpack_label()))
+        rows.append(("texpack_model", t("options.texpack_model"), t("options.texpack_model." + es_texpack_model(c))))
         return rows
 
     def confirm_label(self) -> str:
@@ -374,7 +395,7 @@ class Ui:
         if not es_texpack.platform_key():
             return t("options.texpack.na")
         if not es_texpack.pack_built(self.data) or es_texpack.needs_rebuild(self.data, self.cfg):
-            return t("options.texpack.build")
+            return t("options.texpack.notbuilt", minutes=es_texpack.estimate_minutes(es_texpack_model(self.cfg)))
         state = t("options.texpack.on" if self.cfg.get("texpack") == "on" else "options.texpack.off")
         n = es_texpack.queue_count(self.data)
         return t("options.texpack.new", state=state, count=n) if n else state
@@ -385,29 +406,55 @@ class Ui:
             return t("options.update.none")
         return t("options.update.on" if self.cfg.get("update", True) else "options.update.off", count=n)
 
+    def _tab_bar(self, img, y=140):
+        """The tab names with the shoulder/trigger symbols of the controller in use at both ends."""
+        import es_buttons
+        d = ImageDraw.Draw(img)
+        left, right = es_buttons.tab_pills(self.button_style())
+        x = 32
+        pill = lambda a, b: self.text(f"{a}/{b}", 15, th.WHITE, kind="title", slant=0.0)  # noqa: E731
+        for lab in (left,):
+            im = pill(*lab)
+            d.rounded_rectangle([x, y + 2, x + im.width + 14, y + 26], radius=6, fill=(16, 16, 16), outline=(90, 90, 90))
+            img.alpha_composite(im, (x + 7, y + 14 - im.height // 2))
+            x += im.width + 14 + 18
+        for i, (name, _) in enumerate(OPTION_TABS):
+            cur = i == self.tab
+            im = self.text(t("options.tab." + name), 20, th.WHITE if cur else th.DIM)
+            img.alpha_composite(im, (x, y + 2))
+            if cur:
+                d.rectangle([x, y + 28, x + im.width, y + 30], fill=th.LIME)
+            x += im.width + 26
+        im = pill(*right)
+        d.rounded_rectangle([x - 8, y + 2, x + im.width + 6, y + 26], radius=6, fill=(16, 16, 16), outline=(90, 90, 90))
+        img.alpha_composite(im, (x - 1, y + 14 - im.height // 2))
+        keys = self.text("Q / E   Ctrl+Tab", 14, th.DIM)
+        img.alpha_composite(keys, (W - 24 - keys.width, y + 8))
+
     def draw_options(self, img):
         self._title(img, "OPTIONS", "GAME ", "OPTIONS", th.MAGENTA)
+        self._tab_bar(img)
         a = self.assets()
         rows = self.options_rows()
         c_lang = self.cfg["language"] if self.cfg["language"] in es_i18n.LANGS else None
-        y0 = 160
-        step = min(32, 290 // len(rows))
-        fs = 24 if step >= 30 else max(13, step - 4)         # many rows: smaller type, no overlap
+        y0 = 192
+        step = min(34, 250 // len(rows))
+        fs = 24 if step >= 30 else max(13, step - 4)
         for i, (key, label, val) in enumerate(rows):
             y = y0 + i * step
             if i == self.sel["options"]:
-                band = a["band"].resize((700, a["band"].height - 6))
+                band = a["band"].resize((848, a["band"].height - 6))
                 img.alpha_composite(band, (32, y - 14))
             col = th.WHITE if i == self.sel["options"] else th.DIM
             img.alpha_composite(self.text(label, fs, col), (56, y - 2))
             if val:
                 v = self.text(val, fs, th.LIME if i == self.sel["options"] else th.DIM,
                               lang=c_lang if key == "language" else None)
-                img.alpha_composite(v, (700 - v.width - 28, y - 2))
+                img.alpha_composite(v, (860 - v.width - 28, y - 2))
                 if i == self.sel["options"]:
                     d = ImageDraw.Draw(img)
-                    d.polygon([(700 - v.width - 52, y + 12), (700 - v.width - 40, y + 4), (700 - v.width - 40, y + 20)], fill=th.WHITE)
-                    d.polygon([(710, y + 4), (710, y + 20), (722, y + 12)], fill=th.WHITE)
+                    d.polygon([(860 - v.width - 52, y + 12), (860 - v.width - 40, y + 4), (860 - v.width - 40, y + 20)], fill=th.WHITE)
+                    d.polygon([(870, y + 4), (870, y + 20), (882, y + 12)], fill=th.WHITE)
         key = rows[self.sel["options"]][0]
         hint = (t("options.hint_unlock") if key in ("unlock", "unlock_items")
                 else self.confirm_hint() if key == "confirm"
@@ -435,6 +482,22 @@ class Ui:
         # end with "in MISSION the Original rules apply")
         for j, ln in enumerate(self.wrap(hint, 15, 860)[:3]):
             img.alpha_composite(self.text(ln, 15, th.DIM), (56, 447 + j * 18))
+        self._footer(img)
+
+    def invite_wanted(self) -> bool:
+        """After the preparation: offer the AI texture pack when it can be made and is not."""
+        import es_texpack
+        return bool(es_texpack.platform_key()) and not es_texpack.pack_built(self.data) and es_texpack.vulkan_present()
+
+    def draw_invite(self, img):
+        self._title(img, "TEXTURES", "HI-RES ", "AI", th.MAGENTA)
+        tp = self._tp()
+        m = es_texpack_model(self.cfg)
+        body = t("invite.body", minutes=tp.estimate_minutes(m), size=tp.download_size_mb(m))
+        lines = [(ln, th.WHITE) for ln in self.wrap(body, 19, 800)]
+        lines += [(ln, th.DIM) for ln in self.wrap(t("invite.note"), 16, 800)]
+        self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines)
+        self._items(img, [(t("invite.now"), True), (t("invite.later"), True)], self.sel["invite"], y0=392, step=52)
         self._footer(img)
 
     def draw_texpack(self, img):
@@ -562,7 +625,23 @@ class Ui:
                         self.message = t("main.open_failed", error=str(e))
                 else:
                     host.quit()
+        elif s == "invite":
+            if k in ("up", "down"):
+                self.sel[s] = 1 - self.sel[s]
+            elif k == "ok" and self.sel[s] == 0:
+                self.tab, self.sel["options"] = 1, 0
+                self.tp_state, self.tp_text, self.tp_mode = "working", "", "build"
+                self.progress, self.step, self.cancel_flag = 0.0, "tools", False
+                self.goto("texpack")
+                host.start_texpack()
+            elif k in ("ok", "back"):                # later: the Textures tab has the button
+                self.tab, self.sel["options"] = 1, 0
+                self.goto("options")
         elif s == "options":
+            if k in ("tab_prev", "tab_next"):
+                self.tab = (self.tab + (1 if k == "tab_next" else -1)) % len(OPTION_TABS)
+                self.sel[s] = 0
+                return
             rows = self.options_rows()
             if k == "back":
                 self.goto("play")
@@ -742,6 +821,10 @@ class App:
                  "KP_Enter": "ok", "space": "ok", "Escape": "back", "BackSpace": "back"}
         for ks, nm in names.items():
             self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
+        for ks, nm in (("q", "tab_prev"), ("Q", "tab_prev"), ("e", "tab_next"), ("E", "tab_next"),
+                       ("Control-Tab", "tab_next"), ("Control-Shift-Tab", "tab_prev"),
+                       ("Control-ISO_Left_Tab", "tab_prev")):
+            self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         import es_pad
         self.pad = es_pad.Pad(ui.kit)
@@ -829,7 +912,7 @@ class App:
             title=t("welcome.browse"), filetypes=[("ISO / CHD / CSO", "*.iso *.ISO *.chd *.CHD *.cso *.CSO"), ("*", "*")]))
 
     def ask_dir(self):
-        return self._modal(lambda: self.fd.askdirectory(title=t("options.texture_pack")))
+        return self._modal(lambda: self.fd.askdirectory(title=t("options.update")))
 
     def quit(self):
         if self.ui.running and self.ui.running.poll() is None:
@@ -916,7 +999,7 @@ class App:
                     ui.tp_state, ui.tp_text = "failed", v
                 elif kind == "done":
                     ui.message = ""
-                    ui.goto("play")
+                    ui.goto("invite" if ui.invite_wanted() else "play")
                 elif kind == "fail":
                     cancelled = ui.cancel_flag
                     ui.message = t("prepare.cancelled") if cancelled else t("prepare.failed", error=v)
@@ -1077,7 +1160,7 @@ def smoke(data: Path, kit: Path) -> int:
     """Open the real window for a moment and press keys: proves the Tk path
     (PhotoImage, bindings, timer) works. Used by the release checks."""
     app = App(Ui(data, kit))
-    seq = ["Down", "Up", "Down", "Return", "Escape"]
+    seq = ["Down", "Up", "Down", "Return", "e", "Down", "q", "Escape"]
     def press(i=0):
         if i < len(seq):
             app.root.event_generate(f"<{seq[i]}>")
@@ -1135,12 +1218,18 @@ def shots(out: Path, data: Path, kit: Path, langs=None, confirm=None) -> None:
         ui.sel["setup"] = 2
         ui.progress, ui.step = 0.42, "recomp"
         ui.message = ""
-        for name in ("setup", "loading", "play", "options") + ("texpack",):
+        sfx = '-' + confirm if confirm else ''
+        for name in ("setup", "loading", "play", "options", "texpack", "invite"):
             ui.screen = name
             ui.prev_img = None
             if name == "options":
-                ui.sel["options"] = 2
-            ui.compose().convert("RGB").save(out / f"{lang}-{name}{'-' + confirm if confirm else ''}.png")
+                for i, (tab, keys) in enumerate(OPTION_TABS):
+                    ui.tab = i
+                    ui.sel["options"] = min(2, len(keys) - 1)
+                    ui.compose().convert("RGB").save(out / f"{lang}-options-{tab}{sfx}.png")
+                ui.tab = 0
+                continue
+            ui.compose().convert("RGB").save(out / f"{lang}-{name}{sfx}.png")
 
 
 if __name__ == "__main__":

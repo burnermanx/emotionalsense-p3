@@ -129,6 +129,7 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.2.1-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_STAGING_SYNC=1` | Vulkan: flush and invalidate the staging ranges even on coherent memory | a test aid: runs the non-coherent path on a PC |
 | `EMOTIONALSENSE_UPLOAD_SKIP=0` | Vulkan: always copy the guest framebuffer and depth buffer to the renderer (no skip) | a test aid; see "Framebuffer staging" in `technical.md` |
 | `EMOTIONALSENSE_UPLOAD_CHECK=1` | Vulkan: compare each skipped upload with guest memory and log `upload-check: ... differs` | a test aid; nothing must be logged |
+| `ES_DUMP_JOBS=<n>` | launcher: how many dump routes of the AI texture pack run at once (default `cpu_count / 4`, 1 to 4) | `<data>/textures-dump` |
 | `EMOTIONALSENSE_TEX_DUMP_GLYPH=<dir>` | Vulkan: the button-rewritten textures (`<key>_m<map id>.png`), to compare texel for texel with the dump of the originals | a test aid (button styles, pills) |
 | `EMOTIONALSENSE_DEBUG_FB` | logs `SetFrameBuf` changes | |
 | `EMOTIONALSENSE_DEBUG_THREADS` | thread creation/end | |
