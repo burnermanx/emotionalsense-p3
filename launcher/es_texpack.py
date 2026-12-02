@@ -346,13 +346,18 @@ _CA_FILES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle
 
 
 def ssl_context(ca_files=_CA_FILES) -> ssl.SSLContext:
-    """The default verifying context, plus the system's certificate bundle on Linux when there is one."""
+    """The default verifying context, plus on Linux the system's certificate bundle, or certifi's when the system has none."""
     ctx = ssl.create_default_context()
     if sys.platform.startswith("linux"):
         for f in ca_files:
             if os.path.isfile(f):
                 ctx.load_verify_locations(cafile=f)
-                break
+                return ctx
+        try:   # last resort, for a system with none of those files: the bundle packed with the launcher (fixed at build time)
+            import certifi
+            ctx.load_verify_locations(cafile=certifi.where())
+        except (ImportError, OSError):
+            pass
     return ctx
 
 

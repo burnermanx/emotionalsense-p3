@@ -143,7 +143,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             ninja-build cmake g++ make libsdl2-dev libvulkan-dev xz-utils libfuse2 file \
             libssl-dev zlib1g-dev
-          python -m pip install pyinstaller pillow numpy fonttools brotli
+          python -m pip install pyinstaller pillow numpy fonttools brotli certifi   # certifi: last-resort CA bundle for downloads
 
       - name: Manifest agrees with CMake
         run: |
@@ -230,6 +230,7 @@ jobs:
           python scripts/build_launcher.py --kit kit --out dist --target ${{ matrix.target }} \
             --appimage --archive --appimagetool "$PWD/dl/appimagetool"
           dist/EmotionalSense-P3/EmotionalSense-P3 --selftest --kit dist/EmotionalSense-P3/kit
+          test -f dist/EmotionalSense-P3/_internal/certifi/cacert.pem   # the last-resort CA bundle (es_texpack.ssl_context)
 
       - name: Guard
         run: |

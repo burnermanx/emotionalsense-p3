@@ -106,6 +106,14 @@ class TexPackTest(unittest.TestCase):
         import ssl
         self.assertEqual(T.ssl_context(()).verify_mode, ssl.CERT_REQUIRED)   # never turned off
 
+    def test_ssl_context_falls_back_to_certifi(self):
+        ctx = mock.Mock()
+        certifi = mock.Mock(where=lambda: "/packed/cacert.pem")
+        with mock.patch("ssl.create_default_context", return_value=ctx), mock.patch.object(T.sys, "platform", "linux"), \
+                mock.patch.dict("sys.modules", {"certifi": certifi}):
+            T.ssl_context(("/nowhere/ca.crt",))
+        ctx.load_verify_locations.assert_called_once_with(cafile="/packed/cacert.pem")
+
     def test_pack_env(self):
         with tempfile.TemporaryDirectory() as td:
             data = Path(td)
