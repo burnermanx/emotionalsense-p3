@@ -398,7 +398,10 @@ class Ui:
             return t("options.texpack.notbuilt", minutes=es_texpack.estimate_minutes(es_texpack_model(self.cfg)))
         state = t("options.texpack.on" if self.cfg.get("texpack") == "on" else "options.texpack.off")
         n = es_texpack.queue_count(self.data)
-        return t("options.texpack.new", state=state, count=n) if n else state
+        if n:
+            return t("options.texpack.new", state=state, count=n)
+        c = es_texpack.convert_count(self.data)
+        return t("options.texpack.convert", state=state, count=c) if c else state
 
     def update_label(self) -> str:
         n = self.es_prepare.update_status(self.data)
@@ -504,7 +507,8 @@ class Ui:
         self._title(img, "TEXTURES", "HI-RES ", "AI", th.MAGENTA)
         tp = self._tp()
         if self.tp_state == "confirm":
-            body = (t("texpack.body_queue", count=tp.queue_count(self.data)) if self.tp_mode == "queue"
+            body = ((t("texpack.body_queue", count=tp.queue_count(self.data)) if tp.queue_count(self.data)
+                     else t("texpack.body_convert", count=tp.convert_count(self.data))) if self.tp_mode == "queue"
                     else t("texpack.body" if es_texpack_model(self.cfg) == "dat2" else "texpack.body_avideo4",
                            size=tp.download_size_mb(es_texpack_model(self.cfg)),
                            minutes=tp.estimate_minutes(es_texpack_model(self.cfg))))
@@ -672,7 +676,7 @@ class Ui:
             if not es_texpack.platform_key():
                 self.message = t("texpack.unsupported", arch=es_texpack.arch_name())
             elif not es_texpack.pack_built(self.data) or es_texpack.needs_rebuild(self.data, c) \
-                    or es_texpack.queue_count(self.data):
+                    or es_texpack.queue_count(self.data) or es_texpack.convert_count(self.data):
                 rebuild = not es_texpack.pack_built(self.data) or es_texpack.needs_rebuild(self.data, c)
                 if not self.es_prepare_ready():
                     self.message = t("texpack.not_ready")

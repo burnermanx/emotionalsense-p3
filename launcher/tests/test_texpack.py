@@ -209,3 +209,35 @@ class ClassesTest(unittest.TestCase):
             got = mk.classes_for(a, ["aaaaaaaaaaaaaaaa.png", "bbbbbbbbbbbbbbbb.png"])
             self.assertEqual(got, {"aaaaaaaaaaaaaaaa": "illustration", "bbbbbbbbbbbbbbbb": "track"})
             self.assertEqual(mk.load_classes(a.classes), got)           # saved next to the data, keys only
+
+
+class CompressedPackTest(unittest.TestCase):
+    """Round 41g: a pack file may be a BC7 .estx; the PNG ones that can be converted are counted, the button-rule ones stay."""
+
+    def test_convert_count_skips_estx_and_glyph_keys(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(T, "compress_wanted", return_value=True):
+            data = Path(d)
+            pk = data / "textures"
+            pk.mkdir()
+            for k in ("00000000000000a1", "00000000000000a2", "00000000000000a3", "00000000000000a4"):
+                (pk / (k + ".png")).write_bytes(b"x")
+            (pk / "00000000000000a2.estx").write_bytes(b"x")             # already converted
+            (data / "glyph_keys.txt").write_text("00000000000000a3\n")      # repainted by the button rules
+            self.assertEqual(T.convert_count(data), 2)                      # a1 and a4 (a3 stays PNG, a2 is done)
+            self.assertEqual(T.pack_textures(data), 4)                      # a key with both files counts once
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(T, "compress_wanted", return_value=False):
+            (Path(d) / "textures").mkdir()
+            (Path(d) / "textures" / "00000000000000a1.png").write_bytes(b"x")
+            self.assertEqual(T.convert_count(Path(d)), 0)                   # where BC7 is not wanted nothing converts
+
+    def test_compress_pack_reads_the_converter_report(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(T, "compress_wanted", return_value=True):
+            (Path(d) / "textures").mkdir()
+            ok = mock.Mock(returncode=0, stdout="compressed 7, failed 0\n", stderr="")
+            with mock.patch.object(T.subprocess, "run", return_value=ok) as run:
+                self.assertEqual(T.compress_pack(Path(d), Path("/x/game")), 7)
+            self.assertEqual(run.call_args[0][0][1], "--compress-textures")
+            bad = mock.Mock(returncode=1, stdout="compressed 3, failed 2\n", stderr="")
+            with mock.patch.object(T.subprocess, "run", return_value=bad):
+                with self.assertRaises(T.TexPackError):
+                    T.compress_pack(Path(d), Path("/x/game"))

@@ -35,6 +35,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -250,6 +251,52 @@ def queue_dir(data: Path) -> Path:
 def queue_count(data: Path) -> int:
     q = queue_dir(data)
     return sum(1 for _ in q.glob("*.png")) if q.is_dir() else 0
+
+
+def compress_wanted() -> bool:
+    """Pack files are compressed to BC7 (.estx: loaded without decoding, a quarter of the memory) where the GPU has it:
+    every x86-64 PC and Windows on ARM. Linux on ARM keeps PNG (its GPUs are ASTC, which the PC tool does not write)."""
+    import platform
+    return platform.machine().lower() in ("x86_64", "amd64") or system_name() == "windows"
+
+
+def glyph_keys(data: Path) -> set:
+    """Textures the game's button rules repaint (the game writes <data>/glyph_keys.txt); they stay PNG."""
+    try:
+        return {ln.strip() for ln in (data / "glyph_keys.txt").read_text().split() if ln.strip()}
+    except OSError:
+        return set()
+
+
+def convert_count(data: Path) -> int:
+    """PNG files of the pack that `compress_pack` would turn into .estx (0 where compression is not wanted)."""
+    d = pack_dir(data)
+    if not compress_wanted() or not d.is_dir():
+        return 0
+    keep = glyph_keys(data)
+    return sum(1 for f in d.glob("*.png") if f.stem not in keep and not f.with_suffix(".estx").exists())
+
+
+def pack_textures(data: Path) -> int:
+    """Distinct textures in the pack (a key with a .png and an .estx counts once)."""
+    d = pack_dir(data)
+    return len({f.stem for f in d.iterdir() if f.suffix in (".png", ".estx")}) if d.is_dir() else 0
+
+
+def compress_pack(data: Path, game_exe: Path, log: Callable[[str], None] = lambda s: None) -> int:
+    """Turn the PNG files of the pack into BC7 .estx with the game's own converter (`--compress-textures`, which leaves
+    the button-rule textures as PNG); -> how many were converted. The PNG goes once its .estx is in place."""
+    d = pack_dir(data)
+    if not compress_wanted() or not d.is_dir():
+        return 0
+    env = dict(os.environ)
+    env["LD_LIBRARY_PATH"] = os.pathsep.join(x for x in (str(game_exe.parent), env.get("LD_LIBRARY_PATH", "")) if x)
+    r = subprocess.run([str(game_exe), "--compress-textures", str(d)], env=env, capture_output=True, text=True)
+    m = re.search(r"compressed (\d+), failed (\d+)", r.stdout or "")
+    if r.returncode != 0 or not m:
+        raise TexPackError("compress: " + ((r.stderr or r.stdout or "").strip()[-200:] or f"exit {r.returncode}"))
+    log(f"{m.group(1)} textures compressed (BC7)")
+    return int(m.group(1))
 
 
 def pack_built(data: Path) -> bool:
@@ -610,7 +657,8 @@ def load_builder():
 
 def build_pack(data: Path, src: Path, tools: Dict[str, Path], model: Optional[Path],
                progress: Callable[[int, int], None] = lambda i, n: None,
-               cancelled: Callable[[], bool] = lambda: False, which: str = "dat2") -> int:
+               cancelled: Callable[[], bool] = lambda: False, which: str = "dat2",
+               game_exe: Optional[Path] = None, log: Callable[[str], None] = lambda s: None) -> int:
     """Upscale every PNG of `src` that the pack does not have yet into <data>/textures; -> how many
     textures `src` holds. `which` is the pack model: avideo4 (realesrgan-ncnn-vulkan, `model` unused) or dat2
     (TextureDAT2 through ONNX Runtime: import it first, ensure_ort)."""
@@ -631,7 +679,7 @@ def build_pack(data: Path, src: Path, tools: Dict[str, Path], model: Optional[Pa
     a.progress, a.cancelled = progress, cancelled
     Path(a.tmp).mkdir(parents=True, exist_ok=True)
     names = sorted(n for n in os.listdir(a.dump) if n.endswith(".png"))
-    todo = [n for n in names if not (out / n).exists()]
+    todo = [n for n in names if not (out / n).exists() and not (out / (n[:-4] + ".estx")).exists()]
     if todo:
         st = mk.avideo4_pack(a, todo) if which == "avideo4" else mk.profile_pack(a, todo)
     else:
@@ -640,7 +688,9 @@ def build_pack(data: Path, src: Path, tools: Dict[str, Path], model: Optional[Pa
         raise Cancelled("cancelled")
     if st["failed"]:
         raise TexPackError("failed: " + ", ".join(st["failed"][:5]))
-    (out / COMPLETE_MARKER).write_text(json.dumps({"textures": len(list(out.glob("*.png"))), "model": which}) + "\n")
+    if game_exe is not None:
+        compress_pack(data, game_exe, log)
+    (out / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(data), "model": which}) + "\n")
     return len(names)
 
 
@@ -693,15 +743,26 @@ class Job:
         self.log(f"{n} textures collected")
         self.step("build")
         count = build_pack(self.data, dump_root / "all", tools, model,
-                           lambda i, t: self._frac("build", i / max(t, 1)), self.cancelled, self.model)
+                           lambda i, t: self._frac("build", i / max(t, 1)), self.cancelled, self.model,
+                           self.game_exe, self.log)
         self.progress(1.0)
         return count
+
+    def _remark(self) -> None:
+        """The marker's texture count after the pack changed (the model it names stays)."""
+        (pack_dir(self.data) / COMPLETE_MARKER).write_text(
+            json.dumps({"textures": pack_textures(self.data), "model": pack_model(self.data)}) + "\n")
 
     def run_queue(self) -> int:
         """Upscale the textures the game queued (<data>/texqueue) into the pack (with the model the pack was
         made with), then empty the queue."""
         q = queue_dir(self.data)
         if not queue_count(self.data):
+            if convert_count(self.data):                   # nothing new, but a pack of PNG files to compress
+                self.step("build")
+                compress_pack(self.data, self.game_exe, self.log)
+                self._remark()
+                self.progress(1.0)
             return 0
         self.model = pack_model(self.data)
         self.WEIGHT = {"tools": 0.05, "dump": 0.0, "build": 0.95}
@@ -709,9 +770,10 @@ class Job:
         tools, model = self._prepare()
         self.step("build")
         n = build_pack(self.data, q, tools, model,
-                       lambda i, t: self._frac("build", i / max(t, 1)), self.cancelled, self.model)
+                       lambda i, t: self._frac("build", i / max(t, 1)), self.cancelled, self.model,
+                       self.game_exe, self.log)
         for f in q.glob("*.png"):                      # everything in the queue is in the pack now
-            if (pack_dir(self.data) / f.name).exists():
+            if (pack_dir(self.data) / f.name).exists() or (pack_dir(self.data) / (f.stem + ".estx")).exists():
                 f.unlink()
         self.progress(1.0)
         return n
