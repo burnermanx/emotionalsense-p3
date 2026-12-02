@@ -359,6 +359,10 @@ ISO, on Linux and Windows, x86-64 and arm64.
 
 ### Fixed
 
+- **Song list panel and PLAY MODE SELECT no longer tinted by the button symbols** (round 41f). The dark translucent centre panel of the song list
+  (and the full-screen dim of PLAY MODE SELECT) is a few texels from the middle of the OK disc stretched over the screen; with Xbox letters
+  (or a cross on PlayStation with the confirm swap) the new symbol covered that middle and the panel came out red, green or light grey. The
+  Vulkan renderer now draws such a fill from the texture as the game made it. Present since the symbols (round 36), so 0.2.x is affected.
 - **Steam Deck (Game Mode) crash of the AppImage**: the launcher started the game and every other
   program with PyInstaller's `_internal` folder first in `LD_LIBRARY_PATH`, so the build machine's
   libstdc++, libz, libzstd, libexpat... shadowed the system's inside the game; a graphics driver
