@@ -16,6 +16,7 @@ derived from them are **not** part of any release.
 | Python 3.13 and Tcl/Tk | launcher runtime | PSF-2.0; Tcl/Tk BSD-style | https://python.org, https://tcl.tk |
 | PyInstaller (bootloader) | launcher executable | GPL-2.0 **with the bootloader exception** (the produced executable is not GPL) | https://pyinstaller.org |
 | Pillow | launcher | MIT-CMU (HPND) | https://python-pillow.org |
+| certifi (Mozilla CA bundle) | Linux launcher, last-resort certificates for downloads | MPL-2.0 | https://github.com/certifi/python-certifi |
 | zig 0.17.1 / llvm-mingw (aarch64 and Windows arm64 kits) | `kit/compiler/` | as above | the same projects, aarch64 builds; SDL2 for Windows arm64 is built from the SDL2 2.30.9 source release |
 | Exo 2 Italic (subset) | `assets/generated/Exo2-Italic.ttf` | SIL OFL 1.1 | https://github.com/google/fonts (`ofl/exo2`), commit pinned in `launcher/assets/fonts.json`; `licenses/OFL-exo2.txt` |
 | Noto Sans JP, Noto Sans KR (subsets) | `assets/generated/NotoSans*-sub.ttf` | SIL OFL 1.1 | https://github.com/google/fonts (`ofl/notosansjp`, `ofl/notosanskr`); `licenses/OFL-notosans*.txt` |
