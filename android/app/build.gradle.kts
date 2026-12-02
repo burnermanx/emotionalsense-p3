@@ -451,7 +451,7 @@ val buildGameModuleManifest = tasks.register<BuildGameModuleManifestTask>("build
 val stageTexupAssets = tasks.register<Copy>("stageTexupAssets") {
     from(File(repoRoot, "scripts/dump")) { into("dump-routes") }
     from(File(stageRoot, "texup-assets/texup")) { into("texup") }
-    from(File(repoRoot, "licenses")) { include("Real-ESRGAN-LICENSE.txt", "ncnn-LICENSE.txt"); into("licenses") }
+    from(File(repoRoot, "licenses")) { include("Real-ESRGAN-LICENSE.txt", "ncnn-LICENSE.txt", "astcenc-LICENSE.txt"); into("licenses") }
     into(generatedTexupAssetsDir)
 }
 
