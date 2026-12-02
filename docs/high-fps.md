@@ -317,3 +317,58 @@ the Vulkan window, the direct present, which is asked for when the window is mad
 VRR on gives `high fps: off (auto: the screen is in variable refresh mode, which already follows the guest's rate, mode 75 Hz)`; with the
 mode set to fixed (`ApplyMonitorsConfig`, method 1, temporary) it gives `high fps: on (auto: fixed refresh screen at 75 Hz)`. Android
 cannot tell VRR, so it decides by the mode's rate (a 60 Hz phone: off). `on` and `off` are as before.
+
+## Round 42e: the Steam Deck (game mode, gamescope): the phase comes from the display, and the lane never goes back
+
+**Report.** Steam Deck OLED, game mode (gamescope), high fps on (VRR off), 90 fps shown by the Steam counter: the notes "flash" going down. In
+a 30 fps video the lane position stops, goes back 3 to 5 px and jumps 18 to 19 px against normal steps of 6 to 8. A still capture is right.
+
+**What it is.** The position of the lane at a present is `pos(journal) + step x phase`, `phase` in guest vblanks. Two things were wrong:
+- *Where the picture shows.* The old phase took "the acquire returned, plus one refresh". Under gamescope the swapchain has **3 images**
+  (the layer's minimum) and the acquire returns when the compositor hands one back, not on the refresh: measured here (gamescope 3.17, headless, 90 Hz) the
+  image is on the screen **2 refreshes** after the acquire (`present_wait`: shown id N at the same instant as the acquire of N+2), so phases ran 0.67 vblank
+  short, and the phase went past the cap of 2.0 at the third present of each guest frame (a stall, then a jump).
+- *A late guest frame.* A phase is counted from the publish of the newest journal. When the next frame is published later than predicted, the
+  extrapolation has run past where the frame is; the frame comes, the phase restarts near 0 and the lane goes **back**; when late frames
+  come in a bunch it jumps.
+
+**Fix.** (1) With `VK_KHR_present_wait` (now on by itself with high fps, except on Android: `EMOTIONALSENSE_PRESENT_WAIT=0` turns it off) the
+time the screen shows a present is predicted from the display itself: the last present known to be shown plus one measured screen period per
+present since (`g_pw_period`, a running mean of the gaps between shown presents), moved on by whole periods if that is already past. Without
+`present_wait` (Android, a driver without it) the old estimate stays. (2) The lane's place `T = journal vblank + phase` is **slew limited**: each
+present moves it from the last one by 0.5 to 1.5 times the time that passed, so a miss is absorbed over a few presents; a difference above 3
+vblanks (a scene change, a stall) starts over. The phase cap went from 2.0 to 4.0 (the queue is 2 refreshes deep). The effects' `t` follows the new phase.
+
+**Measure** (`scripts/measure_phase.py`, `EMOTIONALSENSE_PHASE_LOG=<file>`: one `P` line per present with the journal vblank and the phase,
+one `S` line per `present_wait` with the time the screen showed it). T must never go back, its step must be the time between two shown presents
+over the guest period, in px of 480x272 at 3.6 px per vblank. `gameplay_fast`, native 3x, `gamescope --backend headless -r N -W 1280 -H 800`,
+the first song, presents after the 1500th:
+
+| | going back | T step minus screen step, stdev | pairs off by more than 1 px |
+|---|---|---|---|
+| 90 Hz, clean, before (acquire + 1 refresh) | 0 of 1916 | 0.05 px | 0 |
+| 90 Hz, clean, after | 0 of 1907 | 0.01 px | 0 |
+| 120 Hz, clean, before / after | 0 of 2716 / 0 of 2709 | 0.05 / 0.05 px | 0 / 0 |
+| 75 Hz, clean, before / after | 0 of 1443 / 0 of 1454 | 0.05 / 0.06 px | 0 / 0 |
+| **90 Hz, game and compositor loaded, before** | **81 of 413 (19.6 %), 62 of 346 (17.9 %) in a second run** | 5.5 px | 75 %, 87 % |
+| 90 Hz, loaded, after | 0 of 1471 | 0.06 px | 1 (0.1 %) |
+| **120 Hz, loaded, before** | **65 of 391 (16.6 %)** | 7.0 px | 87 % |
+| 120 Hz, loaded, after | 0 of 1953 | 0.05 px | 0 |
+
+"Loaded": six busy loops and the game on the same six cores, internal scale 3; the guest then misses its 60 Hz often (frames of 20 to 340 ms)
+and the song may be at a different point in the two runs, so the counts of presents differ; the lines to read are the percentages. A
+clean headless gamescope paces regularly, so the error of the old estimate is not seen there, only a constant offset (the picture shows
+two refreshes after the acquire, not one). The first version of the display clock, with the cap still at 2.0, was worse than the old
+estimate (0.54 px stdev, 8 % of the pairs off by more than 1 px): the phase went to the cap at the third present of every frame. Not
+measured: the Deck itself (its compositor, a DRM backend, a slow APU, Steam's overlay and frame limiter); here the loaded runs stand for
+"the guest and the compositor are late", not for what the Deck does. `EMOTIONALSENSE_HFPS_PHASE=acquire` brings the old estimate back
+(for comparing; the slew limit is off with it, the cap of 4.0 stays).
+
+**Log.** `renderer.log` now has `display: <Hz> (<source: SDL display mode, size, video driver, or EMOTIONALSENSE_HIGH_FPS_RATE>); gamescope: yes|no (<how it
+was told: GAMESCOPE_WAYLAND_DISPLAY, XDG_CURRENT_DESKTOP, ENABLE_GAMESCOPE_WSI>)` and, a few seconds after the start (the swapchain is made
+later; the host writes the file again at frame 300), `vulkan: direct present: present mode <asked> asked, <got> got (supported: ...), N images
+asked, extent WxH, present_wait/present_id on|available|not offered`. Under gamescope `--vrr auto` no longer asks the GNOME service (it answers
+for another session): `vrr: off (auto: cannot tell, gamescope does not say ...)`.
+
+**Not done.** `VK_GOOGLE_display_timing` (gamescope's layer offers it, with the refresh cycle and the actual present time of each image): `present_wait` gave the
+same information with code that already existed. Turning high fps off under gamescope: not needed, not done.

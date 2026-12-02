@@ -134,6 +134,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Fixed
 
+- High frame rate no longer makes the notes shake on a Steam Deck in game mode (gamescope): the lane's place came from "acquire + one refresh", but gamescope's swapchain has 3 images and the picture shows two refreshes after the acquire, so the phase hit its cap and the lane went back and jumped when a guest frame came late. With `VK_KHR_present_wait` (on by itself with high fps, except Android) the phase now comes from the time the screen showed the previous presents, and each present moves the lane by 0.5 to 1.5 times the time that passed (it never goes back). `renderer.log` records the display rate and where it came from, gamescope, the present mode and the image count; `EMOTIONALSENSE_PHASE_LOG` + `scripts/measure_phase.py` measure it.
 - Building the AI texture pack on a Steam Deck stopped at the end with `failed: <key>.png, ...`: realesrgan-ncnn-vulkan on the
   Deck's GPU (RADV) gives no output for the 1x1 to 4x4 plain-colour fills. A texture the tool returns nothing for is now enlarged 4x
   with Lanczos instead (a plain fill looks the same either way) and named in the log; the pack is finished.
