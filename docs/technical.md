@@ -112,9 +112,19 @@ Known bugs and recent findings, in priority order:
   `sceMpegRingbufferAvailableSize` / `Put` / `DelayThreadCB` ~100 times per frame
   (961 `Put` calls in 9 frames). The one-call-per-frame rhythm points to the thread
   wake-up latency of our scheduler (a thread woken by an event flag runs at the next
-  vblank instead of at once), not to I/O (no async read is pending); not confirmed
-  against PPSSPP, whose `work/ref/cadence_ppsspp_opening.txt` rows are not vblanks
-  (5.56 ms each), so the two traces cannot be compared line by line yet.
+  vblank instead of at once), not to I/O (no async read is pending). **Round 44
+  rejected that hypothesis** (`scripts/measure_opening_ppsspp.py` for PPSSPP, the traces above
+  for ours): PPSSPP 1.20.4 has the same long frames at the same points, three
+  in the stream change (83, 116 and 149 ms = 5, 7 and 9 periods, 21 in all; ours 11 + 9 = 20)
+  and the two at ~300 (149 and 147 ms; ours 9.0 periods). Ours, traced: `0x7BD90` is the
+  game's own vblank sub-interrupt handler (`RegisterSubIntrHandler(0x1E)`), so one
+  `SetEventFlag` per frame is the vblank, not wake latency; the 11-period frame is the
+  main thread in `WaitThreadEnd` while the player's audio thread loops four
+  `sceAudioOutputPannedBlocking` calls of ~44 ms (the audio queue draining) before it
+  exits; the 9-period frame is the video thread decoding 8 access units, each waiting
+  for the next vblank flag (`evf 0x40012`). Wake latency measured in the trace: a thread
+  woken by `ExitThread` or `SetEventFlag` runs 9-26 us later, never the next vblank.
+  The scheduler was left alone.
 
 `EMOTIONALSENSE_CLOCK=virtual` works: it no longer hangs, and it decodes the
 opening (title at ~1875) and reaches gameplay with `scripts/screens.script`.

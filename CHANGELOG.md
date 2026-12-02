@@ -12,6 +12,7 @@ build the rest from your own disc.
 
 ### Added
 
+- `scripts/measure_opening_ppsspp.py` (round 44): frame cadence of the opening in PPSSPP, in a throw-away profile, to compare with `EMOTIONALSENSE_TRACE_VBDT`. It showed that PPSSPP has the same long frames in the opening's stream change as we do (the game's own waits), so the scheduler was not changed.
 - **The texture pack no longer holds the game back** (round 41g). The pack was decoded on one thread before the first frame (28 s on the Zenfone
   Max Pro M1 with 263 textures, 5.7 s on a PC). Now helper threads (`EMOTIONALSENSE_PACK_THREADS`, 3, low priority) read it while the
   game already runs on the original textures; each texture changes to its pack version when its file is ready, the render thread never
