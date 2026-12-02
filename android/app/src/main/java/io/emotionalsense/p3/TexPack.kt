@@ -31,7 +31,26 @@ object TexPack {
 
     fun isBuilt(c: Context) = File(packDir(c), MARKER).isFile
     fun queueCount(c: Context) = queueDir(c).listFiles { f -> f.name.endsWith(".png") }?.size ?: 0
-    fun packCount(c: Context) = packDir(c).listFiles { f -> f.name.endsWith(".png") }?.size ?: 0
+    /** Distinct textures in the pack: a key with a .png and an .estx counts once. */
+    fun packCount(c: Context) = packDir(c).listFiles { f -> f.name.endsWith(".png") || f.name.endsWith(".estx") }
+        ?.map { it.name.substringBefore('.') }?.toSet()?.size ?: 0
+
+    /** The game writes this: the textures its button rules repaint (RGBA only), which stay PNG. */
+    private fun glyphKeysFile(c: Context) = File(c.filesDir, "glyph_keys.txt")
+
+    /** PNG files of the pack that [convert] would turn into ASTC .estx (a pack made before round 41g is all PNG). */
+    fun convertCount(c: Context): Int {
+        if (!available(c)) return 0
+        val keep = glyphKeysFile(c).takeIf { it.isFile }?.readLines()?.map { it.trim() }?.toSet() ?: emptySet()
+        val pack = packDir(c)
+        val png = pack.listFiles { f -> f.name.endsWith(".png") }
+            ?.count { val k = it.name.substringBefore('.'); k !in keep && !File(pack, "$k.estx").exists() } ?: 0
+        // BC7 files (a pack made on a PC and copied here): the phone cannot sample them, es_texup turns them into ASTC
+        val bc7 = pack.listFiles { f -> f.name.endsWith(".estx") }?.count { f ->
+            runCatching { f.inputStream().use { s -> val h = ByteArray(5); s.read(h) == 5 && h[4].toInt() == 1 && String(h, 0, 4) == "ESTX" } }
+                .getOrDefault(false) } ?: 0
+        return png + bc7
+    }
 
     /** The upscaler and the model are in this build (an APK made without scripts/android_build_texup.sh lacks them). */
     fun available(c: Context): Boolean =
@@ -219,12 +238,15 @@ object TexPack {
         val lib = File(c.applicationInfo.nativeLibraryDir)
         val pack = packDir(c).apply { mkdirs() }
         File(pack, MARKER).delete()
-        val pb = ProcessBuilder(File(lib, "libes_texup.so").absolutePath, param.absolutePath, bin.absolutePath,
-            src.absolutePath, pack.absolutePath, "4")
+        val cmd = mutableListOf(File(lib, "libes_texup.so").absolutePath, param.absolutePath, bin.absolutePath,
+            src.absolutePath, pack.absolutePath, "4", "--astc")          // ASTC 4x4 .estx: loaded without decoding, a quarter of the memory
+        if (glyphKeysFile(c).isFile) cmd += listOf("--keep", glyphKeysFile(c).absolutePath)
+        val pb = ProcessBuilder(cmd)
         pb.environment()["LD_LIBRARY_PATH"] = lib.absolutePath
         pb.redirectErrorStream(true)
         val proc = pb.start()
-        val total = (src.listFiles { f -> f.name.endsWith(".png") }?.count { !File(pack, it.name).exists() } ?: 0)
+        val total = (src.listFiles { f -> f.name.endsWith(".png") }
+            ?.count { !File(pack, it.name).exists() && !File(pack, it.name.removeSuffix(".png") + ".estx").exists() } ?: 0)
         var done = 0
         var failed = 0
         proc.inputStream.bufferedReader().use { r ->
@@ -245,6 +267,42 @@ object TexPack {
         if (rc != 0 && rc != 1) throw IOException("es_texup failed with exit code $rc")
         pack.listFiles { f -> f.name.endsWith(".part") }?.forEach { it.delete() }
         return done to failed
+    }
+
+    /** A pack of PNG files (made before round 41g, or by a PC) into ASTC .estx, in place: the PNG goes once its
+     *  replacement is written. Not done by itself: the player presses the button. -> how many were converted. */
+    fun convert(c: Context, progress: (Float, String) -> Unit, cancelled: () -> Boolean, log: (String) -> Unit): Int {
+        if (!available(c)) throw IOException("this build has no texture tool")
+        val total = convertCount(c)
+        if (total == 0) return 0
+        val lib = File(c.applicationInfo.nativeLibraryDir)
+        val pack = packDir(c)
+        val cmd = mutableListOf(File(lib, "libes_texup.so").absolutePath, "--compress", pack.absolutePath)
+        if (glyphKeysFile(c).isFile) cmd += listOf("--keep", glyphKeysFile(c).absolutePath)
+        val pb = ProcessBuilder(cmd)
+        pb.environment()["LD_LIBRARY_PATH"] = lib.absolutePath
+        pb.redirectErrorStream(true)
+        val proc = pb.start()
+        var done = 0
+        var failed = 0
+        proc.inputStream.bufferedReader().use { r ->
+            while (true) {
+                if (cancelled()) { proc.destroyForcibly(); proc.waitFor(); throw Cancelled() }
+                val line = r.readLine() ?: break
+                when {
+                    line.startsWith("FAIL ") -> { failed++; log(line) }
+                    line.startsWith("END ") -> {}
+                    else -> { done++; progress(done.toFloat() / total, "Convertendo texturas $done/$total") }
+                }
+            }
+        }
+        val rc = proc.waitFor()
+        pack.listFiles { f -> f.name.endsWith(".part") }?.forEach { it.delete() }
+        if (rc != 0 && rc != 1) throw IOException("es_texup failed with exit code $rc")
+        if (failed > 0) throw IOException("$failed textures could not be converted")
+        if (File(pack, MARKER).isFile) File(pack, MARKER).writeText("{\"textures\": ${packCount(c)}, \"model\": \"avideo4\"}\n")
+        progress(1f, "Pronto")
+        return done
     }
 
     private fun mark(c: Context, failed: Int) {
@@ -277,7 +335,9 @@ object TexPack {
         if (queueCount(c) == 0) return 0
         val (done, failed) = upscale(c, queueDir(c), progress, cancelled, log)
         mark(c, failed)
-        queueDir(c).listFiles { f -> f.name.endsWith(".png") }?.forEach { if (File(packDir(c), it.name).isFile) it.delete() }
+        queueDir(c).listFiles { f -> f.name.endsWith(".png") }?.forEach {
+            if (File(packDir(c), it.name).isFile || File(packDir(c), it.name.removeSuffix(".png") + ".estx").isFile) it.delete()
+        }
         progress(1f, "Pronto")
         return done
     }

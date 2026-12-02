@@ -1328,10 +1328,12 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         }
         requestNotificationPermission()
         val queue = TexPack.isBuilt(this) && TexPack.queueCount(this) > 0
+        val convert = !queue && TexPack.isBuilt(this) && TexPack.convertCount(this) > 0
         val started = PrepareJob.start(this, PrepareJob.Kind.TEXPACK) { ctx ->
             val progress = { f: Float, label: String -> PrepareJob.progress(ctx, f, label) }
             val cancelled = { PrepareJob.cancelRequested.get() }
             val n = if (queue) TexPack.processQueue(ctx, progress, cancelled) { PrepareJob.log(it) }
+            else if (convert) TexPack.convert(ctx, progress, cancelled) { PrepareJob.log(it) }
             else TexPack.build(ctx, progress, cancelled) { PrepareJob.log(it) }
             PrepareJob.log("Texturas de IA: $n texturas.")
         }
@@ -1509,11 +1511,13 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         val texAvail = TexPack.available(this)
         val texBuilt = TexPack.isBuilt(this)
         val texQueue = TexPack.queueCount(this)
+        val texConvert = if (texBuilt) TexPack.convertCount(this) else 0
         tvTexPack.text = when {
             !texAvail -> "Esta versão não traz o ampliador de texturas."
             texBusy -> "Montando o pacote: o jogo roda em segundo plano, uma rota por vez. Mantenha o app aberto e a tela ligada."
             texBuilt -> "Pacote pronto (${TexPack.packCount(this)} texturas, modelo realesr-animevideov3, 4x)." +
-                if (texQueue > 0) " O jogo achou $texQueue ${if (texQueue == 1) "textura nova" else "texturas novas"}." else ""
+                (if (texQueue > 0) " O jogo achou $texQueue ${if (texQueue == 1) "textura nova" else "texturas novas"}." else "") +
+                (if (texConvert > 0) " $texConvert arquivos ainda em PNG: converter para ASTC (comprimido) faz o jogo abrir bem mais rápido e usar um quarto da memória; os PNG são substituídos." else "")
             else -> "Não montado. Cria texturas 4x com IA a partir do seu próprio disco, no aparelho (BSD-3: realesr-animevideov3 / ncnn). " +
                 "Leva cerca de ${TexPack.estimateMinutes(this)} min neste aparelho (estimativa); mantenha o app aberto, a tela ligada e o carregador " +
                 "na tomada. Pode cancelar e continuar depois de onde parou. Nada é enviado para a internet."
@@ -1523,11 +1527,12 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             when {
                 texBusy -> "Cancelar"
                 texBuilt && texQueue > 0 -> "Processar $texQueue ${if (texQueue == 1) "nova" else "novas"}"
+                texBuilt && texConvert > 0 -> "Converter pacote ($texConvert)"
                 texBuilt -> "Pacote pronto"
                 else -> "Montar pacote (~${TexPack.estimateMinutes(this)} min)"
             },
             if (texBusy) COLOR_MAGENTA else COLOR_CYAN,
-            enabled = texAvail && (texBusy || (!busy && (!texBuilt || texQueue > 0) && status.readiness == ReadinessState.READY))
+            enabled = texAvail && (texBusy || (!busy && (!texBuilt || texQueue > 0 || texConvert > 0) && status.readiness == ReadinessState.READY))
         )
         styleActionButton(btnTexRemove, "Remover pacote", COLOR_PANEL_BORDER, enabled = !busy && (texBuilt || TexPack.packCount(this) > 0))
 
