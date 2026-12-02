@@ -428,10 +428,30 @@ at a pack somewhere else.
 
 The UVs stay in original texels: the vertices are scaled as they are emitted
 and the shader sees the pack's size, so wrapping and clamping keep working.
-Decoding is lazy, once per texture on its first frame, and the original stays
-in use until the replacement is ready. `EMOTIONALSENSE_TEX_PACK_MAX=<MiB>`
-(default 1024) caps the decoded size; past it the game keeps the original art
+**Loading (round 41g).** The pack is read by helper threads (`EMOTIONALSENSE_PACK_THREADS`, default 3, nice +10 on Linux and Android) while
+the game already runs on the original textures: before this the whole pack was decoded on one thread before the first frame, 28 s
+on the Zenfone, 5.7 s on a PC. A pack texture is used by the first batch that asks for it after its file is ready (the cache entry of the original
+is not a hit once the pack version exists: entries carry the source they were made from); a lookup of a file that is not ready answers "keep
+the original", moves that file to the front of the queue, and never waits. Decoding on first use on the render thread stays off the table
+(it underran the audio, measured at vblank 2067). During a song (scene 3) a file that became ready in that same scene is held until the next
+one, so nothing changes in the middle of a song (`lookups held back` in the log). `EMOTIONALSENSE_PACK_SYNC=1` brings the old wait back
+for measuring. `EMOTIONALSENSE_TEX_PACK_MAX=<MiB>` (default 1024) caps what the pack keeps in memory; past it the game keeps the original art
 and says so once.
+
+**Compressed files (round 41g).** A pack texture is `<key>.png` or `<key>.estx`: 16 bytes of header (`ESTX`, format, width, height) and the
+4x4 blocks the GPU samples as they are (`psprecomp/include/psprecomp/tex_compress.h`). Loading one is a read and a copy; the image lives on
+the GPU as `VK_FORMAT_BC7_UNORM_BLOCK` (desktop: `textureCompressionBC`) or `VK_FORMAT_ASTC_4x4_UNORM_BLOCK` (phones: `textureCompressionASTC_LDR`;
+Adreno 512 has it, no BC7), a quarter of the RGBA8 memory in RAM and on the GPU, and a pack that did not fit a staging slot as RGBA (a
+2048x2048 is 16 MiB, the slot 12) fits as blocks. A file the GPU cannot sample is skipped with a line in the log and the original stays; a key with both
+files uses the `.estx`. The textures the button rules repaint (`k_glyph_rules`) stay PNG: the repaint works on RGBA texels. The game writes their
+keys to `<data>/glyph_keys.txt` for the converters that are not the game itself. Encoders: BC7 is ours (`src/tex_compress.c`, mode 6 only: one line
+through colour-and-alpha space per block, 7+1-bit endpoints, 4-bit indices, two rounds of least squares; no third-party code), used by
+`EmotionalSense-P3-game --compress-textures <dir>` (PC launcher: after every pack build and for the "convert" action); ASTC is ARM's astcenc 5.7.1
+(Apache-2.0, fetched with a pinned sha256 by `scripts/android_build_texup.sh`, fast preset) inside `libes_texup.so`, which writes `.estx` straight
+from the model's output (`--astc`) and converts a pack in place (`--compress`). `EMOTIONALSENSE_TEX_COMPRESSED=0` refuses both formats. Packs
+of PNG files keep working; they are converted by the next build/queue run or by the launcher's convert action (PC: Options row, `--build-textures`;
+Android: the Textures tab button), never behind the player's back. A pack made for one GPU family does not carry over to the other (BC7 to a phone,
+ASTC to a desktop): the game says so in the log and uses the original; make the pack again there, or keep PNG.
 
 **Built by the launcher (v0.3).** Options row "AI high-res textures" (and `--build-textures`;
 `launcher/es_texpack.py`), with the row "AI texture quality" choosing the model (`texpack_model` in `launcher.json`):
@@ -495,8 +515,9 @@ between two runs with `-j 1:2:2`) is still in `make_tex_pack.py` but the launche
 into `files/textures`. It runs in the foreground service of the prepare job, cancellable and resumable (a finished route has `.done`, a
 finished texture is skipped); the app has to stay open with the screen on, because each route is an activity started from it. Measured on
 the Zenfone Max Pro M1: 263 textures, dump 2553 s, upscale 593 s, **whole pack 3147 s (52 min)**, 251 MiB in `files/textures`. With the pack
-present the game queues new textures in `files/texqueue` and the card offers "Processar N novas". A pack copied from a PC (same file
-names) still works. Build: `scripts/android_build_texup.sh` after `android_build_deps.sh`; the APK carries the 1.2 MB model, never
+present the game queues new textures in `files/texqueue` and the card offers "Processar N novas". A pack of PNG files copied from a PC (same file
+names) still works; a BC7 pack from the PC launcher is turned into ASTC by the Textures tab button ("Converter pacote", `libes_texup.so --compress`).
+New packs made on the phone are ASTC `.estx` from the start (`--astc`), 174 MiB for the 263 textures, and the pack loads in the background (round 41g). Build: `scripts/android_build_texup.sh` after `android_build_deps.sh`; the APK carries the 1.2 MB model, never
 anything from the game.
 
 `texpack/make_tex_pack.py <dump> <pack> --profile dat2` keeps the older single-model

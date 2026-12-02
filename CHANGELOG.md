@@ -12,6 +12,19 @@ build the rest from your own disc.
 
 ### Added
 
+- **The texture pack no longer holds the game back** (round 41g). The pack was decoded on one thread before the first frame (28 s on the Zenfone
+  Max Pro M1 with 263 textures, 5.7 s on a PC). Now helper threads (`EMOTIONALSENSE_PACK_THREADS`, 3, low priority) read it while the
+  game already runs on the original textures; each texture changes to its pack version when its file is ready, the render thread never
+  waits, a file the game asked for goes first, and a file that becomes ready during a song waits for the next scene. Measured: Zenfone
+  launch to first picture 28.2 s to 2.2 s, PC 5.8 s to 0.35 s.
+- **Compressed pack files** (`<key>.estx`): BC7 on the PC (our own encoder, no third-party code) and ASTC 4x4 on the phone (ARM's astcenc
+  5.7.1, Apache-2.0, pinned sha256, fast preset), uploaded to the GPU as they are. A quarter of the memory (phone: process 804 to 324 MiB, pack
+  in RAM 670 to 202 MiB; PC pack 683 to 199 MiB), nothing to decode (pack ready 8.6 s to 1.3 s on the phone, 1.8 s to 0.14 s on the PC), a bit less
+  on disk (PC 182 to 174 MiB, phone 250 to 174 MiB), picture within 42 to 48 dB PSNR of the PNG pack. The PC launcher compresses after every
+  build and offers "convert" for a pack of PNG files (Options row, `--build-textures`); on Android the model's output is written as ASTC directly and
+  the Textures tab has a "Converter pacote" button for an older pack (and for a BC7 pack copied from a PC). Packs of PNG files still work; nothing
+  is converted behind your back. The textures the button rules repaint stay PNG. `EmotionalSense-P3-game --compress-textures <dir>`,
+  `EMOTIONALSENSE_TEX_COMPRESSED=0`. docs/tex-upscale.md has the numbers.
 - **Options in tabs** (PC launcher and Android app): Video, Textures, Controls, Game rules, General. Tabs switch with LB/RB **or** LT/RT on a
   controller (the labels follow the style of the controller in use: L1/L2, LB/LT, L/ZL), Q/E or Ctrl+Tab on a keyboard, and by touch on
   Android. The unused `options.texture_pack` string (it titled the 1.02-update folder dialog) is gone. CJK text now wraps at any character
@@ -90,6 +103,10 @@ build the rest from your own disc.
 
 ### Changed
 
+- The texture classes (track / interface / illustration) of the Maximum pack are worked out on the player's machine from the dump and kept in
+  `<data>/tex_classes.txt`; `texpack/tex_classes.txt` and `texpack/tex_class_overrides.txt` (lists of the game's texture keys) are gone
+  from the repository, and `release_guard` refuses files of texture keys and `.estx` in any package. 3 of the 276 textures change class
+  against the old list (only the Maximum profile uses classes); an optional local `<data>/tex_class_overrides.txt` takes the player's exceptions.
 - High frame rate is `--high-fps auto` by default: on for a fixed refresh screen above 62 Hz, off on a 60 Hz or VRR screen; the decision and
   its reason are in `renderer.log`. The lane step constant K is 48.0 (was 51.6, 7 % ahead of the notes). Wayland: the
   `Failed to load plugin 'libdecor-gtk.so'` message is gone (the cairo plugin is used on its own).

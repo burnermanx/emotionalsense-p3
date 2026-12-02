@@ -85,6 +85,52 @@ One model per pack: changing it rebuilds the pack. The recipe around the model i
 texels from the visible ones, reflect 8 px around, colour and alpha through the model, join with no division); the pad is there because
 `realesrgan-ncnn-vulkan` turns a texture 8 px high or less (the 1x1, 4x4 and 64x8 plain fills) into black without it.
 
+## Round 41g: the pack loads in the background and is stored compressed
+
+**Why.** With the pack on, the Zenfone took 28.2 s from the launcher's start to the first picture and a PC 5.8 s: `pack_scan()` decoded the whole pack
+on one thread before the first frame (a decode on first use on the render thread was tried before and underran the audio). The pack is also the
+memory problem on a phone: 263 textures are 670 MiB as RGBA8 in RAM and as much again on the GPU.
+
+**Background loading.** Helper threads (`EMOTIONALSENSE_PACK_THREADS`, 3, nice +10) read the files while the game runs on the original textures; a
+texture changes to its pack version the first time a batch asks for it after its file is ready, so the render thread never waits; a file the
+game asked for goes to the front; during a song a file that became ready in that scene is held until the next one (`EMOTIONALSENSE_PACK_DELAY_MS`
+proved it: 605 lookups held in a 55 ms-a-file run, none swapped inside the song). On the phone, no extra stalls: the frames over 100 ms at 7 s and 10 s
+(title transitions) are the same with no pack at all, and the audio underruns stay at 0.
+
+**Formats, measured on the user's 272-file PC pack (182 MiB of PNG) and the phone's 263 files.** PSNR against the PNG, mean of the textures
+(RGBA), then in the picture at 4x (gameplay_fast route, 3 captures, pack as PNG against pack as BC7):
+
+| format | encoder (licence) | on disk | RAM and GPU | PSNR (mean / min) | encode, all textures |
+|---|---|---|---|---|---|
+| PNG | (the pack's own) | 182 MiB (PC), 250 MiB (phone) | RGBA8: 683 MiB (PC), 670 (phone) | reference | made by the model step |
+| BC7 mode 6 | ours, MIT (`src/tex_compress.c`) | 174 MiB (1 byte a texel) | 199 MiB | 43.4 dB (picture 4x: 42.4 to 48.2) | 13 s of CPU, 1.6 s on 16 threads |
+| ASTC 4x4, fast | astcenc 5.7.1, Apache-2.0 | 172 MiB (PC), **174 MiB (phone)** | 202 MiB (phone) | 48.0 dB / 36.6 | 47 s of CPU (PC), 263 s one thread on the phone |
+| ASTC 4x4, medium | astcenc | 172 MiB | the same | 48.5 dB / 37.0 | 135 s of CPU (not worth it) |
+| ASTC 5x5, fast | astcenc | 110 MiB | 110 MiB | 42.9 dB | not adopted: the user asked for 4x4 |
+| ASTC 6x6, fast | astcenc | 76 MiB | 76 MiB | 40.7 dB | idem; the option if a smaller pack is ever wanted |
+
+(The PNGs on disk are already tight, so compressed blocks win little on disk: 5 % on the PC pack, 30 % on the phone's, whose PNG writer is
+plainer. The wins are time and memory.) BC7 is written with mode 6 only, one line through colour-and-alpha space per 4x4 block, which
+suits AI-upscaled art (smooth inside a block, alpha in the same block); an independent decoder (`texture2ddecoder`) reads our blocks to the
+same PSNR as our own decoder, which is the check that the bit layout is right. The GPU features: `textureCompressionASTC_LDR` is true on the Adreno 512
+(BC7 false there); desktop GPUs have BC and mostly not ASTC, so the PC pack is BC7 and the phone's ASTC. A pack is for one family: the
+game skips the other kind with a line in the log; the Android tool turns BC7 files into ASTC.
+
+**Before and after.**
+
+| | before | after (PNG pack, background) | after (compressed, background) |
+|---|---|---|---|
+| Zenfone, launch to first picture | 28.2 s | 2.2 s | 2.2 s |
+| Zenfone, pack fully in use | 28.2 s (blocks the start) | +8.6 s after the first picture (25 s of CPU) | +1.3 s (3.8 s of CPU) |
+| Zenfone, game process, native heap / RSS | 710 / 804 MiB | 710 / ~800 MiB | **230 / 324 MiB** |
+| Zenfone, pack on disk | 249.7 MiB | 249.7 MiB | 174.4 MiB (converted copy, 263 s one thread) |
+| PC, 3 frames to done | 5.8 s, RSS 920 MiB | 0.35 s, 265 MiB (pack ready in 1.8 s) | 0.35 s, 313 MiB (pack ready in 0.14 s) |
+| PC, pack in memory | 683 MiB | 683 MiB | 199 MiB |
+| PC, 120 frames, max RSS | 916 MiB | 953 MiB | 418 MiB |
+| PC, texture images alive (gameplay route) | n/a | 73.0 MiB | 28.0 MiB |
+
+The phone's pack in the game's RAM is the part that mattered: a 2.8 GB phone with 1.1 GB available went from 804 MiB to 324 MiB of process memory.
+
 ## Why it stays off by default
 
 The measure says Lanczos is the right filter, not that everyone wants it: it adds 2.6 MiB of memory per texture (a screen's
