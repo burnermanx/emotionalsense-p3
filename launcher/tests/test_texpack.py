@@ -114,6 +114,22 @@ class TexPackTest(unittest.TestCase):
             T.ssl_context(("/nowhere/ca.crt",))
         ctx.load_verify_locations.assert_called_once_with(cafile="/packed/cacert.pem")
 
+    def test_avideo4_uses_lanczos_when_the_tool_gives_nothing(self):
+        from PIL import Image
+        mk = T.load_builder()
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            (d / "dump").mkdir(); (d / "out").mkdir(); (d / "tmp").mkdir()
+            Image.new("RGBA", (1, 1), (10, 20, 30, 128)).save(d / "dump" / "a.png")
+            tool = d / "tool"; tool.write_text(""); tool.chmod(0o755)
+            a = mock.Mock(dump=str(d / "dump"), out=str(d / "out"), tmp=str(d / "tmp"), tool=str(tool),
+                          ncnn_model="m", progress=None, cancelled=lambda: False)
+            with mock.patch.object(mk, "ncnn_items", return_value={}):
+                st = mk.avideo4_pack(a, ["a.png"])
+            self.assertEqual((st["failed"], st["lanczos"], st["done"]), ([], ["a.png"], 1))
+            with Image.open(d / "out" / "a.png") as im:
+                self.assertEqual(im.size, (4, 4))
+
     def test_pack_env(self):
         with tempfile.TemporaryDirectory() as td:
             data = Path(td)
