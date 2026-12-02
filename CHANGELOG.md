@@ -10,6 +10,16 @@ build the rest from your own disc.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-02
+
+A fix for frontends that start the game directly, such as Quiver Launcher.
+
+### Fixed
+
+- Started with `--run` before the game is prepared, or with `--prepare` and no disc, the program now opens the launcher window (pick
+  the disc, prepare, play) instead of stopping with "--iso is required the first time". Without a display or without Tk the old
+  message and exit code 2 stay, for scripts and CI.
+
 ## [0.2.1] - 2026-12-01
 
 Android at a steady 60 fps with clean audio on a modest phone (Snapdragon 636, Adreno 512): direct Vulkan present,

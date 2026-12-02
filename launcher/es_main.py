@@ -338,6 +338,19 @@ class ProgressLines:
         print(f"progress {f:.3f} {text}".rstrip(), file=self.out, flush=True)
 
 
+def _open_window(data: Path, kit: Path, jobs: int) -> bool:
+    """Open the launcher window instead of failing; False when there is no display or no Tk."""
+    if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return False
+    try:
+        import tkinter  # noqa: F401  es_gui imports it lazily
+        import es_gui
+    except ImportError:
+        return False
+    es_gui.run_gui(data, kit, jobs)
+    return True
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="EmotionalSense-P3", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -492,6 +505,8 @@ def main(argv=None) -> int:
                     import es_portable
                     folder = es_prepare.find_game_folder(es_portable.app_dir(), skip=(es_portable.DATA_NAME,))
                     if folder is None:
+                        if _open_window(data, kit, a.jobs):   # a frontend (Quiver) started us without a disc: let the player pick one
+                            return 0 if prep.is_prepared() else 2
                         print(t("cli.iso_required"), file=sys.stderr)
                         return 2
                     prep.o.iso = folder                  # an extracted game folder next to the program (copied)
@@ -504,6 +519,8 @@ def main(argv=None) -> int:
             vlog(f"\n{t('cli.prepared', path=exe)} ({time.time() - t0:.0f} s)")
         if a.run:
             if not prep.is_prepared():
+                if _open_window(data, kit, a.jobs):   # not prepared yet: the window prepares and plays
+                    return 0
                 print(t("cli.not_prepared"), file=sys.stderr)
                 return 2
             cmd, env = game_command(prep.game_exe(), data, cfg, a.game_args, a.confirm, a.verbose)
