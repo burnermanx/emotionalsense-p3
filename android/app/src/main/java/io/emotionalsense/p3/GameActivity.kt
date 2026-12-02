@@ -128,6 +128,14 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
         intent?.getStringExtra(EXTRA_HIGH_FPS_RATE)?.let { nativeSetenv("EMOTIONALSENSE_HIGH_FPS_RATE", it) }
 
+        // A texture pack copied into files/textures: the game queues the textures it uses that the pack lacks,
+        // so the pack can be completed on a PC (copy files/texqueue, run `--build-textures`, copy the new files back).
+        if (java.io.File(filesDir, "textures").isDirectory) {
+            val queue = java.io.File(filesDir, "texqueue")
+            queue.mkdirs()
+            nativeSetenv("EMOTIONALSENSE_TEX_QUEUE", queue.absolutePath)
+        }
+
         val bgaSmooth = intent?.getStringExtra(EXTRA_BGA_SMOOTH) ?: "0"
         nativeSetenv("EMOTIONALSENSE_BGA_SMOOTH", bgaSmooth)
 

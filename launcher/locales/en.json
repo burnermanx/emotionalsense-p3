@@ -165,7 +165,7 @@
  "options.texpack.na": "Not available",
  "options.hint_texpack": "Sharper textures built on this computer from your own disc with free AI models, downloaded once ({size} MB). Needs a Vulkan graphics driver and about {minutes} minutes the first time.",
  "texpack.body": "This builds a 4x texture pack from your own disc. It downloads free upscaling tools and AI models (about {size} MB, once), plays the game in the background to collect its textures, then upscales them on your graphics card. It takes about {minutes} minutes. Nothing is uploaded.",
- "texpack.credits": "Credits: waifu2x-ncnn-vulkan and its cunet models (MIT, nihui); Real-ESRGAN-ncnn-vulkan (MIT) with realesrgan-x4plus (BSD-3-Clause, xinntao); 4xTextureDAT2_otf by Philip Hofmann (CC BY 4.0).",
+ "texpack.credits": "Credits: waifu2x-ncnn-vulkan and its cunet models (MIT, nihui); ONNX Runtime (MIT, Microsoft); 4xTextureDAT2_otf by Philip Hofmann (CC BY 4.0).",
  "texpack.start": "Start",
  "texpack.step.tools": "Downloading tools",
  "texpack.step.dump": "Collecting textures from the game",
@@ -189,5 +189,8 @@
  "options.triggers.lr": "L/R (speed)",
  "options.hint_triggers": "In 3.2T, 4.2T and 6.2T songs the left and right triggers play the side notes like the analog stick (the stick still works, and E and R do the same on the keyboard). L/R: the triggers are L and R, which change the speed, as in version 0.1. Everywhere else the triggers are L and R.",
  "options.confirm.letter": "{btn} confirms",
- "options.hint_confirm_letter": "{east} confirms in the Asian versions, {south} in the Western ones. In-game it only applies to menus, never to the lanes."
+ "options.hint_confirm_letter": "{east} confirms in the Asian versions, {south} in the Western ones. In-game it only applies to menus, never to the lanes.",
+ "options.texpack.new": "{state} ({count} new, press to process)",
+ "texpack.body_queue": "The game found {count} new textures that the pack does not have. This upscales them and adds them to the pack; the next time you play they load from disk. Nothing is uploaded.",
+ "texpack.cpu_warn": "No supported graphics acceleration was found, so this runs on the processor: it can take more than an hour. You can cancel and start again later; it continues where it stopped."
 }

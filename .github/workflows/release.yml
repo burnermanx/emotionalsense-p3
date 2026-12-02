@@ -143,7 +143,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             ninja-build cmake g++ make libsdl2-dev libvulkan-dev xz-utils libfuse2 file \
             libssl-dev zlib1g-dev
-          python -m pip install pyinstaller pillow fonttools brotli
+          python -m pip install pyinstaller pillow numpy fonttools brotli
 
       - name: Manifest agrees with CMake
         run: |
@@ -281,7 +281,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: python -m pip install pyinstaller pillow fonttools brotli ninja
+      - run: python -m pip install pyinstaller pillow numpy fonttools brotli ninja
 
       - name: pspdecrypt.exe (GPL-3.0, separate program, pinned revision)
         uses: msys2/setup-msys2@v2

@@ -19,6 +19,9 @@ derived from them are **not** part of any release.
 | zig 0.17.1 / llvm-mingw (aarch64 and Windows arm64 kits) | `kit/compiler/` | as above | the same projects, aarch64 builds; SDL2 for Windows arm64 is built from the SDL2 2.30.9 source release |
 | Exo 2 Italic (subset) | `assets/generated/Exo2-Italic.ttf` | SIL OFL 1.1 | https://github.com/google/fonts (`ofl/exo2`), commit pinned in `launcher/assets/fonts.json`; `licenses/OFL-exo2.txt` |
 | Noto Sans JP, Noto Sans KR (subsets) | `assets/generated/NotoSans*-sub.ttf` | SIL OFL 1.1 | https://github.com/google/fonts (`ofl/notosansjp`, `ofl/notosanskr`); `licenses/OFL-notosans*.txt` |
+| waifu2x-ncnn-vulkan 20250915 and its cunet models | **not shipped**: downloaded on demand by the launcher into `<data>/tools` (pinned URL and sha256) to build the optional AI texture pack | MIT (nihui) | https://github.com/nihui/waifu2x-ncnn-vulkan |
+| ONNX Runtime 1.32.0 (CPU, CUDA) / onnxruntime-directml 1.24.4 | **not shipped**: the PyPI wheel is downloaded on demand into `<data>/tools/ort` (pinned URL and sha256) for the same purpose | MIT (Microsoft) | https://github.com/microsoft/onnxruntime |
+| 4xTextureDAT2_otf (`4xTextureDAT2_otf_fp32_opset17.onnx`) | **not shipped**: downloaded on demand from its author's release into `<data>/tools/models` (pinned URL and sha256); used unmodified | **CC BY 4.0** (c) Philip Hofmann (Phhofm), https://creativecommons.org/licenses/by/4.0/ | https://github.com/Phhofm/models/releases/tag/4xTextureDAT2_otf . The textures it produces are made on the player's machine from the player's own disc and are never distributed |
 | Vulkan loader | **not shipped**: the system's `libvulkan` is used | Apache-2.0 | provided by the graphics driver |
 
 ## Exit dialog text

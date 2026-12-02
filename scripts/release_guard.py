@@ -10,7 +10,7 @@ printed, then checked against names that only exist because of the game:
 generated C (djmax_*.c), ELF/PRX dumps, game data (TPA, PBP, ISO, CSO,
 EBOOT, ICON0.PNG, PARAM.SFO, UMD_DATA.BIN), saves (SD.BIN), the prepared
 game binary and its static library, and the data folders the launcher creates
-(disc/, module/, ms/, gen/). Exit status 1 on any hit.
+(disc/, module/, ms/, gen/, textures/, textures-dump/, texqueue/). Exit status 1 on any hit.
 
 A packaged .AppImage, .zip, .tar.gz or .apk must also be named
 EmotionalSense-P3-<version>-<system>-<arch>.<ext> with system windows|linux and arch
@@ -38,7 +38,9 @@ FORBIDDEN_NAMES = [
     "emotionalsense", "emotionalsense.exe", "emotionalsense-p3-game", "emotionalsense-p3-game.exe",
     "libemotionalsense_game.so", "libpsprecomp.a", "prepared.json",
 ]
-FORBIDDEN_DIRS = ["disc", "module", "ms", "gen", "savedata", "psp_game"]
+# textures/, textures-dump/ and texqueue/ are the launcher's texture pack, its collected dump and the
+# queue of new textures (all of them the game's own art, upscaled or not)
+FORBIDDEN_DIRS = ["disc", "module", "ms", "gen", "savedata", "psp_game", "textures", "textures-dump", "texqueue"]
 
 
 def appimage_offset(path: Path) -> int:

@@ -1,25 +1,26 @@
 """AI high-resolution textures, built on the player's machine from their own disc.
 
-EXPERIMENTAL and hidden: nothing here is reachable unless `ES_TEXPACK_PROTO=1` is set (no option
-on the Options screen, `--build-textures` refuses to run, nothing is downloaded). The hand-made
-texture folder (`texture_pack` in launcher.json, or `<data>/textures/`) works without the flag.
-
-Nothing here ships in the packages: the upscaling tools and models are downloaded on demand
-from their official releases (URL and sha256 pinned below), into `<data>/tools`, and the
+Nothing here ships in the packages except this code: the upscaling tools and models are downloaded
+on demand from their official releases (URL and sha256 pinned below), into `<data>/tools`, and the
 textures are collected from the game and upscaled into `<data>/textures`. Both stay on the
-player's machine (they are derived from the disc).
+player's machine (they are derived from the disc). The hand-made texture folder (`texture_pack`
+in launcher.json, or `<data>/textures/`) works without any of this.
 
 Steps (each one resumable, each one cancellable):
-  1. tools    download + verify + unpack waifu2x-ncnn-vulkan and Real-ESRGAN-ncnn-vulkan
+  1. tools    waifu2x-ncnn-vulkan (illustrations), ONNX Runtime (a pinned wheel, unpacked into
+              <data>/tools/ort) and the TextureDAT2 ONNX model (from its author's release)
   2. dump     run the game headless along the dump routes (EMOTIONALSENSE_TEX_DUMP) on a scratch
               copy of the save, so the real save is never touched
   3. build    texpack/make_tex_pack.py, profile "default": illustrations with waifu2x (cunet,
-              noise 0), interface and track with Real-ESRGAN (Vulkan); see the notes there
+              noise 0), interface and track with TextureDAT2 through ONNX Runtime (CUDA when the
+              system has it, DirectML on Windows, else the CPU: about an hour)
+
+Growing cache: with the pack on, the game writes to <data>/texqueue every texture it uses that the
+pack does not have (EMOTIONALSENSE_TEX_QUEUE); `Job.run_queue` upscales those into the pack.
 
 Licences, shown on the launcher screen and in THIRD_PARTY_NOTICES.md: waifu2x-ncnn-vulkan MIT
-(nihui) with the waifu2x cunet models; Real-ESRGAN-ncnn-vulkan MIT with realesrgan-x4plus
-BSD-3-Clause (xinntao); 4xTextureDAT2_otf CC BY 4.0 (Philip Hofmann), the model the project's own
-reference pack was made with (this launcher path does not use it).
+(nihui) with the waifu2x cunet models; ONNX Runtime MIT (Microsoft); 4xTextureDAT2_otf CC BY 4.0
+(Philip Hofmann).
 """
 
 from __future__ import annotations
@@ -38,12 +39,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-ATTRIBUTION = ("waifu2x-ncnn-vulkan and cunet models (MIT, nihui); Real-ESRGAN-ncnn-vulkan (MIT) with "
-               "realesrgan-x4plus (BSD-3-Clause, xinntao); 4xTextureDAT2_otf by Philip Hofmann (CC BY 4.0), "
+ATTRIBUTION = ("waifu2x-ncnn-vulkan and cunet models (MIT, nihui); ONNX Runtime (MIT, Microsoft); "
+               "4xTextureDAT2_otf by Philip Hofmann (CC BY 4.0), "
                "https://creativecommons.org/licenses/by/4.0/ ; https://github.com/Phhofm/models")
 
 COMPLETE_MARKER = ".es-complete"          # inside <data>/textures: the pack finished
 DISABLED_DIR = "textures-disabled"        # a folder that does not exist: the game then loads no pack
+QUEUE_DIR = "texqueue"                    # textures the game used that the pack lacks (growing cache)
 
 
 @dataclass(frozen=True)
@@ -58,30 +60,50 @@ class Tool:
 
 
 _W2X = "https://github.com/nihui/waifu2x-ncnn-vulkan/releases/download/20250915/"
-_ESR = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/"
 TOOLS: Dict[str, List[Tool]] = {
     "linux-x86_64": [
         Tool("waifu2x", _W2X + "waifu2x-ncnn-vulkan-20250915-linux.zip",
              "848e0fba55657d34da90b775b8139e9806dc754798b029f95e106ba8850a731f", 35,
              "waifu2x-ncnn-vulkan-20250915-linux/waifu2x-ncnn-vulkan", "waifu2x-ncnn-vulkan-20250915-linux/models-cunet"),
-        Tool("realesrgan", _ESR + "realesrgan-ncnn-vulkan-20220424-ubuntu.zip",
-             "e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96", 43,
-             "realesrgan-ncnn-vulkan-20220424/realesrgan-ncnn-vulkan", "realesrgan-ncnn-vulkan-20220424/models",
-             "realesrgan-ncnn-vulkan-20220424"),
     ],
     "windows-x86_64": [
         Tool("waifu2x", _W2X + "waifu2x-ncnn-vulkan-20250915-windows.zip",
              "7425be94b94e4c8f37a1e433ac0e0100c43790e2c37418f4b65d8235adfbdc87", 34,
              "waifu2x-ncnn-vulkan-20250915-windows/waifu2x-ncnn-vulkan.exe", "waifu2x-ncnn-vulkan-20250915-windows/models-cunet"),
-        Tool("realesrgan", _ESR + "realesrgan-ncnn-vulkan-20220424-windows.zip",
-             "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d", 42,
-             "realesrgan-ncnn-vulkan-20220424/realesrgan-ncnn-vulkan.exe", "realesrgan-ncnn-vulkan-20220424/models",
-             "realesrgan-ncnn-vulkan-20220424"),
     ],
 }
 
-# Measured on the development machine (RTX 3060, 16 threads); the screen says "about".
-ESTIMATE_MINUTES = 35
+# TextureDAT2 as ONNX: the author's own release asset (CC BY 4.0), the same file the project's
+# reference pack was made with.
+MODEL_URL = ("https://github.com/Phhofm/models/releases/download/4xTextureDAT2_otf/"
+             "4xTextureDAT2_otf_fp32_opset17.onnx")
+MODEL_SHA256 = "1983ca762d159b33e029e36adfca3b90b7d934321f0d64ffb0a2ca692f682559"
+MODEL_MB = 48
+
+# ONNX Runtime wheels (PyPI, pinned). The launcher is frozen with Python 3.13; a run from source on
+# 3.14 needs the cp314 wheels. {variant: {(system, python tag): (url, sha256, MB)}}
+_PH = "https://files.pythonhosted.org/packages/"
+ORT: Dict[str, Dict[Tuple[str, str], Tuple[str, str, int]]] = {
+    "cpu": {   # onnxruntime 1.32.0
+        ("linux", "cp313"): (_PH + "92/74/1f7c51522822e93aa91f633ebcd75688e2deebeca5901b2e6da8a8c5ad7c/onnxruntime-1.32.0-cp313-cp313-manylinux_2_28_x86_64.whl", "02ea12a28c069ea8510093d95a7f6ff8126bfd9fc5c0d3381c03b80fb2b424ba", 26),
+        ("linux", "cp314"): (_PH + "94/b5/cd55e7f1dfcf2e5fbf3a6915a8c6b4cf81df091e81de2db40e58357ffba4/onnxruntime-1.32.0-cp314-cp314-manylinux_2_28_x86_64.whl", "48b878f9551d465aa79ee94ecaf49a1f6b5d27f2975efa775ded374db14d0af1", 26),
+        ("windows", "cp313"): (_PH + "6f/ee/a776ccc71ba54de3739c20c7c815d9695c55db1d08e2b3c621452676c23f/onnxruntime-1.32.0-cp313-cp313-win_amd64.whl", "c7f9aa98036ba2a47aa041a4a8c6d0a1f7bfe1bde44c131dcd15ce334f2f148d", 16),
+        ("windows", "cp314"): (_PH + "da/50/bcc038601b4c044f07925ac11dc04e8ad4bbea87db9b4b3a2ac0823c6ddb/onnxruntime-1.32.0-cp314-cp314-win_amd64.whl", "2b08ee990d00ab2ee129c5e039f7339963335a4d76f5bd22bfb4f896ae1cec0a", 17),
+    },
+    "dml": {   # onnxruntime-directml 1.24.4 (Windows, any GPU). NOT measured yet: needs a Windows machine with a GPU
+        ("windows", "cp313"): (_PH + "60/53/2bd2696fac19cf8ca55496a0bcfe431f3aff9579eabbb0e231dc238acf6f/onnxruntime_directml-1.24.4-cp313-cp313-win_amd64.whl", "2f1031cb2281e5b27cca9efe0b9399317c7286e4d226f7a79d4ab79bbd94d19e", 24),
+        ("windows", "cp314"): (_PH + "b7/04/816932a3ade867a687e406716ca76e0774c6b921545b45818e3ebfcc54ce/onnxruntime_directml-1.24.4-cp314-cp314-win_amd64.whl", "51d86bb949488e572b00422f344990a4a81d982416d73b6c0e4ced2bcd423d19", 25),
+    },
+    "cuda": {  # onnxruntime-gpu 1.32.0; needs CUDA 12 and cuDNN 9 on the system (not downloaded: ~2 GB)
+        ("linux", "cp313"): (_PH + "a9/b6/759cc7838e5640d30e365e3b8466987172526faabf1779f0bf776f566b1e/onnxruntime_gpu-1.32.0-cp313-cp313-manylinux_2_28_x86_64.whl", "d3cec70e7a7dcfb085e0e6458210211541a33ffbf89c6a6e4e3d6adf7262cd6d", 240),
+        ("linux", "cp314"): (_PH + "3f/dd/96aa2326c63667e65282733ce6fa1206389f9f62a62d19187ffb4523b311/onnxruntime_gpu-1.32.0-cp314-cp314-manylinux_2_28_x86_64.whl", "98a4ec16dd3c39cff09f1fcbc11fe7cd8074d9953ee6ca3827d5c2847c2a92db", 240),
+    },
+}
+
+# Measured on the development machine (RTX 3060 CUDA: 333 s for the 286 textures; 16-thread CPU, ONNX Runtime:
+# 58 min; the game dump about 10 minutes); the screen says "about".
+ESTIMATE_MINUTES = 20          # the whole job on a GPU: downloads, dump, upscaling
+ESTIMATE_MINUTES_CPU = 75      # the same job on the CPU
 
 
 class TexPackError(RuntimeError):
@@ -120,16 +142,72 @@ def vulkan_present() -> bool:
     return False
 
 
+def system_name() -> str:
+    return "windows" if sys.platform.startswith("win") else "linux"
+
+
+def py_tag() -> str:
+    return f"cp{sys.version_info.major}{sys.version_info.minor}"
+
+
+def cuda_present() -> bool:
+    """Linux: are CUDA 12 and cuDNN 9 installed on the system (onnxruntime-gpu does not carry them)?"""
+    import ctypes
+    if system_name() != "linux":
+        return False
+    try:
+        for n in ("libcudart.so.12", "libcublas.so.12", "libcudnn.so.9"):
+            ctypes.CDLL(n)
+        return True
+    except OSError:
+        return False
+
+
+def ort_variant() -> str:
+    """cuda (Linux with CUDA), dml (Windows: DirectML, any GPU), else cpu."""
+    if system_name() == "windows":
+        return "dml" if (system_name(), py_tag()) in ORT["dml"] else "cpu"
+    return "cuda" if cuda_present() and (system_name(), py_tag()) in ORT["cuda"] else "cpu"
+
+
+def ort_wheel(variant: Optional[str] = None) -> Tuple[str, str, int]:
+    v = variant or ort_variant()
+    w = ORT[v].get((system_name(), py_tag()))
+    if not w:
+        raise TexPackError(f"no ONNX Runtime build pinned for {system_name()} Python {py_tag()}")
+    return w
+
+
+def uses_gpu() -> bool:
+    return bool(os.environ.get("ES_ORT_PATH")) or ort_variant() != "cpu"
+
+
+def estimate_minutes() -> int:
+    return ESTIMATE_MINUTES if uses_gpu() else ESTIMATE_MINUTES_CPU
+
+
 def download_size_mb() -> int:
     k = platform_key()
-    return sum(t.size_mb for t in TOOLS[k]) if k else 0
-
-
-ENABLED = os.environ.get("ES_TEXPACK_PROTO") == "1"
+    if not k:
+        return 0
+    try:
+        ort = 0 if os.environ.get("ES_ORT_PATH") else ort_wheel()[2]
+    except TexPackError:
+        ort = 0
+    return sum(t.size_mb for t in TOOLS[k]) + ort + MODEL_MB
 
 
 def pack_dir(data: Path) -> Path:
     return data / "textures"
+
+
+def queue_dir(data: Path) -> Path:
+    return data / QUEUE_DIR
+
+
+def queue_count(data: Path) -> int:
+    q = queue_dir(data)
+    return sum(1 for _ in q.glob("*.png")) if q.is_dir() else 0
 
 
 def pack_built(data: Path) -> bool:
@@ -137,14 +215,14 @@ def pack_built(data: Path) -> bool:
 
 
 def pack_env(data: Path, cfg: dict) -> Dict[str, str]:
-    """Environment for the game: the pack when the option is on and built, else a folder that does not
-    exist so that nothing is loaded (the game would otherwise pick <data>/textures by itself)."""
+    """Environment for the game: the pack when the option is on and built (plus the queue where new
+    textures are collected), else a folder that does not exist so that nothing is loaded (the game
+    would otherwise pick <data>/textures by itself)."""
     if cfg.get("texture_pack"):                       # a folder the player chose by hand (launcher.json)
         return {"EMOTIONALSENSE_TEX_PACK": str(cfg["texture_pack"])}
-    if not ENABLED:                                   # hidden option: the game itself picks <data>/textures
-        return {}
     if cfg.get("texpack", "off") == "on" and pack_built(data):
-        return {"EMOTIONALSENSE_TEX_PACK": str(pack_dir(data))}
+        queue_dir(data).mkdir(exist_ok=True)           # the game writes there but does not create it
+        return {"EMOTIONALSENSE_TEX_PACK": str(pack_dir(data)), "EMOTIONALSENSE_TEX_QUEUE": str(queue_dir(data))}
     return {"EMOTIONALSENSE_TEX_PACK": str(data / DISABLED_DIR)} if pack_dir(data).exists() else {}
 
 
@@ -229,6 +307,37 @@ def ensure_tools(data: Path, progress: Callable[[float], None] = lambda f: None,
         out[t.name] = exe
         progress((i + 1) / len(tools))
     return out
+
+
+def ensure_ort(data: Path, progress: Callable[[float], None] = lambda f: None,
+               cancelled: Callable[[], bool] = lambda: False,
+               log: Callable[[str], None] = lambda s: None):
+    """Import onnxruntime: from ES_ORT_PATH (the player's own, e.g. a venv's site-packages), else from the
+    pinned wheel unpacked into <data>/tools/ort/<variant>. -> the module."""
+    own = os.environ.get("ES_ORT_PATH")
+    if own:
+        sys.path.insert(0, own)
+    else:
+        variant = ort_variant()
+        url, sha, _mb = ort_wheel(variant)
+        dest = data / "tools" / "ort" / (variant + "-" + sha[:8])
+        if not (dest / "onnxruntime").is_dir():
+            log(f"downloading ONNX Runtime ({variant})")
+            z = data / "tools" / "dl" / Path(url).name
+            download(url, sha, z, progress, cancelled)
+            shutil.rmtree(dest, ignore_errors=True)
+            unpack(z, dest)
+            z.unlink(missing_ok=True)
+        sys.path.insert(0, str(dest))
+    import onnxruntime
+    return onnxruntime
+
+
+def ensure_model(data: Path, progress: Callable[[float], None] = lambda f: None,
+                 cancelled: Callable[[], bool] = lambda: False) -> Path:
+    dest = data / "tools" / "models" / "4xTextureDAT2_otf_fp32_opset17.onnx"
+    download(MODEL_URL, MODEL_SHA256, dest, progress, cancelled)
+    return dest
 
 
 # -- dump ---------------------------------------------------------------------------------------
@@ -418,9 +527,11 @@ def load_builder():
     return mod
 
 
-def build_pack(data: Path, dump_all: Path, tools: Dict[str, Path],
+def build_pack(data: Path, src: Path, tools: Dict[str, Path], model: Path,
                progress: Callable[[int, int], None] = lambda i, n: None,
                cancelled: Callable[[], bool] = lambda: False) -> int:
+    """Upscale every PNG of `src` that the pack does not have yet into <data>/textures; -> how many
+    textures `src` holds. TextureDAT2 runs through ONNX Runtime (import it first: ensure_ort)."""
     mk = load_builder()
     out = pack_dir(data)
     out.mkdir(parents=True, exist_ok=True)
@@ -429,12 +540,12 @@ def build_pack(data: Path, dump_all: Path, tools: Dict[str, Path],
     class A:                                         # what profile_pack reads from argparse
         pass
     a = A()
-    a.dump, a.out, a.tmp = str(dump_all), str(out), str(data / "tmp")
+    a.dump, a.out, a.tmp = str(src), str(out), str(data / "tmp")
     a.classes = mk.CLASSES_FILE
     a.w2x_tool, a.w2x_models = str(tools["waifu2x"]), mk.W2X_MODELS
-    a.tool, a.ncnn_model = str(tools["realesrgan"]), mk.NCNN_MODEL
-    a.fast_ncnn = True
-    a.model, a.weights, a.providers, a.tile_max, a.fp16, a.device = "texturedat2", None, None, 512, "off", None
+    a.tool, a.ncnn_model = "", mk.NCNN_MODEL
+    a.fast_ncnn = False
+    a.model, a.weights, a.providers, a.tile_max, a.fp16, a.device = "texturedat2-onnx", str(model), None, 512, "off", None
     a.progress, a.cancelled = progress, cancelled
     Path(a.tmp).mkdir(parents=True, exist_ok=True)
     names = sorted(n for n in os.listdir(a.dump) if n.endswith(".png"))
@@ -444,7 +555,7 @@ def build_pack(data: Path, dump_all: Path, tools: Dict[str, Path],
         raise Cancelled("cancelled")
     if st["failed"]:
         raise TexPackError("failed: " + ", ".join(st["failed"][:5]))
-    (out / COMPLETE_MARKER).write_text(json.dumps({"textures": len(names)}) + "\n")
+    (out / COMPLETE_MARKER).write_text(json.dumps({"textures": len(list(out.glob("*.png")))}) + "\n")
     return len(names)
 
 
@@ -468,9 +579,15 @@ class Job:
             base += w
         self.progress(base + self.WEIGHT[name] * max(0.0, min(1.0, f)))
 
+    def _prepare(self):
+        tools = ensure_tools(self.data, lambda f: self._frac("tools", f * 0.3), self.cancelled, self.log)
+        ensure_ort(self.data, lambda f: self._frac("tools", 0.3 + f * 0.3), self.cancelled, self.log)
+        model = ensure_model(self.data, lambda f: self._frac("tools", 0.6 + f * 0.4), self.cancelled)
+        return tools, model
+
     def run(self) -> int:
         self.step("tools")
-        tools = ensure_tools(self.data, lambda f: self._frac("tools", f), self.cancelled, self.log)
+        tools, model = self._prepare()
         self.step("dump")
         dump_root = self.data / "textures-dump"
         n = dump_textures(self.data, self.game_exe, self.cfg, dump_root,
@@ -479,7 +596,24 @@ class Job:
             raise TexPackError("the game produced no textures (is there a Vulkan device?)")
         self.log(f"{n} textures collected")
         self.step("build")
-        count = build_pack(self.data, dump_root / "all", tools,
+        count = build_pack(self.data, dump_root / "all", tools, model,
                            lambda i, t: self._frac("build", i / max(t, 1)), self.cancelled)
         self.progress(1.0)
         return count
+
+    def run_queue(self) -> int:
+        """Upscale the textures the game queued (<data>/texqueue) into the pack, then empty the queue."""
+        q = queue_dir(self.data)
+        if not queue_count(self.data):
+            return 0
+        self.WEIGHT = {"tools": 0.05, "dump": 0.0, "build": 0.95}
+        self.step("tools")
+        tools, model = self._prepare()
+        self.step("build")
+        n = build_pack(self.data, q, tools, model,
+                       lambda i, t: self._frac("build", i / max(t, 1)), self.cancelled)
+        for f in q.glob("*.png"):                      # everything in the queue is in the pack now
+            if (pack_dir(self.data) / f.name).exists():
+                f.unlink()
+        self.progress(1.0)
+        return n

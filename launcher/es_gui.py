@@ -104,6 +104,7 @@ class Ui:
         self.cancel_flag = False
         self.tp_state = "confirm"           # texpack screen: confirm, working, done
         self.tp_text = ""
+        self.tp_mode = "build"              # "build": the whole pack; "queue": only the textures the game queued
 
     # -- assets ---------------------------------------------------------------
 
@@ -347,8 +348,7 @@ class Ui:
             ("renderer", t("options.renderer"), t("options.auto") if c["renderer"] == "auto" else c["renderer"]),
             ("restore", t("options.restore"), ""),
         ]
-        if self._tp().ENABLED:                        # experimental, hidden unless ES_TEXPACK_PROTO=1
-            rows.insert(5, ("texpack", t("options.texpack"), self.texpack_label()))
+        rows.insert(5, ("texpack", t("options.texpack"), self.texpack_label()))
         return rows
 
     def confirm_label(self) -> str:
@@ -369,7 +369,9 @@ class Ui:
             return t("options.texpack.na")
         if not es_texpack.pack_built(self.data):
             return t("options.texpack.build")
-        return t("options.texpack.on" if self.cfg.get("texpack") == "on" else "options.texpack.off")
+        state = t("options.texpack.on" if self.cfg.get("texpack") == "on" else "options.texpack.off")
+        n = es_texpack.queue_count(self.data)
+        return t("options.texpack.new", state=state, count=n) if n else state
 
     def update_label(self) -> str:
         n = self.es_prepare.update_status(self.data)
@@ -417,7 +419,7 @@ class Ui:
                 else t("options.hint_high_fps") if key == "high_fps"
                 else t("options.hint_high_fps_effects") if key == "high_fps_effects"
                 else t("options.hint_vrr") if key == "vrr"
-                else t("options.hint_texpack", size=self._tp().download_size_mb(), minutes=self._tp().ESTIMATE_MINUTES)
+                else t("options.hint_texpack", size=self._tp().download_size_mb(), minutes=self._tp().estimate_minutes())
                 if key == "texpack"
                 else t("options.hint_update") if key == "update" else t("options.hint_save"))
         if self.message and key == "update":
@@ -432,8 +434,11 @@ class Ui:
         self._title(img, "TEXTURES", "HI-RES ", "AI", th.MAGENTA)
         tp = self._tp()
         if self.tp_state == "confirm":
-            lines = [(ln, th.WHITE) for ln in self.wrap(
-                t("texpack.body", size=tp.download_size_mb(), minutes=tp.ESTIMATE_MINUTES), 19, 800)]
+            body = (t("texpack.body_queue", count=tp.queue_count(self.data)) if self.tp_mode == "queue"
+                    else t("texpack.body", size=tp.download_size_mb(), minutes=tp.estimate_minutes()))
+            if not tp.uses_gpu():
+                body += " " + t("texpack.cpu_warn")
+            lines = [(ln, th.WHITE) for ln in self.wrap(body, 19, 800)]
             lines += [(ln, th.DIM) for ln in self.wrap(t("texpack.credits"), 16, 800)]
             self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines, size=19)
             self._items(img, [(t("texpack.start"), True)], 0, y0=400)
@@ -575,13 +580,14 @@ class Ui:
             self.message = ""
             if not es_texpack.platform_key():
                 self.message = t("texpack.unsupported", arch=es_texpack.arch_name())
-            elif not es_texpack.pack_built(self.data):
+            elif not es_texpack.pack_built(self.data) or es_texpack.queue_count(self.data):
                 if not self.es_prepare_ready():
                     self.message = t("texpack.not_ready")
-                elif not es_texpack.vulkan_present():
+                elif not es_texpack.pack_built(self.data) and not es_texpack.vulkan_present():
                     self.message = t("texpack.no_vulkan")
                 else:
                     self.tp_state, self.tp_text = "confirm", ""
+                    self.tp_mode = "queue" if es_texpack.pack_built(self.data) else "build"
                     self.goto("texpack")
                     return
             else:
@@ -844,7 +850,7 @@ class App:
 
         def work():
             try:
-                self.q.put(("tdone", job.run()))
+                self.q.put(("tdone", job.run_queue() if ui.tp_mode == "queue" else job.run()))
             except es_texpack.Cancelled:
                 self.q.put(("tfail", t("texpack.cancelled")))
             except es_texpack.TexPackError as e:
@@ -1099,11 +1105,6 @@ def run_gui(data: Path, kit: Path, jobs: int) -> int:
     return 0
 
 
-def es_texpack_enabled() -> bool:
-    import es_texpack
-    return es_texpack.ENABLED
-
-
 def shots(out: Path, data: Path, kit: Path, langs=None, confirm=None) -> None:
     """Write PNG screenshots of the four screens (no display needed)."""
     out.mkdir(parents=True, exist_ok=True)
@@ -1118,7 +1119,7 @@ def shots(out: Path, data: Path, kit: Path, langs=None, confirm=None) -> None:
         ui.sel["setup"] = 2
         ui.progress, ui.step = 0.42, "recomp"
         ui.message = ""
-        for name in ("setup", "loading", "play", "options") + (("texpack",) if es_texpack_enabled() else ()):
+        for name in ("setup", "loading", "play", "options") + ("texpack",):
             ui.screen = name
             ui.prev_img = None
             if name == "options":

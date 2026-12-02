@@ -165,7 +165,7 @@
  "options.texpack.na": "No disponible",
  "options.hint_texpack": "Texturas más nítidas generadas en este equipo a partir de tu propio disco con modelos de IA gratuitos, descargados una vez ({size} MB). Requiere un controlador gráfico Vulkan y unos {minutes} minutos la primera vez.",
  "texpack.body": "Esto genera un paquete de texturas 4x a partir de tu propio disco. Descarga herramientas de ampliación y modelos de IA gratuitos (unos {size} MB, una vez), ejecuta el juego en segundo plano para recoger sus texturas y luego las amplía con tu tarjeta gráfica. Tarda unos {minutes} minutos. No se sube nada a internet.",
- "texpack.credits": "Créditos: waifu2x-ncnn-vulkan y sus modelos cunet (MIT, nihui); Real-ESRGAN-ncnn-vulkan (MIT) con realesrgan-x4plus (BSD-3-Clause, xinntao); 4xTextureDAT2_otf de Philip Hofmann (CC BY 4.0).",
+ "texpack.credits": "Créditos: waifu2x-ncnn-vulkan y sus modelos cunet (MIT, nihui); ONNX Runtime (MIT, Microsoft); 4xTextureDAT2_otf de Philip Hofmann (CC BY 4.0).",
  "texpack.start": "Iniciar",
  "texpack.step.tools": "Descargando herramientas",
  "texpack.step.dump": "Recogiendo texturas del juego",
@@ -189,5 +189,8 @@
  "options.triggers.lr": "L/R (velocidad)",
  "options.hint_triggers": "En las canciones 3.2T, 4.2T y 6.2T los gatillos izquierdo y derecho tocan las notas laterales como el analógico (el analógico sigue valiendo, y E y R hacen lo mismo en el teclado). L/R: los gatillos son L y R, que cambian la velocidad, como en la versión 0.1. En todo lo demás los gatillos son L y R.",
  "options.confirm.letter": "{btn} confirma",
- "options.hint_confirm_letter": "{east} confirma en las versiones asiáticas y {south} en las occidentales. En el juego solo afecta a los menús, nunca a las teclas del carril."
+ "options.hint_confirm_letter": "{east} confirma en las versiones asiáticas y {south} en las occidentales. En el juego solo afecta a los menús, nunca a las teclas del carril.",
+ "options.texpack.new": "{state} ({count} nuevas, pulsa para procesar)",
+ "texpack.body_queue": "El juego encontró {count} texturas nuevas que el paquete no tiene. Esto las amplía y las añade al paquete; la próxima vez que juegues se cargan desde el disco. No se sube nada a internet.",
+ "texpack.cpu_warn": "No se encontró aceleración gráfica compatible, así que esto se ejecuta en el procesador: puede tardar más de una hora. Puedes cancelar y volver a empezar luego; continúa donde se quedó."
 }

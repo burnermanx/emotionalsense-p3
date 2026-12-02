@@ -165,7 +165,7 @@
  "options.texpack.na": "利用不可",
  "options.hint_texpack": "お持ちのディスクから、無料の AI モデル(初回のみ {size} MB をダウンロード)でこのコンピューター上に高精細なテクスチャを生成します。Vulkan 対応のグラフィックドライバーが必要で、初回は約 {minutes} 分かかります。",
  "texpack.body": "お持ちのディスクから 4 倍のテクスチャパックを生成します。無料の拡大ツールと AI モデル(初回のみ約 {size} MB)をダウンロードし、バックグラウンドでゲームを動かしてテクスチャを集め、グラフィックカードで拡大します。所要時間は約 {minutes} 分です。インターネットへは何もアップロードされません。",
- "texpack.credits": "クレジット: waifu2x-ncnn-vulkan と cunet モデル (MIT, nihui)、Real-ESRGAN-ncnn-vulkan (MIT) と realesrgan-x4plus (BSD-3-Clause, xinntao)、4xTextureDAT2_otf (Philip Hofmann, CC BY 4.0)。",
+ "texpack.credits": "クレジット: waifu2x-ncnn-vulkan と cunet モデル (MIT, nihui)、ONNX Runtime (MIT, Microsoft)、4xTextureDAT2_otf (Philip Hofmann, CC BY 4.0)。",
  "texpack.start": "開始",
  "texpack.step.tools": "ツールをダウンロード中",
  "texpack.step.dump": "ゲームからテクスチャを収集中",
@@ -189,5 +189,8 @@
  "options.triggers.lr": "L/R（速度）",
  "options.hint_triggers": "3.2T、4.2T、6.2Tの曲では、左右のトリガーがアナログスティックと同じようにサイドノーツを叩きます（スティックもそのまま使え、キーボードのEとRも同じ動作です）。L/R：トリガーはLとRになり、バージョン0.1と同じく速度が変わります。それ以外ではトリガーは常にLとRです。",
  "options.confirm.letter": "{btn}で決定",
- "options.hint_confirm_letter": "アジア版では{east}、欧米版では{south}で決定します。ゲーム内ではメニューのみに適用され、レーンのキーには影響しません。"
+ "options.hint_confirm_letter": "アジア版では{east}、欧米版では{south}で決定します。ゲーム内ではメニューのみに適用され、レーンのキーには影響しません。",
+ "options.texpack.new": "{state}(新規 {count} 件、押して処理)",
+ "texpack.body_queue": "パックにないテクスチャが {count} 件見つかりました。これらを拡大してパックに追加します。次回のプレイからはディスクから読み込まれます。インターネットへは何もアップロードされません。",
+ "texpack.cpu_warn": "対応するグラフィック加速が見つからないため、プロセッサーで実行します。1 時間以上かかることがあります。中止しても、次回は途中から再開します。"
 }

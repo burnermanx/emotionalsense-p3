@@ -24,7 +24,8 @@ class Guard(unittest.TestCase):
                   "game.iso", "ICON0.PNG", "PARAM.SFO", "DATA.TPA", "ms/PSP/SAVEDATA/x/SD.BIN",
                   "game/emotionalsense", "game/emotionalsense.exe", "game/EmotionalSense-P3-game",
                   "game/EmotionalSense-P3-game.exe", "disc/PSP_GAME/x.txt",
-                  "module/readme", "prepared.json", "libpsprecomp.a"]:
+                  "module/readme", "prepared.json", "libpsprecomp.a",
+                  "textures/00709e6ec5ad4aef.png", "x/texqueue/00709e6ec5ad4aef.png", "textures-dump/all/a.png"]:
             self.assertTrue(guard.violations([n]), n)
 
     def test_a_folder_named_like_the_game_is_not_the_game(self):

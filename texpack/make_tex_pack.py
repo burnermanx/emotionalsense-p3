@@ -550,6 +550,8 @@ def profile_pack(args, todo):
             print("%s on %s, %s" % (be.name, be.dev, be.fp16_note), file=sys.stderr, flush=True)
             stats["backend"] = "%s %s %s (track, interface)" % (be.name, be.dev, be.fp16_note)
             for n in ti:
+                if cancel():
+                    break
                 try:
                     col, a = bleed_colour(Image.open(os.path.join(args.dump, n)))
                     dat = (be.run(col), None if a is None else be.run(grey3(a)).astype(np.float32).mean(axis=2))

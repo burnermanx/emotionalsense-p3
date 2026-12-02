@@ -377,7 +377,7 @@ def main(argv=None) -> int:
     ap.add_argument("--update", type=Path, metavar="FOLDER",
                     help="install the optional 1.02 data update (the folder that holds PSP/GAME/ULKS46236/DATA.TPA)")
     ap.add_argument("--remove-update", action="store_true", help="remove the installed data update")
-    ap.add_argument("--build-textures", action="store_true", help=argparse.SUPPRESS)  # experimental, needs ES_TEXPACK_PROTO=1
+    ap.add_argument("--build-textures", action="store_true", help="build the AI texture pack from your disc (downloads the tools, about 120 MB), or, if it exists, add the textures the game queued")
     ap.add_argument("--migrate-legacy", action="store_true",
                     help="copy (never move) data of older versions from their old folders into the data folder")
     ap.add_argument("--verbose", "-v", action="store_true",
@@ -449,9 +449,6 @@ def main(argv=None) -> int:
             return 1
     if a.build_textures:
         import es_texpack
-        if not es_texpack.ENABLED:
-            print("--build-textures is experimental: set ES_TEXPACK_PROTO=1", file=sys.stderr)
-            return 2
         prep = es_prepare.Preparer(es_prepare.PrepareOptions(iso=Path("."), data_dir=data, kit_dir=kit))
         if not prep.is_prepared():
             print(t("texpack.not_ready"), file=sys.stderr)
@@ -459,7 +456,8 @@ def main(argv=None) -> int:
         if not es_texpack.platform_key():
             print(t("texpack.unsupported", arch=es_texpack.arch_name()), file=sys.stderr)
             return 1
-        if not es_texpack.vulkan_present():
+        queue = es_texpack.pack_built(data)
+        if not queue and not es_texpack.vulkan_present():
             print(t("texpack.no_vulkan"), file=sys.stderr)
             return 1
         job = es_texpack.Job(data, prep.game_exe(), cfg,
@@ -467,7 +465,7 @@ def main(argv=None) -> int:
                              step=lambda s: print("\n" + t("texpack.step." + s), file=sys.stderr),
                              log=lambda s: print(s, file=sys.stderr))
         try:
-            n = job.run()
+            n = job.run_queue() if queue else job.run()
         except es_texpack.Cancelled:
             print("\n" + t("texpack.cancelled"), file=sys.stderr)
             return 1

@@ -165,7 +165,7 @@
  "options.texpack.na": "Indisponível",
  "options.hint_texpack": "Texturas mais nítidas geradas neste computador a partir do seu disco, com modelos de IA gratuitos baixados uma vez ({size} MB). Precisa de driver gráfico Vulkan e de cerca de {minutes} minutos na primeira vez.",
  "texpack.body": "Isto gera um pacote de texturas 4x a partir do seu próprio disco. Baixa ferramentas de ampliação e modelos de IA gratuitos (cerca de {size} MB, uma vez), joga o jogo em segundo plano para coletar as texturas e depois as amplia na placa de vídeo. Leva cerca de {minutes} minutos. Nada é enviado para a internet.",
- "texpack.credits": "Créditos: waifu2x-ncnn-vulkan e modelos cunet (MIT, nihui); Real-ESRGAN-ncnn-vulkan (MIT) com realesrgan-x4plus (BSD-3-Clause, xinntao); 4xTextureDAT2_otf de Philip Hofmann (CC BY 4.0).",
+ "texpack.credits": "Créditos: waifu2x-ncnn-vulkan e modelos cunet (MIT, nihui); ONNX Runtime (MIT, Microsoft); 4xTextureDAT2_otf de Philip Hofmann (CC BY 4.0).",
  "texpack.start": "Iniciar",
  "texpack.step.tools": "Baixando ferramentas",
  "texpack.step.dump": "Coletando texturas do jogo",
@@ -189,5 +189,8 @@
  "options.triggers.lr": "L/R (velocidade)",
  "options.hint_triggers": "Nas músicas 3.2T, 4.2T e 6.2T os gatilhos esquerdo e direito tocam as notas laterais como o analógico (o analógico continua valendo, e E e R fazem o mesmo no teclado). L/R: os gatilhos são L e R, que mudam a velocidade, como na versão 0.1. Em todo o resto os gatilhos são L e R.",
  "options.confirm.letter": "{btn} confirma",
- "options.hint_confirm_letter": "{east} confirma nas versões asiáticas e {south} nas ocidentais. No jogo vale só para menus, nunca para as teclas da pista."
+ "options.hint_confirm_letter": "{east} confirma nas versões asiáticas e {south} nas ocidentais. No jogo vale só para menus, nunca para as teclas da pista.",
+ "options.texpack.new": "{state} ({count} novas, aperte para processar)",
+ "texpack.body_queue": "O jogo encontrou {count} texturas novas que o pacote não tem. Isto as amplia e as acrescenta ao pacote; na próxima vez que jogar elas carregam do disco. Nada é enviado para a internet.",
+ "texpack.cpu_warn": "Nenhuma aceleração gráfica compatível foi encontrada, então isto roda no processador: pode levar mais de uma hora. Dá para cancelar e recomeçar depois; continua de onde parou."
 }

@@ -14,7 +14,7 @@ import es_texpack as T  # noqa: E402
 class TexPackTest(unittest.TestCase):
     def test_every_tool_is_pinned_by_sha256_and_https(self):
         for key, tools in T.TOOLS.items():
-            self.assertEqual({t.name for t in tools}, {"waifu2x", "realesrgan"}, key)
+            self.assertEqual({t.name for t in tools}, {"waifu2x"}, key)
             for t in tools:
                 self.assertTrue(t.url.startswith("https://github.com/"), t.url)
                 self.assertRegex(t.sha256, r"^[0-9a-f]{64}$")
@@ -44,24 +44,75 @@ class TexPackTest(unittest.TestCase):
                 T.download("https://example.invalid/x.zip", "0" * 64, Path(td) / "x.zip")
             self.assertFalse((Path(td) / "x.zip").exists())
 
-    def test_pack_env_hidden_by_default(self):
-        with tempfile.TemporaryDirectory() as td, mock.patch.object(T, "ENABLED", False):
-            data = Path(td)
-            (data / "textures").mkdir()
-            (data / "textures" / T.COMPLETE_MARKER).write_text("{}")
-            self.assertEqual(T.pack_env(data, {"texpack": "on"}), {})               # the game picks <data>/textures itself
-            self.assertEqual(T.pack_env(data, {"texture_pack": "/x"})["EMOTIONALSENSE_TEX_PACK"], "/x")
-
     def test_pack_env(self):
-        with tempfile.TemporaryDirectory() as td, mock.patch.object(T, "ENABLED", True):
+        with tempfile.TemporaryDirectory() as td:
             data = Path(td)
             self.assertEqual(T.pack_env(data, {"texpack": "on"}), {})               # no pack folder: the game finds none
             (data / "textures").mkdir()
             self.assertIn("textures-disabled", T.pack_env(data, {"texpack": "off"})["EMOTIONALSENSE_TEX_PACK"])
+            self.assertNotIn("EMOTIONALSENSE_TEX_QUEUE", T.pack_env(data, {"texpack": "off"}))
             self.assertIn("textures-disabled", T.pack_env(data, {"texpack": "on"})["EMOTIONALSENSE_TEX_PACK"])  # unfinished
             (data / "textures" / T.COMPLETE_MARKER).write_text("{}")
-            self.assertEqual(T.pack_env(data, {"texpack": "on"})["EMOTIONALSENSE_TEX_PACK"], str(data / "textures"))
-            self.assertEqual(T.pack_env(data, {"texture_pack": "/x"})["EMOTIONALSENSE_TEX_PACK"], "/x")
+            env = T.pack_env(data, {"texpack": "on"})
+            self.assertEqual(env["EMOTIONALSENSE_TEX_PACK"], str(data / "textures"))
+            self.assertEqual(env["EMOTIONALSENSE_TEX_QUEUE"], str(data / "texqueue"))
+            self.assertEqual(T.pack_env(data, {"texture_pack": "/x"}), {"EMOTIONALSENSE_TEX_PACK": "/x"})
+
+    def test_queue_count(self):
+        with tempfile.TemporaryDirectory() as td:
+            data = Path(td)
+            self.assertEqual(T.queue_count(data), 0)
+            (data / "texqueue").mkdir()
+            (data / "texqueue" / ("a" * 16 + ".png")).write_bytes(b"x")
+            self.assertEqual(T.queue_count(data), 1)
+
+    def test_onnx_pins(self):
+        self.assertRegex(T.MODEL_SHA256, r"^[0-9a-f]{64}$")
+        self.assertTrue(T.MODEL_URL.startswith("https://github.com/Phhofm/models/"))
+        for variant, wheels in T.ORT.items():
+            for (system, tag), (url, sha, mb) in wheels.items():
+                self.assertTrue(url.startswith("https://files.pythonhosted.org/"), url)
+                self.assertRegex(sha, r"^[0-9a-f]{64}$")
+                self.assertIn(tag, url)
+        self.assertIn(("linux", "cp313"), T.ORT["cpu"])          # the frozen launcher is Python 3.13
+        self.assertIn(("windows", "cp313"), T.ORT["dml"])
+
+    def test_ort_variant(self):
+        with mock.patch.object(sys, "platform", "win32"):
+            self.assertEqual(T.system_name(), "windows")
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.object(T, "cuda_present", return_value=False):
+            self.assertEqual(T.ort_variant(), "cpu")
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.object(T, "cuda_present", return_value=True), \
+                mock.patch.object(T, "py_tag", return_value="cp313"):
+            self.assertEqual(T.ort_variant(), "cuda")
+
+    def test_ensure_ort_unpacks_the_pinned_wheel(self):
+        with tempfile.TemporaryDirectory() as td:
+            data = Path(td)
+            whl = io.BytesIO()
+            with zipfile.ZipFile(whl, "w") as z:
+                z.writestr("onnxruntime/__init__.py", "MARK = 1\n")
+            blob = whl.getvalue()
+            import hashlib
+            sha = hashlib.sha256(blob).hexdigest()
+
+            class R(io.BytesIO):
+                headers = {"Content-Length": str(len(blob))}
+                def __enter__(self): return self
+                def __exit__(self, *a): pass
+            fake = {"cpu": {(T.system_name(), T.py_tag()): ("https://files.pythonhosted.org/x.whl", sha, 1)}}
+            saved = sys.modules.pop("onnxruntime", None)
+            try:
+                with mock.patch.dict(T.ORT, fake, clear=True), mock.patch.object(T, "cuda_present", return_value=False), \
+                        mock.patch.object(T, "ort_variant", return_value="cpu"), \
+                        mock.patch("urllib.request.urlopen", return_value=R(blob)):
+                    mod = T.ensure_ort(data)
+                self.assertEqual(mod.MARK, 1)
+            finally:
+                sys.modules.pop("onnxruntime", None)
+                if saved:
+                    sys.modules["onnxruntime"] = saved
+                sys.path[:] = [p for p in sys.path if not p.startswith(td)]
 
     def test_routes_are_listed(self):
         routes = T.read_routes()

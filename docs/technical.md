@@ -422,19 +422,28 @@ in use until the replacement is ready. `EMOTIONALSENSE_TEX_PACK_MAX=<MiB>`
 (default 1024) caps the decoded size; past it the game keeps the original art
 and says so once.
 
-**Experimental, not in v0.1.** The launcher has a hidden option that builds the pack itself; it
-appears only when `ES_TEXPACK_PROTO=1` is set in the environment (the Options row and
-`--build-textures`; without the variable nothing is downloaded or shown). Packs made by hand
-(`<data>/textures/` or `texture_pack` in `launcher.json`) work normally. The release packages do not
-contain `texpack/` or `scripts/dump/`; run the launcher from a clone to try it. A later version is
-meant to build the pack with TextureDAT2 on the GPU. What the experimental path does
-(`launcher/es_texpack.py`): it downloads waifu2x-ncnn-vulkan
-and Real-ESRGAN-ncnn-vulkan (pinned URLs and sha256), walks the game along the routes in
+**Built by the launcher (v0.3).** Options row "AI high-res textures" (and `--build-textures`;
+`launcher/es_texpack.py`). On first use it downloads, with pinned URLs and sha256, waifu2x-ncnn-vulkan
+(illustrations), the ONNX Runtime wheel (unpacked into `<data>/tools/ort`; `ES_ORT_PATH` points at your own
+onnxruntime instead) and the TextureDAT2 ONNX model from its author's release (CC BY 4.0, used unmodified).
+ONNX Runtime uses CUDA when Linux has CUDA 12 and cuDNN 9 installed (the `onnxruntime-gpu` wheel does not carry
+them), DirectML on Windows (pinned, **not measured**: it needs a Windows machine with a GPU), else the processor;
+the screen warns that the processor takes about an hour (58 minutes measured on 16 threads). The packages contain only the code
+(`texpack/`, `scripts/dump/`); the pack is always built on the player's machine and `release_guard` refuses
+`textures/`, `textures-dump/` and `texqueue/`. Packs made by hand (`<data>/textures/` or `texture_pack` in
+`launcher.json`) work normally. What it does: it walks the game along the routes in
 `scripts/dump/` (menus, option, lounge, all five FreeStyle lists, studio, gameplay in each style, the
 result screens) on a scratch copy of the data -- with a throwaway profile registered in the scratch when
 the player has no save yet (`scripts/dump/profile.script`) -- merges the dumps and runs
 `texpack/make_tex_pack.py` in the **default profile**, which treats each texture class with its own
 method (`texpack/tex_classes.txt`, made by `texpack/classify_textures.py`):
+
+**Growing cache.** With the pack on, the game runs with `EMOTIONALSENSE_TEX_QUEUE=<data>/texqueue`: every
+texture it uses that has no file in the pack (and none in the queue yet) is written there once, by the same
+rule as the dump (seen in three batches, outside VRAM video, so text and counters stay out). The Options row
+then reads "On (N new, press to process)"; processing (`--build-textures` does the same when the pack exists)
+upscales the queue with the same classes and methods into the pack and empties it, and the next run loads
+them from disk. Until then the game uses `--tex-upscale` (Lanczos) or the original. Nothing leaves the machine.
 
 | Class | Textures | Method |
 |---|---|---|
@@ -447,10 +456,17 @@ visible ones, the alpha goes through the model as a grey picture, no division). 
 this project is built on a GPU with TextureDAT2 through ONNX Runtime
 (`--model texturedat2-onnx`, CC BY 4.0 model, weights pinned by sha256): 286 textures in about 5 minutes
 on an RTX 3060, 145 MiB on disk, 702 MiB decoded, 59.9 fps in gameplay at internal scale 4. TextureDAT2 on
-CPU takes about an hour (62 minutes measured on 16 threads for the track and interface classes), so the
-launcher uses `--fast-ncnn`: Real-ESRGAN (Vulkan) for those two classes. ncnn runs one worker thread per
-stage (`-j 1:1:1`) and one batch per image size: with the default `-j 1:2:2`, 18 of 23 images of size
-512x256 differed between two runs. The default profile is deterministic (two runs, byte-identical files).
+CPU takes about an hour (58 minutes for the whole default pack with ONNX Runtime on 16 threads). The
+default profile is deterministic (two runs, byte-identical files). `--fast-ncnn` (Real-ESRGAN through ncnn, not
+deterministic: ncnn needs `-j 1:1:1` and one batch per image size, 18 of 23 images of 512x256 differed
+between two runs with `-j 1:2:2`) is still in `make_tex_pack.py` but the launcher no longer uses it.
+
+**Android.** The pack is built on a PC and copied to the phone (`files/textures`, the same file names). With a
+`files/textures` folder present the app sets `EMOTIONALSENSE_TEX_QUEUE=files/texqueue`; to complete the pack, copy
+`files/texqueue/*.png` into the PC's `<data>/texqueue`, run `--build-textures` (it processes the queue when the pack
+exists) and copy the new files from `<data>/textures` back. Upscaling on the phone itself was measured in round 41b and
+is not viable: a 128x128 texture takes 22 s with Real-ESRGAN on the Adreno (ncnn Vulkan) and 50 s with TextureDAT2 on
+the six CPU cores (ONNX Runtime), about 7 to 8 hours for the whole pack.
 
 `texpack/make_tex_pack.py <dump> <pack> --profile dat2` keeps the older single-model
 mode. The software renderer ignores packs; the pack's decoded size is capped by
