@@ -10,14 +10,6 @@ build the rest from your own disc.
 
 ## [Unreleased]
 
-### Fixed
-
-- Building the AI texture pack from the Linux AppImage or tar.gz failed on SteamOS, Arch, Fedora and others with
-  `CERTIFICATE_VERIFY_FAILED ... unable to get local issuer certificate`: the bundled OpenSSL (built on Ubuntu) looks for
-  certificates only in `/usr/lib/ssl`. Downloads now also load the system's certificate bundle (`/etc/ssl/certs/ca-certificates.crt`
-  and the other usual places), and on a system with none of them the certifi bundle packed with the Linux launcher
-  (MPL-2.0); verification stays on, and every file is still checked against its pinned sha256.
-
 ## [0.3.0] - 2026-12-02
 
 Highlights for players:
@@ -143,6 +135,11 @@ Highlights for players:
 
 ### Fixed
 
+- Building the AI texture pack from the Linux AppImage or tar.gz failed on SteamOS, Arch, Fedora and others with
+  `CERTIFICATE_VERIFY_FAILED ... unable to get local issuer certificate`: the bundled OpenSSL (built on Ubuntu) looks for
+  certificates only in `/usr/lib/ssl`. Downloads now also load the system's certificate bundle (`/etc/ssl/certs/ca-certificates.crt`
+  and the other usual places), and on a system with none of them the certifi bundle packed with the Linux launcher
+  (MPL-2.0); verification stays on, and every file is still checked against its pinned sha256.
 - **Song list panel and PLAY MODE SELECT no longer tinted by the button symbols** (round 41f). The dark translucent centre panel of the song list
   (and the full-screen dim of PLAY MODE SELECT) is a few texels from the middle of the OK disc stretched over the screen; with Xbox letters
   (or a cross on PlayStation with the confirm swap) the new symbol covered that middle and the panel came out red, green or light grey. The
