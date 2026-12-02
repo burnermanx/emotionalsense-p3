@@ -9,3 +9,11 @@ renderer (`psprecomp/src/tex_upscale.c`).
     python3 metrics.py nearest bilinear lanczos mmpx anime4k ref   # ES_DUMP=<dump> ES_REF=<reference pack> ES_CLASSES=texpack/tex_classes.txt, run in the folder with the up_<algo>/ dirs
 
 The dump (`EMOTIONALSENSE_TEX_DUMP`) and the reference pack are the user's own game data and stay outside the repository.
+
+## Round 41c: neural candidates through ncnn
+
+    python3 -I convert_ncnn.py model.pth <outdir> <name>          # spandrel + torchscript + pnnx (torch, spandrel, pnnx in a venv)
+    python3 -I ncnn_run.py <dump> <out> <param> <bin> <in> <out> <scale> [--passes 2]   # Python ncnn on Vulkan, the pack's colour/alpha recipe
+    python3 -I w2x_run.py <dump> <out> <waifu2x tool> <models-cunet>                  # waifu2x cunet, the pack's illustration path
+
+`metrics.py` then compares each `up_<name>/` with the pure TextureDAT2 pack (`ES_REF`). Models, dumps and outputs stay outside the repository.
