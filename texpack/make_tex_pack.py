@@ -619,8 +619,14 @@ def avideo4_pack(args, todo):
                              os.path.join(args.out, n))
                     stats["done"] += 1
                 else:
-                    stats["failed"].append(n)
-                    print("failed: %s" % n, file=sys.stderr)
+                    # the tool gave nothing for it (seen on a Steam Deck, RADV: the 1x1 to 4x4 plain fills): Lanczos 4x
+                    # instead of failing the whole pack; a fill looks the same either way
+                    with Image.open(os.path.join(args.dump, n)) as im:
+                        im = im.convert("RGBA")
+                        im.resize((im.width * 4, im.height * 4), Image.LANCZOS).save(os.path.join(args.out, n))
+                    stats["done"] += 1
+                    stats.setdefault("lanczos", []).append(n)
+                    print("lanczos (the tool gave no output): %s" % n, file=sys.stderr)
             if cb:
                 cb(min(i + 64, len(todo)), len(todo))
             else:

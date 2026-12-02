@@ -134,6 +134,9 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Fixed
 
+- Building the AI texture pack on a Steam Deck stopped at the end with `failed: <key>.png, ...`: realesrgan-ncnn-vulkan on the
+  Deck's GPU (RADV) gives no output for the 1x1 to 4x4 plain-colour fills. A texture the tool returns nothing for is now enlarged 4x
+  with Lanczos instead (a plain fill looks the same either way) and named in the log; the pack is finished.
 - Building the AI texture pack from the Linux AppImage or tar.gz failed on SteamOS, Arch, Fedora and others with
   `CERTIFICATE_VERIFY_FAILED ... unable to get local issuer certificate`: the bundled OpenSSL (built on Ubuntu) looks for
   certificates only in `/usr/lib/ssl`. Downloads now also load the system's certificate bundle (`/etc/ssl/certs/ca-certificates.crt`
