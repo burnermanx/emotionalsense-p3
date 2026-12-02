@@ -3,7 +3,7 @@ from PIL import Image
 R=os.environ.get('ES_STUDY_ROOT','.')
 SRC=os.environ.get('ES_DUMP',f'{R}/dump'); REF=os.environ.get('ES_REF',f'{R}/ref_pack')
 cls={}
-for l in open(os.environ.get('ES_CLASSES','texpack/tex_classes.txt')):
+for l in open(os.environ['ES_CLASSES']):
     if l[0]!='#': k,c=l.split(); cls[k]=c
 def load(p): return np.asarray(Image.open(p).convert('RGBA'),dtype=np.float32)
 def prem(a): return np.concatenate([a[...,:3]*a[...,3:]/255,a[...,3:]],-1)

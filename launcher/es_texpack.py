@@ -623,7 +623,7 @@ def build_pack(data: Path, src: Path, tools: Dict[str, Path], model: Optional[Pa
         pass
     a = A()
     a.dump, a.out, a.tmp = str(src), str(out), str(data / "tmp")
-    a.classes = mk.CLASSES_FILE
+    a.classes = str(data / "tex_classes.txt")
     a.w2x_tool, a.w2x_models = str(tools.get("waifu2x", "")), mk.W2X_MODELS
     a.tool, a.ncnn_model = str(tools.get("realesrgan", "")), mk.AVIDEO4_MODEL
     a.fast_ncnn = False

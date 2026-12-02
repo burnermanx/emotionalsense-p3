@@ -461,7 +461,7 @@ The packages contain only the code
 result screens) on a scratch copy of the data -- with a throwaway profile registered in the scratch when
 the player has no save yet (`scripts/dump/profile.script`) -- merges the dumps and runs
 `texpack/make_tex_pack.py` (profile `avideo4`, or for Maximum the **default profile**, which treats each texture class with its own
-method (`texpack/tex_classes.txt`, made by `texpack/classify_textures.py`)):
+method (worked out on the player's machine by `texpack/classify_textures.py` from the dump and kept in `<data>/tex_classes.txt`; no list of the game's keys ships; an optional `<data>/tex_class_overrides.txt` holds the player's own exceptions)):
 
 **Growing cache.** With the pack on, the game runs with `EMOTIONALSENSE_TEX_QUEUE=<data>/texqueue`: every
 texture it uses that has no file in the pack (and none in the queue yet) is written there once, by the same

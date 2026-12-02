@@ -57,7 +57,6 @@ AVIDEO4_MODEL = "realesr-animevideov3"   # the default pack: the small SRVGGNet 
 W2X_TOOL = os.path.join(ROOT, "work", "tools", "upscalers", "waifu2x-ncnn-vulkan-20250915-linux",
                         "waifu2x-ncnn-vulkan")
 W2X_MODELS = "models-cunet"          # directory next to the tool
-CLASSES_FILE = os.path.join(HERE, "tex_classes.txt")
 MIX_INTERFACE = 0.5                  # interface: TextureDAT2 mixed this much with Lanczos
 
 TEXTUREDAT2_SHA256 = "5851f91a4c95d803c919dd279a9353e32b212495cf54c5fbc868eed23b9f068b"
@@ -415,7 +414,7 @@ def ncnn_pack(args, names, todo):
 
 def load_classes(path):
     out = {}
-    if os.path.exists(path):
+    if path and os.path.exists(path):
         for ln in open(path):
             p = ln.split("#")[0].split()
             if len(p) == 2:
@@ -423,12 +422,25 @@ def load_classes(path):
     return out
 
 
-def class_of(key, path, classes):
-    """The listed class, or the classifier's feature heuristic for a key it does not know."""
-    if key in classes:
-        return classes[key]
+def classes_for(args, names):
+    """{key: class} for the textures in `names`, worked out here on the player's machine (no list ships with the game's
+    keys): the classes saved in args.classes (<data>/tex_classes.txt) stay, the others are classified from the dump's
+    scenes (index.txt of the route folders next to an `all` folder, or in the dump itself) and the picture, honouring the
+    optional local <data>/tex_class_overrides.txt, and saved."""
     import classify_textures as ct
-    return ct.classify(set(), *ct.features(path))
+    saved = load_classes(args.classes)
+    new = {n[:-4]: os.path.join(args.dump, n) for n in names if n[:-4] not in saved}
+    if new:
+        dirs = [args.dump]
+        if os.path.basename(os.path.normpath(args.dump)) == "all":
+            dirs.append(os.path.dirname(os.path.normpath(args.dump)))
+        ov = os.path.join(os.path.dirname(os.path.abspath(args.classes)), "tex_class_overrides.txt")
+        saved.update(ct.classify_dir(dirs, new, ov))
+        with open(args.classes, "w") as f:
+            f.write("# texture class by key (texpack/classify_textures.py); local to this machine\n")
+            for k, c in sorted(saved.items()):
+                f.write("%s %s\n" % (k, c))
+    return saved
 
 
 def lanczos_up(col, a):
@@ -478,10 +490,10 @@ def ncnn_items(tool, model_args, items, tmp, cancelled=lambda: False):
 
 
 def profile_pack(args, todo):
-    classes = load_classes(args.classes)
+    classes = classes_for(args, todo)
     by_class = {"track": [], "interface": [], "illustration": []}
     for n in todo:
-        by_class[class_of(n[:-4], os.path.join(args.dump, n), classes)].append(n)
+        by_class[classes[n[:-4]]].append(n)
     stats = {"done": 0, "failed": [], "classes": {k: len(v) for k, v in by_class.items()},
              "class_seconds": {}}
     total = len(todo)
@@ -640,7 +652,7 @@ def main():
     ap.add_argument("--profile", default="default", choices=("default", "dat2", "avideo4"),
                     help="avideo4: every texture through realesr-animevideov3 (--tool realesrgan-ncnn-vulkan); default: per class (track: TextureDAT2, interface: TextureDAT2 50%% + Lanczos, "
                          "illustration: waifu2x cunet); dat2: the whole pack with --model")
-    ap.add_argument("--classes", default=CLASSES_FILE, help="`<key> <class>` list (default profile)")
+    ap.add_argument("--classes", help="where the `<key> <class>` list is kept (default profile; default <out>/../tex_classes.txt)")
     ap.add_argument("--w2x-tool", default=W2X_TOOL, help="waifu2x-ncnn-vulkan binary (default profile)")
     ap.add_argument("--w2x-models", default=W2X_MODELS, help="model directory next to the waifu2x tool")
     ap.add_argument("--fast-ncnn", action="store_true",
@@ -652,6 +664,8 @@ def main():
     if not names:
         sys.exit("no PNGs in %s" % args.dump)
     os.makedirs(args.out, exist_ok=True)
+    if not args.classes:
+        args.classes = os.path.join(os.path.dirname(os.path.abspath(args.out)), "tex_classes.txt")
     todo = [n for n in names if args.force or not os.path.exists(os.path.join(args.out, n))]
     skipped = len(names) - len(todo)
     started = time.time()

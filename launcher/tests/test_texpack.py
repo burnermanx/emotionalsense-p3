@@ -185,3 +185,27 @@ class TexPackTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClassesTest(unittest.TestCase):
+    """The texture classes are worked out on the player's machine: no list of the game's keys in the repository."""
+
+    def test_classes_come_from_the_dump_and_are_saved_locally(self):
+        import numpy as np
+        from PIL import Image
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "texpack"))
+        import make_tex_pack as mk
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            dump = d / "dump"
+            (dump / "all").mkdir(parents=True)
+            (dump / "play").mkdir()
+            rng = np.random.default_rng(1)
+            Image.fromarray(np.dstack([rng.integers(0, 255, (128, 256, 3), dtype=np.uint8), np.full((128, 256), 255, np.uint8)])).save(dump / "all" / "aaaaaaaaaaaaaaaa.png")
+            Image.fromarray(np.full((16, 16, 4), 200, np.uint8)).save(dump / "all" / "bbbbbbbbbbbbbbbb.png")
+            (dump / "play" / "index.txt").write_text("bbbbbbbbbbbbbbbb 3 16 16 3\n")
+            a = type("A", (), {})()
+            a.dump, a.classes = str(dump / "all"), str(d / "tex_classes.txt")
+            got = mk.classes_for(a, ["aaaaaaaaaaaaaaaa.png", "bbbbbbbbbbbbbbbb.png"])
+            self.assertEqual(got, {"aaaaaaaaaaaaaaaa": "illustration", "bbbbbbbbbbbbbbbb": "track"})
+            self.assertEqual(mk.load_classes(a.classes), got)           # saved next to the data, keys only

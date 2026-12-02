@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Classify dumped textures into track / interface / illustration (T5).
 
-    texpack/classify_textures.py <dump_dir>... [--only <pack>] [--overrides texpack/tex_class_overrides.txt]
-                             [--out texpack/tex_classes.txt] [--sheets <dir>]
+    texpack/classify_textures.py <dump_dir>... [--only <pack>] [--overrides <data>/tex_class_overrides.txt]
+                             [--out <data>/tex_classes.txt] [--sheets <dir>]
 
 Every <dump_dir> is an EMOTIONALSENSE_TEX_DUMP output (or a merged one): the
 `<key>.png` files and any `index.txt` (`key fmt w h scene [route]` or
@@ -10,17 +10,16 @@ Every <dump_dir> is an EMOTIONALSENSE_TEX_DUMP output (or a merged one): the
 
 Classes
   track         the track and its HUD: notes, gear, combo, judgments, bars, fever, the
-                pause menu -- everything that was written while the gameplay scene (3)
-                was current
+                pause menu -- what was written while the gameplay scene (3) was current
+                and in no other scene
   illustration  covers and discs, eyecatch pictures, character icons, backgrounds and
                 photographs: either a 128x128 disc cover (round alpha mask, many
                 colours) or an opaque picture of at least 256x128 with many colours
   interface     the rest: panels, buttons, fonts, icons, logos, result effects
 
-The heuristic is a starting point; <overrides> lists the exceptions as
-`<key> <class>` lines (hashes only, no pictures). <out> gets `<key> <class>` for
-every texture, sorted, again only keys. Nothing derived from the game is written
-anywhere but where you point --sheets.
+There is no list of the game's textures in the repository: the classes are worked out on the player's machine from the
+dump (its index.txt files and the pictures) and kept in <data>/tex_classes.txt (`<key> <class>`, only keys, never leaves
+the machine). <overrides> is an optional local file of `<key> <class>` exceptions, also the player's own.
 """
 import argparse
 import collections
@@ -59,19 +58,37 @@ def features(path):
 
 
 def classify(scenes, w, h, uc, transparent):
-    if 3 in scenes:
+    if scenes == {3}:
         return "track"
     if w == 128 and h == 128 and uc >= 400 and 0.1 < transparent < 0.35:
         return "illustration"
-    if transparent < 0.08 and w >= 256 and h >= 128 and uc >= 800:
+    if transparent < 0.08 and w >= 256 and h >= 128 and uc >= 750:
         return "illustration"
     return "interface"
+
+
+def classify_dir(dump_dirs, files, overrides=None):
+    """{key: class} for `files` ({key: png path}); the scenes come from the index.txt files of `dump_dirs` (keys the
+    index does not know get an empty scene set, so the picture decides)."""
+    scenes = read_indexes(dump_dirs)
+    over = read_overrides(overrides)
+    return {k: over.get(k) or classify(scenes.get(k, set()), *features(f)) for k, f in files.items()}
+
+
+def read_overrides(path):
+    over = {}
+    if path and os.path.exists(path):
+        for ln in open(path):
+            p = ln.split("#")[0].split()
+            if len(p) == 2 and p[1] in CLASSES:
+                over[p[0]] = p[1]
+    return over
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dumps", nargs="+")
-    ap.add_argument("--overrides", default=os.path.join(os.path.dirname(__file__), "tex_class_overrides.txt"))
+    ap.add_argument("--overrides", help="optional local `<key> <class>` exceptions")
     ap.add_argument("--only", help="classify only the keys that have a <key>.png in this directory (e.g. the pack)")
     ap.add_argument("--out")
     ap.add_argument("--sheets", help="write one contact sheet per class here (stays outside the repo)")
@@ -84,12 +101,7 @@ def main():
     if a.only:
         keep = {f[:-4] for f in os.listdir(a.only) if f.endswith(".png")}
         pngs = {k: v for k, v in pngs.items() if k in keep}
-    over = {}
-    if os.path.exists(a.overrides):
-        for ln in open(a.overrides):
-            p = ln.split("#")[0].split()
-            if len(p) == 2 and p[1] in CLASSES:
-                over[p[0]] = p[1]
+    over = read_overrides(a.overrides)
     res = {}
     for k, f in sorted(pngs.items()):
         res[k] = over.get(k) or classify(scenes.get(k, set()), *features(f))
@@ -98,7 +110,7 @@ def main():
           + "   (overrides applied: %d)" % sum(1 for k in res if k in over))
     if a.out:
         with open(a.out, "w") as f:
-            f.write("# texture class by key (texpack/classify_textures.py); keys only\n")
+            f.write("# texture class by key (texpack/classify_textures.py); local to this machine\n")
             for k, c in sorted(res.items()):
                 f.write("%s %s\n" % (k, c))
     if a.sheets:
