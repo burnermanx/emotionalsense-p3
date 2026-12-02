@@ -7,7 +7,7 @@
 # produces it from your own decrypted EBOOT into ${EMOTIONALSENSE_GEN_DIR}.
 
 cmake_minimum_required(VERSION 3.16)
-project(emotionalsense VERSION 0.2.2 LANGUAGES C)
+project(emotionalsense VERSION 0.3.0 LANGUAGES C)
 
 # The version is written in project() above and nowhere else. Everything else
 # reads what cmake/version.cmake produces: --version, the first log line, the
@@ -57,6 +57,17 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(test_raster ${PSPRECOMP_DIR}/tests/test_raster.c)
     target_link_libraries(test_raster PRIVATE psprecomp)
     add_test(NAME raster COMMAND test_raster)
+
+    add_executable(test_hfps ${PSPRECOMP_DIR}/tests/test_hfps.c)
+    target_link_libraries(test_hfps PRIVATE psprecomp m)
+    add_test(NAME hfps COMMAND test_hfps)
+
+    add_executable(test_tex_upscale ${PSPRECOMP_DIR}/tests/test_tex_upscale.c)
+    target_link_libraries(test_tex_upscale PRIVATE psprecomp m)
+    add_test(NAME tex_upscale COMMAND test_tex_upscale)
+    add_executable(test_tex_compress ${PSPRECOMP_DIR}/tests/test_tex_compress.c)
+    target_link_libraries(test_tex_compress PRIVATE psprecomp m)
+    add_test(NAME tex_compress COMMAND test_tex_compress)
 
     add_executable(test_emit ${PSPRECOMP_DIR}/tests/test_emit.c)
     target_link_libraries(test_emit PRIVATE allegrex_core)

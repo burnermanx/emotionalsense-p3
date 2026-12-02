@@ -77,6 +77,13 @@ pickers (textures `5cdd108a66d9f92d`, `66c61a264efc44a6`, `92a108fbcd642f11`: le
 the letter atlas `94c452fd2aaf0a7e` has three 16-texel button discs (cross, circle, triangle) that no captured screen draws (unreached, uncatalogued).
 `find_glyphs.py pillscreens <dir> --dump <dump/all>` lists the original words still visible in 1x captures.
 
+### Fills taken from a glyph (round 41f)
+
+The song list's centre panel and the PLAY MODE SELECT dim are not drawn with a glyph: they stretch 3x3 to 4x4 texels from the middle of the OK disc (black)
+over the screen. A rule that draws a letter there would tint them. `glyph_fill` in `psprecomp/src/render_vulkan.c` spots such a draw (UV
+span up to 6 texels, 20 pixels or more on screen, inside a rule rectangle) and gives it the unrepainted copy of the texture (cache variant `gv` 2).
+`scripts/check_scripts.sh` samples the panel (Xbox, and PlayStation with the confirm swap) and fails if it is not dark.
+
 ### The catalogue (`scripts/find_glyphs.py`)
 
 Template matching of the four disc symbols over the texture dump of every route in `scripts/dump/` (276 textures) found **27 discs in 10 textures**:

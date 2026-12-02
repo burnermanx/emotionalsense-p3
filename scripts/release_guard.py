@@ -8,9 +8,10 @@ An artefact is a directory, a .zip, a .apk, a .tar/.tar.gz/.tar.xz or an .AppIma
 needs squashfs-tools). The list of what is inside is
 printed, then checked against names that only exist because of the game:
 generated C (djmax_*.c), ELF/PRX dumps, game data (TPA, PBP, ISO, CSO,
-EBOOT, ICON0.PNG, PARAM.SFO, UMD_DATA.BIN), saves (SD.BIN), the prepared
+EBOOT, ICON0.PNG, PARAM.SFO, UMD_DATA.BIN), files of texture keys (tex_classes.txt,
+tex_class_overrides.txt, glyph_keys.txt) and compressed pack textures (*.estx), saves (SD.BIN), the prepared
 game binary and its static library, and the data folders the launcher creates
-(disc/, module/, ms/, gen/). Exit status 1 on any hit.
+(disc/, module/, ms/, gen/, textures/, textures-dump/, texqueue/). Exit status 1 on any hit.
 
 A packaged .AppImage, .zip, .tar.gz or .apk must also be named
 EmotionalSense-P3-<version>-<system>-<arch>.<ext> with system windows|linux and arch
@@ -37,8 +38,12 @@ FORBIDDEN_NAMES = [
     "param.sfo", "umd_data.bin", "sd.bin", "data.tpa", "snd0.at3",
     "emotionalsense", "emotionalsense.exe", "emotionalsense-p3-game", "emotionalsense-p3-game.exe",
     "libemotionalsense_game.so", "libpsprecomp.a", "prepared.json",
+    # files of texture keys (hashes of the game's own textures) and the compressed pack files
+    "tex_classes.txt", "tex_class_overrides.txt", "glyph_keys.txt", "*.estx",
 ]
-FORBIDDEN_DIRS = ["disc", "module", "ms", "gen", "savedata", "psp_game"]
+# textures/, textures-dump/ and texqueue/ are the launcher's texture pack, its collected dump and the
+# queue of new textures (all of them the game's own art, upscaled or not)
+FORBIDDEN_DIRS = ["disc", "module", "ms", "gen", "savedata", "psp_game", "textures", "textures-dump", "texqueue"]
 
 
 def appimage_offset(path: Path) -> int:

@@ -26,12 +26,19 @@ from es_i18n import t  # noqa: E402
 
 CONFIG_DEFAULTS = {
     "language": "auto",
-    "scale": "auto",          # internal resolution: auto, 1, 2, 3, 4
+    "scale": "auto",          # internal resolution: auto, native (the output's size), 1 to 8
+    "present_filter": "sharp",  # final picture filter: sharp, nearest, linear
+    "tex_upscale": "off",     # real-time upscale of textures the pack has no file for: off, lanczos
+    "aa": "off",              # anti-aliasing: off, ssaa2, ssaa4
+    "high_fps": "auto",       # frames between the guest's 59.94 Hz ones, at the screen rate: auto (on for a fixed refresh screen above 62 Hz), off, on
+    "high_fps_effects": "on", # with high_fps: the HUD effects (judgment, combo) drawn between two frames, one frame late: on, off
+    "vrr": "auto",            # variable refresh rate (FreeSync, G-Sync): auto (detected where the system says), on, off
     "unlock": True,
     "unlock_items": True,
     "key_trim": "default",    # default or frames
     "texture_pack": "",       # a folder chosen by hand (launcher.json only); wins over "texpack"
     "texpack": "off",         # AI high-resolution textures built by the launcher (es_texpack): off or on
+    "texpack_model": "avideo4",  # the pack's model: avideo4 (any Vulkan GPU, default) or dat2 (maximum: ONNX Runtime, CUDA/DirectML)
     "renderer": "auto",       # auto, vulkan, software
     "confirm": "auto",        # auto (by language), circle, cross
     "refresh": "native",      # full screen: native (borderless, desktop rate), auto (60, else 120 exclusive), 60, 120
@@ -53,6 +60,13 @@ BUTTON_STYLE_VALUES = ("auto", "playstation", "xbox", "steamdeck", "switch")
 TRIGGERS_2T_VALUES = ("stick", "lr")
 START_MODE_VALUES = ("last", "window", "fullscreen")
 BGA_VALUES = ("0", "blend")
+PRESENT_FILTER_VALUES = ("sharp", "nearest", "linear")
+AA_VALUES = ("off", "ssaa2", "ssaa4")
+TEX_UPSCALE_VALUES = ("off", "lanczos")
+TEXPACK_MODEL_VALUES = ("avideo4", "dat2")
+HIGH_FPS_VALUES = ("off", "on")
+HIGH_FPS_MODES = ("auto", "off", "on")
+VRR_VALUES = ("auto", "on", "off")
 
 CONFIRM_VALUES = ("auto", "circle", "cross")
 CIRCLE_LANGS = ("ja", "ko")   # Asian languages confirm with circle; every other language with cross
@@ -163,6 +177,16 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
     argv = [str(exe), "--data", str(data)]
     if cfg.get("scale", "auto") != "auto":
         argv += ["--internal-scale", str(cfg["scale"])]
+    pf, aa = str(cfg.get("present_filter", "sharp")), str(cfg.get("aa", "off"))
+    argv += ["--present-filter", pf if pf in PRESENT_FILTER_VALUES else "sharp", "--aa", aa if aa in AA_VALUES else "off"]
+    tu = str(cfg.get("tex_upscale", "off"))
+    argv += ["--tex-upscale", tu if tu in TEX_UPSCALE_VALUES else "off"]
+    hf = str(cfg.get("high_fps", "auto"))
+    argv += ["--high-fps", hf if hf in HIGH_FPS_MODES else "auto"]
+    hfe = str(cfg.get("high_fps_effects", "on"))
+    argv += ["--high-fps-effects", hfe if hfe in HIGH_FPS_VALUES else "on"]
+    vrr = str(cfg.get("vrr", "auto"))
+    argv += ["--vrr", vrr if vrr in VRR_VALUES else "auto"]
     if cfg.get("renderer", "auto") != "auto":
         argv += ["--renderer", cfg["renderer"]]
     mode = resolve_confirm(confirm or cfg.get("confirm", "auto"), es_i18n.language())
@@ -318,10 +342,12 @@ class ProgressLines:
     RecompLauncher's window-less setup step. A line is printed when the step changes or the fraction
     moves by half a percent, so a long compile still prints now and then without flooding."""
 
-    def __init__(self, out=None):
+    def __init__(self, out=None, lo: float = 0.0, hi: float = 1.0):
         self.out = out or sys.stdout
         self.name = ""
         self.last = -1.0
+        self.lo, self.hi = lo, hi       # the share of the bar this phase takes (preparing, then the AI pack)
+        self.text = ""
 
     def step(self, name: str) -> None:
         if name != self.name:
@@ -335,7 +361,7 @@ class ProgressLines:
 
     def emit(self, f: float, text: str) -> None:
         self.last = f
-        print(f"progress {f:.3f} {text}".rstrip(), file=self.out, flush=True)
+        print(f"progress {self.lo + f * (self.hi - self.lo):.3f} {text}".rstrip(), file=self.out, flush=True)
 
 
 def _open_window(data: Path, kit: Path, jobs: int) -> bool:
@@ -349,6 +375,43 @@ def _open_window(data: Path, kit: Path, jobs: int) -> bool:
         return False
     es_gui.run_gui(data, kit, jobs)
     return True
+
+
+def _build_textures(data: Path, kit: Path, cfg: dict, a, lines=None) -> int:
+    """`--build-textures`: the AI pack from the player's disc (or the textures the game queued). With
+    `lines` (a ProgressLines) the progress goes to stdout as RecompLauncher's `progress` lines."""
+    import es_texpack
+    prep = es_prepare.Preparer(es_prepare.PrepareOptions(iso=Path("."), data_dir=data, kit_dir=kit))
+    if not prep.is_prepared():
+        print(t("texpack.not_ready"), file=sys.stderr)
+        return 2
+    if not es_texpack.platform_key():
+        print(t("texpack.unsupported", arch=es_texpack.arch_name()), file=sys.stderr)
+        return 1
+    queue = es_texpack.pack_built(data) and not es_texpack.needs_rebuild(data, cfg)
+    if not queue and not es_texpack.vulkan_present():
+        print(t("texpack.no_vulkan"), file=sys.stderr)
+        return 1
+    if lines:
+        progress = lambda f: lines.emit(f, lines.text)                      # noqa: E731
+        step = lambda s: setattr(lines, "text", t("texpack.step." + s))     # noqa: E731
+    else:
+        progress = lambda f: print(f"\r{f * 100:5.1f}%", end="", file=sys.stderr, flush=True)   # noqa: E731
+        step = lambda s: print("\n" + t("texpack.step." + s), file=sys.stderr)                  # noqa: E731
+    job = es_texpack.Job(data, prep.game_exe(), cfg, progress=progress, step=step,
+                         log=lambda s: print(s, file=sys.stderr))
+    try:
+        n = job.run_queue() if queue else job.run()
+    except es_texpack.Cancelled:
+        print("\n" + t("texpack.cancelled"), file=sys.stderr)
+        return 1
+    except Exception as e:                        # noqa: BLE001
+        print("\n" + t("texpack.failed", error=str(e)), file=sys.stderr)
+        return 1
+    cfg["texpack"] = "on"
+    save_config(data, cfg)
+    print("\n" + t("texpack.done", count=n), file=sys.stderr if lines else sys.stdout)
+    return 0
 
 
 def main(argv=None) -> int:
@@ -368,7 +431,7 @@ def main(argv=None) -> int:
     ap.add_argument("--update", type=Path, metavar="FOLDER",
                     help="install the optional 1.02 data update (the folder that holds PSP/GAME/ULKS46236/DATA.TPA)")
     ap.add_argument("--remove-update", action="store_true", help="remove the installed data update")
-    ap.add_argument("--build-textures", action="store_true", help=argparse.SUPPRESS)  # experimental, needs ES_TEXPACK_PROTO=1
+    ap.add_argument("--build-textures", action="store_true", help="build the AI texture pack from your disc (downloads the tools, about 120 MB), or, if it exists, add the textures the game queued")
     ap.add_argument("--migrate-legacy", action="store_true",
                     help="copy (never move) data of older versions from their old folders into the data folder")
     ap.add_argument("--verbose", "-v", action="store_true",
@@ -438,37 +501,8 @@ def main(argv=None) -> int:
         except OSError as e:
             print(t("main.backup_failed", error=str(e)), file=sys.stderr)
             return 1
-    if a.build_textures:
-        import es_texpack
-        if not es_texpack.ENABLED:
-            print("--build-textures is experimental: set ES_TEXPACK_PROTO=1", file=sys.stderr)
-            return 2
-        prep = es_prepare.Preparer(es_prepare.PrepareOptions(iso=Path("."), data_dir=data, kit_dir=kit))
-        if not prep.is_prepared():
-            print(t("texpack.not_ready"), file=sys.stderr)
-            return 2
-        if not es_texpack.platform_key():
-            print(t("texpack.unsupported", arch=es_texpack.arch_name()), file=sys.stderr)
-            return 1
-        if not es_texpack.vulkan_present():
-            print(t("texpack.no_vulkan"), file=sys.stderr)
-            return 1
-        job = es_texpack.Job(data, prep.game_exe(), cfg,
-                             progress=lambda f: print(f"\r{f * 100:5.1f}%", end="", file=sys.stderr, flush=True),
-                             step=lambda s: print("\n" + t("texpack.step." + s), file=sys.stderr),
-                             log=lambda s: print(s, file=sys.stderr))
-        try:
-            n = job.run()
-        except es_texpack.Cancelled:
-            print("\n" + t("texpack.cancelled"), file=sys.stderr)
-            return 1
-        except Exception as e:                        # noqa: BLE001
-            print("\n" + t("texpack.failed", error=str(e)), file=sys.stderr)
-            return 1
-        cfg["texpack"] = "on"
-        save_config(data, cfg)
-        print("\n" + t("texpack.done", count=n))
-        return 0
+    if a.build_textures and not a.prepare:      # with --prepare it runs after the preparation, below
+        return _build_textures(data, kit, cfg, a)
     if a.update or a.remove_update:
         from es_pipeline import PipelineError
         if a.remove_update:
@@ -483,7 +517,8 @@ def main(argv=None) -> int:
         print(t("update.installed", count=n))
         return 0
     if a.prepare or a.run:
-        lines = ProgressLines() if a.progress_lines and a.prepare else None
+        both = a.prepare and a.build_textures
+        lines = ProgressLines(lo=0.0, hi=0.5 if both else 1.0) if a.progress_lines and a.prepare else None
         prep = es_prepare.Preparer(es_prepare.PrepareOptions(
             iso=a.iso or Path("."), data_dir=data, kit_dir=kit, jobs=a.jobs, force=a.force),
             log=vlog,
@@ -491,14 +526,16 @@ def main(argv=None) -> int:
             (lambda f, s: print(f"\r{f * 100:5.1f}%", end="", file=sys.stderr, flush=True)) if a.verbose
             else (lambda f, s: None),
             step=lines.step if lines else (lambda s: None))
+        def textures() -> int:      # `--prepare --build-textures`: the pack follows the preparation (second half of the bar)
+            return _build_textures(data, kit, cfg, a, ProgressLines(lo=0.5) if lines else None) if both else 0
         if a.prepare:
             if lines and prep.is_prepared():
                 lines.emit(1.0, t("prepare.step.done"))
-                return 0
+                return textures()
             if not a.iso:
                 if prep.is_prepared():
                     vlog(t("cli.prepared", path=prep.game_exe()))
-                    return 0
+                    return textures()
                 if es_prepare.data_ready(data):          # the disc is already extracted here: no image needed
                     prep.o.iso = None
                 else:
@@ -517,6 +554,10 @@ def main(argv=None) -> int:
                 print(("\n" if a.verbose else "") + t("prepare.failed", error=str(e)), file=sys.stderr)
                 return 1
             vlog(f"\n{t('cli.prepared', path=exe)} ({time.time() - t0:.0f} s)")
+            if both:
+                rc = textures()
+                if rc:
+                    return rc
         if a.run:
             if not prep.is_prepared():
                 if _open_window(data, kit, a.jobs):   # not prepared yet: the window prepares and plays

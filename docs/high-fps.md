@@ -1,0 +1,319 @@
+# High frame rate (`--high-fps`)
+
+`--high-fps auto|off|on` (`EMOTIONALSENSE_HIGH_FPS`, launcher "High frame rate"; default **auto**: on for a fixed refresh screen whose mode is above 62 Hz, off on a 60 Hz screen and on a VRR one, which already follows the guest; `renderer.log` has a `high fps:` line with the decision and why; decided before the window is made, from display 0's mode, `EMOTIONALSENSE_HIGH_FPS_RATE` overrides it, and the effects follow it). The game keeps running at the PSP's
+59.94 Hz: its logic, its audio, its input timing, its judgment windows and its score do not change. What changes is the
+presentation. On a screen faster than 60 Hz (75, 90, 120, 144, 240) the presenter draws the frame **again at every refresh**
+between two guest vblanks, with what moves shifted to where it will be at that moment.
+
+It is **extrapolation, not interpolation**: no frame is held back waiting for the next one, so there is no latency added. The
+frame shown at a refresh is the last real frame, moved on by (time since it) x (its speed).
+
+## What moves, and how it is found
+
+**The lane (notes and bar lines).** The game draws the lane with ordinary draws of a sprite batch, not a marked block, and the
+texture addresses change between runs (`08b88cf0` in the study, `08b88bc0` in the implementation), so the lane is not found by
+address. It is found by what it does: at each publish the renderer matches the draws of the frame against the frame before
+(same texture, state, size and texture coordinates, nearest step first), and a unit that moved by the lane's speed is a lane unit.
+The speed comes from the game (`game/hfps.c`, read at the publish so a tempo change or the easing of the speed shows at once):
+
+    vy = judge+0x20 (current BPM) / 60 x 48.0 x lane+0x1944 (current speed) / 59.94      pixels of 480x272 per guest vblank
+
+(`48.0` is the px per beat at speed 1 at real time; round 41 changed it from 51.6, which came from the H0 study at 2x guest speed and ran about 7 % ahead, see "The lane step (K)" below). A lane unit is shifted by `vy x phi`, where `phi` is the time since the frame
+over the guest vblank period (0 to 1), and it never crosses the judgment line (`lane+0x12B0`, 199.0): a note is gone once judged.
+Not in the pause (`djmax_song_paused`), not outside the gameplay scene.
+
+**Everything else repeats the frame** by default. With `EMOTIONALSENSE_HFPS_MENUS=1` a unit that moved by the same step in
+three frames in a row keeps moving by it (menus, the title). That mode is **off by default**, see the measurements.
+
+## How an extra frame is drawn
+
+`psprecomp/src/hfps.c` (the matching, no Vulkan), `render_vulkan.c` (the journal), `vk_present_impl.h` (the replay):
+
+1. Every `vk_draw` call of a frame is copied into a **journal** (vertices, pipeline key, texture, scissor, blend, push constants)
+   and cut into units (a sprite quad, a pair of triangles). At the publish (`dp_publish_front`, GE drained, GE lock held)
+   the journal is matched against the previous one and becomes the presentable one.
+2. The publish also keeps two images: the colour and the depth the frame **started from** (the colour that the front image held, and the depth
+   copied at the publish before).
+3. At a refresh with no new frame the presenter copies that start into its own target, draws every call of the journal again
+   with the lane units' vertices moved, and sends the result through the same blit chain as a real frame (aspect, filter,
+   anti-aliasing, overlay). The overlay (AV label, exit dialog) is the one of the real frame. The song list's speed pills patch the picture itself (the
+   overlay reads the frame back), so extras are not drawn while that overlay is up (nothing moves in the lane there anyway).
+4. Textures the journal samples are **pinned**: a texture slot used by the presentable journal is not overwritten in place or
+   evicted until the next frame replaces it (the video texture changes under the next frame otherwise).
+
+The publish and the presenter share one lock (`g_xj_m`): the base images and the journal never change while an extra frame is
+being recorded, and an extra frame never reads what the publish is replacing. The guest is never waited for by the presenter.
+
+## Presenter pacing
+
+Round 42b (changed by 42c below: a real frame is no longer shown raw while something moves): on a FIFO swapchain the presenter has no clock of its own. The present call (two images) is held to the screen's
+refresh, so the loop presents at once, one frame per refresh: the real frame when the guest has published one, else an extra, and
+when nothing moves (no movers, so no extra) the same frame again (one blit, no journal replay), so the cadence stays the screen's.
+Before, the loop slept to a schedule on the host clock (75 exact, the screen is 74.94) and the two clocks beat against each
+other: refreshes without a frame, 60 to 75 a second, intervals of 13 and 16-17 ms mixed. The extra's phase is now taken after
+the acquire, plus one refresh (the image reaches the screen one refresh after the acquire returns). MAILBOX and IMMEDIATE keep
+the schedule. The overlay that reads the frame back (song list pills) is the exception: no repeats while it is up.
+
+The schedule below is what MAILBOX and IMMEDIATE still use.
+
+The pace is the screen's. With FIFO the present call is throttled by the compositor; the loop also bounds itself by the period
+of the display mode (`SDL_GetCurrentDisplayMode`, 60 if unknown; `EMOTIONALSENSE_HIGH_FPS_RATE=<hz>` overrides), so MAILBOX and
+IMMEDIATE (`EMOTIONALSENSE_VSYNC=0`) do not spin. A VRR screen works like FIFO. With the option on the swapchain asks for the
+minimum image count (the fewest frames queued ahead of the screen). The real frame is still shown the moment the guest publishes it.
+The extras stop (nothing to show but the real frame) when nothing moves: the pause, a still screen, the software renderer.
+
+## Needs
+
+The Vulkan direct present. On PC the option asks for it (a Vulkan window); with `EMOTIONALSENSE_VK_PRESENT=copy`, with the
+software renderer, with a renderer that did not start or when the images cannot be created, it stays off and `renderer.log` says
+why (`vulkan: high fps needs the direct present ...`, `high fps: off (the software renderer ...)`).
+
+## Measurements (round 42)
+
+Method: the first song of a fresh save (`scripts/gameplay_fast.script`, 114 BPM, speed 2.5), internal scale 2, Vulkan direct present
+in a headless gamescope (`gamescope --backend headless -W 1280 -H 720 -r N`), RTX 3060, real clock, the last 14 s of the song's
+performance log (`EMOTIONALSENSE_PERF=1`). Extra frames are the ones the presenter drew itself (`hfps extra/s`).
+
+| screen | present mode | guest vblank/s | guest frame ms avg / max | shown/s | extras/s | presenter CPU ms per extra | GPU ms per extra |
+|---|---|---|---|---|---|---|---|
+| 60 Hz | FIFO | 60.0 | 16.68 / 17.15 | 60.0 | 0 (the journal is not even kept) | | |
+| 75 Hz | FIFO | 59.93 | 16.68 / 17.14 | 74.9 | 15.0 | 0.24 | 1.13 |
+| 90 Hz | FIFO | 60.0 | 16.68 / 17.18 | 90.0 | 30.1 | 0.26 | 1.09 |
+| 120 Hz | FIFO | 60.0 | 16.68 / 17.20 | 120.0 | 60.1 | 0.26 | 1.14 |
+| 144 Hz | FIFO | 60.0 | 16.68 / 17.20 | 144.0 | 84.1 | 0.26 | 1.11 |
+| 144 Hz | MAILBOX | 59.93 | 16.68 / 17.21 | 143.9 | 84.1 | 0.22 | 1.12 |
+| 240 Hz | MAILBOX | 59.93 | 16.68 / 17.15 | 239.8 | 179.8 | 0.23 | 0.55 |
+
+The guest's frame time does not move (the same 16.68 ms with the option off). Costs per guest frame of the journal itself (only
+on a screen above 60 Hz): publish GPU time 0.22 ms -> 1.06 ms (the three extra image copies: start colour, start depth, depth
+snapshot; 2x internal scale) and the guest-thread time to copy the draws and match the units (not measured apart; the guest frame time did not move). Process CPU for a 45 s
+route at 120 Hz: 6.20 s on against 5.83 s off (direct present both), 1868 extras: about 0.2 ms CPU per extra frame including the
+journal. A 60 Hz screen: no difference from off.
+
+**Position error of the lane against G2** (the guest at 2x in the gameplay scene, the H0 prototype, which gives the true position
+half a vblank later). The planner of the real code ran at 60 Hz and its phase 0.5 shift was compared with the true move of the same
+track over one G2 frame, ~1230 lane units (bar lines and notes) of one song (virtual clock; the G2 run has no frame alignment with
+the 60 Hz one because the virtual clock gives it 5 % more px/s, so the pairing is by the track through the same y):
+
+| | mean px | rms | p95 | max |
+|---|---|---|---|---|
+| repeat the frame (what a 120 Hz screen does today) | 1.91 | 1.94 | 2.63 | 5.19 |
+| **extrapolated, phase 0.5** | **0.25** | 0.37 | 0.83 | 3.39 |
+| same, only units seen during a speed step (R at the +0.1 ease, n=7) | 0.28 | 0.33 | 0.39 | 0.64 |
+
+The game's own jitter of the lane is 0.69 px rms (H0), so the error is below what the game itself wobbles by. Against the next
+real frame (phase 1.0, 568 units of a run with R/L presses): mean 0.29 px, p95 0.65, one unit in 568 off by more than 2 px.
+Coverage: 99 % of the bar lines and every moving note (after its first frame) get a step; the first frame of a note has none.
+
+**Menus** (`EMOTIONALSENSE_HFPS_MENUS=1`): the G2 reference does not exist there, because the menus' own motion is counted in
+vblanks (running the guest at 2x only makes the same animation faster, it does not produce in-between positions). What can be
+measured is how well the step of two frames predicts the next real frame: title and intro, 81 units given a step, 8 % of the
+movers covered, 34 of 81 steps off by more than 2 px or at rest (mean error 0.93 px, p95 3.0): bad. The song list: 7 steps, 0 px
+error, 5 % covered. So menus stay **off**; the option exists for experiments.
+
+**Zenfone Max Pro M1** (Snapdragon 636, Adreno 512, 60 Hz screen, APK arm64, module recompiled on the device with the option's code, scale 2, title and
+demo screens; the gameplay needs a song started by hand): with the option on the screen rate is 60, so the journal is not kept and nothing changes: publish
+GPU 0.24 ms (0.25 off), guest frame 16.70 ms (16.68 off), 59.9 vblank/s both, no extras. Before the 60 Hz gate existed (module v26, the journal
+active while no extra could be shown) the same screens measured publish GPU 0.26 -> 0.91 ms per frame at scale 2: the cost a 90 or 120 Hz phone would pay
+for the copies of the colour and depth, besides the extra frames themselves (not measured: no such screen here).
+
+**Other checks.** The score of `score_max` is 1000000 (weights 6500 / 65 notes) with the option on and off; `score_low` varies from
+run to run even with the option off (336615 to 403385 in five runs, the route hammers on timing) and each run satisfies the formula.
+The guest's clock is not touched, so notes against music cannot drift: a whole song (119 s) counted 7115 vblanks on and 7113 off
+(second-counter resolution), the audio queue stayed 46.4 to 92.9 ms in both. Swapchain captures of extra frames
+(`EMOTIONALSENSE_HFPS_SHOT_EXTRA=1` with `EMOTIONALSENSE_VK_PRESENT_SHOT`) show the whole frame correct with the lane between two
+real frames, and the AV label drawn on them.
+
+**Not measured:** a song with a tempo change (118 -> 236 -> 118, 150 -> 75 -> 150): no route in the repository reaches one, the
+speed routes `speed_a`/`speed_b` stalled at the title in this environment, so the tempo-change path (the speed is read at each publish)
+is covered only by the speed steps of R/L; perception on a real fast screen and the true latency to the screen (the swapchain asks
+for the minimum image count, no time stamps from the compositor were available); VRR hardware; Windows; the copy path (it refuses);
+a 240 Hz screen only through MAILBOX in gamescope.
+
+## Round 42b: cadence and sharpness, measured on KDE Wayland, 2560x1080 at 74.94 Hz, NVIDIA, FIFO
+
+Method: `gameplay_fast.script`, real clock, full screen, internal scale 4 (`EMOTIONALSENSE_PERF=1`), the seconds of the song.
+Interval = time between two returns of the present call (`perf-gaps`), 1 ms buckets; 13 ms is the screen (13.34).
+
+| | shown/s, every second of the song | intervals |
+|---|---|---|
+| before (round 42) | 62 to 75, 13 of 42 seconds below 70 | 13 ms: 1598 of 2969 (54 %), 16-17 ms: 687, 14-15: 322, the rest scattered |
+| after, 4x | 74 to 76 in all 42 | 13 ms: 3140 of 3151 (99.7 %), 12 and 15 one-offs |
+| after, native, high fps on | 71 to 76 in all 42 (two seconds of 71) | 13 ms: 3112 of 3138 (99.2 %), 15 at 16 ms |
+
+The guest stays at 60.0 vblank/s with the same frame time and the audio underrun counter did not move (2, +0 in every second).
+
+Sharpness of the picture on the swapchain (gamescope headless 2560x1080, the lane and buttons crop, mean of 4 captures; the metric of
+round 40b: mean gradient, gradient of the top 0.5 %, laplacian energy):
+
+| | mean gradient | top 0.5 % | laplacian energy |
+|---|---|---|---|
+| **native** (1906x1080) | 4.56 | 153.2 | 338.8 |
+| 4x reduced to 1080 | 4.25 | 137.2 | 245.6 |
+| 3x enlarged to 1080 | 4.58 | 120.1 | 186.6 |
+
+Fidelity against 4x, same vblank, lane and buttons, off the edges (a 3 px band round any step above 60 in the sum of channels): maximum
+difference 13/255, none above 21; the 2777 pixels above 21 are all in the video behind the lane (its frame differs between two runs).
+
+## Round 42c: every present is drawn for the time it reaches the screen, and the HUD effects (H2)
+
+**What the proof by capture found.** A capture of three consecutive presents of one run (`EMOTIONALSENSE_HFPS_SHOT_EXTRA=both`, see
+below) showed that with a FIFO swapchain of two images a guest frame is on the screen at least one refresh after it was published
+(the loop learns of it only when the present call before returns, up to a refresh later, and the image then waits one more refresh):
+phase 0.8 to 1.7 vblanks at 75 Hz, never 0. Round 42b showed the real frame raw and the extra drawn at phase 1 (clamped) right
+before the next real frame, which stalled the lane for a refresh and then jumped. Now, whenever the journal has something that
+moves, **every present is drawn from the newest journal for the time it will be on the screen**: the phase is taken after the
+acquire, plus one refresh on FIFO, and can go up to 2 when the next frame is late (the lane is deterministic, so it is still
+the right place). The raw guest frame is shown only where nothing moves, in the pause, on a 60 Hz screen and with an overlay that
+reads the frame back. In the performance log `hfps extra/s` is now the presents drawn from the journal (about 75 a second in
+the middle of a song), not 15.
+
+**Effects (`--high-fps-effects off|on`, `EMOTIONALSENSE_HIGH_FPS_EFFECTS`, launcher "High frame rate: effects", on by default).**
+The lane is extrapolated and has no delay. The HUD effects that are animated in position, size or transparency (the judgment
+"MAX 100 %", BREAK, the combo, the rings of a hit) cannot be extrapolated, their motion is not constant; they are drawn
+**between the frame before the journal and the journal**, which delays those draws by about one frame (17 ms at 60, with the
+refresh on top). How a unit becomes an effect (`hfps_effects`, `psprecomp/src/hfps.c`), at the publish, in the gameplay scene only:
+
+- it is not a lane unit, and its key without the size (texture, state, texture coordinates) occurs the same number of times in
+  this frame and the one before, the k-th of one being the k-th of the other (`ekey`);
+- the same number of vertices, nothing moved by more than 48 px, and something changed: a vertex by 1.5 px or more (position or
+  size) or a colour channel by 12 or more (transparency). A change below that is the game's own 1 px bobbing of some bars at 30 Hz and
+  is left alone: it would put most frames on the slow path for nothing;
+- what changes its texture coordinates (a flipbook: the Fever flames, explosions), what appears or disappears between the two
+  frames, and units whose key count changed stay as the game drew them, in frame N.
+
+At a present with phase `phi` the effect units are drawn at `lerp(frame before, frame, t)` in x, y and each colour channel with
+`t = clamp(phi - refresh/16.68 ms, 0, 1)`, so the span of phases a journal is shown for (from one refresh after its publish)
+maps to the whole step and the next journal continues where it ended. The previous frame's vertices of the effect units are
+copied at the publish (`xj_t.pv`), so no third journal is needed.
+
+**The capture.** `EMOTIONALSENSE_HFPS_SHOT_EXTRA=both` with `EMOTIONALSENSE_VK_PRESENT_SHOT=<prefix>:<vblank>` writes, for the
+next three presents, `<prefix>_<k>_shown.ppm` (what went to the screen, cut to the picture) and `<prefix>_<k>_raw.ppm` (the
+guest's own newest frame at that moment, from the front image), and logs one line each: guest vblank of the present, of the raw
+frame, of the journal, the phase and the effects' `t`. The buffers are made a second earlier, so a capture is a GPU copy and does not
+slow the presenter (the first version stalled it and the capture itself changed the rhythm it was measuring).
+`scripts/measure_hfps_shots.py <prefix> <log>` finds the lane's offset in each image (row contrast profile of the lane columns,
+the rows that are a band in all six images dropped) and compares the shown image with `raw(journal) + step x phase`. It needs Pillow and numpy and
+reads only the files you name; the images are the game's picture, they stay in the folder you give.
+
+Proof, `score_max` route, full screen 2560x1080 at 74.94 Hz, KDE Wayland, NVIDIA, FIFO, native scale (picture 1906x1080,
+one guest vblank of the lane = 14.24 px on the formula's step):
+
+| capture at vblank | shot | raw vblank | journal | phase | expected px (raw + formula step x phase) | measured px | error px | objects shown / raw |
+|---|---|---|---|---|---|---|---|---|
+| 1650 | 0 | 1651 | 1651 | 1.121 | 15.96 | 15.99 | +0.02 | 2 / 2 |
+| 1650 | 1 | 1652 | 1652 | 0.894 | 25.72 | 25.98 | +0.26 | 1 / 1 |
+| 1650 | 2 | 1652 | 1652 | 1.693 | 37.09 | 36.96 | -0.13 | 1 / 1 |
+| 1830 | 0 | 1831 | 1831 | 1.258 | 17.92 | 17.95 | +0.03 | 1 / 1 |
+| 1830 | 1 | 1832 | 1832 | 1.030 | 28.42 | 28.36 | -0.06 | 1 / 1 |
+| 1830 | 2 | 1833 | 1833 | 0.855 | 39.21 | 35.33 | -3.88 | 1 / 1 |
+
+Offsets are from the first raw frame of the capture. No object appears twice (the shown image has as many objects as the raw frame of
+its journal, in all six). Five of six are within 0.3 px of the position the formula gives; the sixth is 3.9 px (0.27 vblank) off, which is the
+game's own jitter: the raw frames of the same capture are 13.0 and 13.75 px apart for one vblank, the formula says 14.24, and the
+game's lane has 0.69 px rms of noise at 480x272 (2.7 px at this size, round 42). **A finding: the lane's real step in these two
+captures is 0.91 to 0.95 of the formula's** (13.0 and 13.5 px against 14.24 over one vblank), the same 7 % as the
+y steps of the units in the log (3.25, 3.375, 3.25 against 3.587 at 480x272). The planner takes any step within 3.2 px of the model, so
+this does not break anything, but the extrapolation runs 7 % ahead in that part of the song; the formula's constant
+(`K = 51.6`) or the BPM read at that moment is worth a look in a later round.
+
+**H2 measured** (same route, 44 s of the song, native, effects on against off, `EMOTIONALSENSE_PERF=1`):
+
+| | effects on | effects off |
+|---|---|---|
+| effect units interpolated | 77 a second, 4.2 per frame that has any, in 18.4 frames a second (30 % of the published frames) | 0 |
+| presents drawn from the journal a second | 47 (avg, 0 to 75) | 44 |
+| GPU time per such present | 1.78 ms | 1.69 ms |
+| guest vblank/s | 60.0 (59 or 60 in every second) | 60.0 |
+| shown/s | 74 to 76 (the two seconds of the song loading excepted, 51 and 75) | 74 to 76 (same) |
+| audio underruns | 2, +0 in every second | 2, +0 |
+
+Most of the units are the rings of a hit (a texture region drawn 3 to 4 times, growing and fading) and the combo and judgment sprites.
+Captures at the start of a combo (`MAX 1 %`, `COMBO 1`; vblank 1151) show the judgment and combo at the right place and size in the
+three shown images, the third raw frame being the one where the judgment has started to fade; nothing outside its place.
+Not measured: a G2 reference for the effects (their animations are counted in vblanks, running the guest at 2x only makes them
+faster), the Zenfone (a 60 Hz screen: the journal is not kept, so there is nothing to interpolate and nothing is delayed), and what an
+effect that appears and disappears inside one frame looks like at 144 or 240 Hz.
+
+## Round 42d: variable refresh rate (FreeSync / G-Sync), `--vrr auto|on|off`
+
+`--vrr auto|on|off` (`EMOTIONALSENSE_VRR`, launcher "Variable refresh rate (VRR)"; default `auto`).
+
+**What was found.** Method: LG UltraWide 2560x1080, VRR range 40 to 75 Hz (EDID), RTX 3060 driver 620.73, GNOME 51 Wayland (mutter),
+the system's "Refresh rate: Variable" on, full screen, Vulkan direct present (FIFO, 2 images), native scale, no change to the
+present mode. The time between two presents is measured **as the compositor reports it**: `EMOTIONALSENSE_PRESENT_WAIT=1` enables
+`VK_KHR_present_id` and `VK_KHR_present_wait`, and a thread waits for each present id (`perf-shown` in the performance log, 0.5 ms
+buckets). The older `perf-gaps` (the return of the present call) cannot tell a fixed screen from a VRR one: with a 60 fps game over a
+75 Hz screen the queue never fills, so the call returns on the game's rhythm in both cases.
+
+**Does mutter apply VRR to the full-screen window with our present mode? Yes**, with no change in the application: with the system
+setting on, the screen shows a frame every 16.7 ms, the game's rate; with it off the same binary shows 13.3 and 26.7 ms in turn
+(a 60 fps game on the 75 Hz grid: 3 of 4 intervals at 13.3 ms and 1 at 26.7 ms, judder). The temporary switch used for the
+comparison was made through mutter's `ApplyMonitorsConfig` (method 1, not saved) and undone.
+
+| `gameplay_fast`, native, 35 s of the song (seconds 6 to 40) | intervals between presentations | guest vblanks / shown |
+|---|---|---|
+| fixed 75 Hz, high fps off | 13.0 to 13.5 ms: 74.5 %, 26.0 to 27.0 ms: 24.9 % (mean 16.7) | 2012 / 2013 |
+| **VRR, high fps off** | 16.0 to 17.5 ms: 93.6 %, 13.0 to 13.5: 1.8 %, 14.5 to 15: 1.5 %, 18 to 18.5: 1.7 %, 31.5: 0.5 % (mean 16.72) | 2015 / 2016 |
+| fixed 75 Hz, high fps on | 13.0 to 13.5 ms: 98.9 %, 26.5: 0.8 % | 2012 / 2580 |
+| VRR, high fps on | 13.0 to 13.5 ms: 96.4 %, the rest from 14 to 19 ms (3 %) | 2014 / 2576 |
+
+A whole song (`score_max`, 6261 guest vblanks in the seconds 25 to 130, three VRR runs, high fps off): 98.6 %, 94.9 % and 94.4 % of the
+intervals in 16.0 to 17.5 ms (mean 16.70, 16.68 and 16.69 ms), against 0 % on the fixed screen (74.6 % at 13.0 to 13.5, 25 % at
+26.5). **No repeated frame**: presentations minus guest vblanks over the song were -1, -2 and -4 (0.06 %: the seconds' edges,
+and the guest's catch-up after the stall below), so the drift against the music is within a frame in two runs and 4 in the
+run with the double stall. With high fps on and VRR (the same song): 99.0 % at 13.0 to 13.5 ms (7841 presentations in 105 s, 74.7 a second; 6261 guest vblanks).
+Underruns of the audio in the song: the same in every mode (see the stall below), none added by VRR.
+
+**A stall of the guest, not of the presenter.** In every run of this route, VRR or fixed, the guest has two frames of 216 and 335 ms
+in a row somewhere between seconds 70 and 86 of the run (the same two values in the fixed run, `frame_ms max` 216.7 and 336.0),
+which costs one audio underrun and a catch-up second (63 vblanks). It is in the guest's own frame time, so it is not the presenter's; the
+cause was not looked for (some work the song does at that point, a video or an effect).
+
+**Present mode and what `--vrr` changes.** Nothing needed to change in the present mode: FIFO on a VRR window already follows the
+presents (mutter lets the compositor flip at the time of the present, and holds a present no earlier than the mode's maximum rate, which
+is also what keeps the high fps extras at 75 a second). Without high fps the presenter only presents when the guest published a frame,
+so no frame was ever repeated; with high fps the extras are drawn at the screen's maximum rate as before (the 42c drawing for the time the
+picture reaches the screen: the one-refresh lag it assumes is the maximum rate's, which a VRR screen also has). So `--vrr` today decides
+the report and the code path, and leaves the pacing as it is; `off` and `on` only say what the report says. A lower uniform rate for
+the extras (say 60 Hz on a 40 to 75 Hz range) was **not** built: paced against a FIFO present that is already throttled at the maximum, the real frames
+and the extras interleave unevenly (a try at 66 Hz gave 13 and 16.5 ms in turn), and it needs a clock of its own.
+
+**Detection.** `auto` asks the system:
+- GNOME (mutter) on Linux: `org.gnome.Mutter.DisplayConfig.GetCurrentState` through `gdbus`: the current mode of a monitor has
+  `'refresh-rate-mode': <'variable'>`. Any monitor counts (a multi-monitor setup with VRR on one of them reads as on).
+- `/sys/class/drm/*/vrr_capable` says only that a monitor can; it is not there on NVIDIA at all, and says nothing of the setting. Not used.
+- KDE, X11 and the others: nothing readable without privilege in this build. Windows: no call tells that a screen is in
+  G-Sync / FreeSync mode (DXGI's `PRESENT_ALLOW_TEARING` says only that it can); nothing is detected. Android: ignored, the system handles it.
+- If it cannot tell, `auto` is the 42b/42c behaviour and `renderer.log` has the line `vrr: off (auto: cannot tell, <why>; --vrr on says it is)`.
+  Because the pacing is the same either way, a wrong answer costs nothing but the line in the log.
+
+**The lane step (K), measured and not changed.** The 42c capture found the lane at 0.91 to 0.95 of the formula. The log of the
+published frames (`EMOTIONALSENSE_HFPS_LOG`, now with a `hfps: bpm .. speed ..` line when the song's values change) gives, for the lane units that
+had a measured step (`dy`), the ratio to the formula's `vy`; native, high fps on, 3000 frames each:
+
+| song (BPM, speed that Auto Velocity set) | lane units | median step / formula | mean (steps within 0.7 to 1.3) | K that matches |
+|---|---|---|---|---|
+| 114, 2.5 (first song) | 2145 | 0.941 | 0.930 | 48.0 |
+| 152, 2.5 (a song down the list, speed eased to 1.6447) | 1810 | 0.941 | 0.930 | 48.0 |
+| 105, 2.381 (Trip) | 1104 | 0.941 | 0.930 | 48.0 |
+
+The ratio is the same in three songs of different tempo and speed, so the BPM and speed reads are right and the constant is the
+issue: `LANE_K = 51.6` (from the H0 study at 2x guest speed, which also ran 5 % fast against real time) matches the step per vblank at
+real time as about **48.0**. The step is quantised (3.19, 3.25, 3.375, 3.44 px in 480x272 against 3.587 by the formula; 2.0 and 6.0 pairs
+at a frame the game skips). The planner takes any step within 3.2 px of the model, so nothing broke; a K of 48 would take the 7 % out. Not
+changed in this round (asked); the next one can set K (and check it against the G2 run at a real clock).
+
+## Round 41: K = 48.0 and `--high-fps auto`
+
+**K.** `LANE_K` is now 48.0 (it was 51.6). Measured again after the change on the first song of the fast route (`gameplay_fast`, native,
+high fps on, 3000 guest frames, `EMOTIONALSENSE_HFPS_LOG`): 1486 lane units with a measured step, **median step / formula 1.017, mean
+1.001** (steps within 0.7 to 1.3; 1485 of 1486). Round 42d's 0.93 to 0.94 is gone.
+
+**auto.** The default `--high-fps auto` is on only when the screen is fixed refresh and its mode is above 62 Hz. With VRR detected on
+(GNOME, see round 42d) it is off: the screen already shows each guest frame when it is ready, and extras would only push it to
+its maximum rate. A 60 Hz screen is off too. The decision is taken in the window thread before the window exists (high fps needs
+the Vulkan window, the direct present, which is asked for when the window is made). Checked on GNOME Wayland, LG 2560x1080 at 75 Hz:
+VRR on gives `high fps: off (auto: the screen is in variable refresh mode, which already follows the guest's rate, mode 75 Hz)`; with the
+mode set to fixed (`ApplyMonitorsConfig`, method 1, temporary) it gives `high fps: on (auto: fixed refresh screen at 75 Hz)`. Android
+cannot tell VRR, so it decides by the mode's rate (a 60 Hz phone: off). `on` and `off` are as before.

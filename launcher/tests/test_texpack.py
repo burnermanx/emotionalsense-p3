@@ -1,5 +1,6 @@
 """AI textures: pinned downloads, safe unpacking, which pack the game gets."""
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -12,12 +13,62 @@ import es_texpack as T  # noqa: E402
 
 
 class TexPackTest(unittest.TestCase):
+    def test_dump_workers_default_and_override(self):
+        with mock.patch.dict(os.environ, {"ES_DUMP_JOBS": "2"}):
+            self.assertEqual(T.dump_workers(), 2)
+        with mock.patch.dict(os.environ, {"ES_DUMP_JOBS": "99"}):
+            self.assertEqual(T.dump_workers(), 4)
+        with mock.patch.dict(os.environ, {"ES_DUMP_JOBS": "0"}):
+            self.assertEqual(T.dump_workers(), 1)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ES_DUMP_JOBS", None)
+            self.assertTrue(1 <= T.dump_workers() <= 4)
+
     def test_every_tool_is_pinned_by_sha256_and_https(self):
         for key, tools in T.TOOLS.items():
             self.assertEqual({t.name for t in tools}, {"waifu2x", "realesrgan"}, key)
             for t in tools:
                 self.assertTrue(t.url.startswith("https://github.com/"), t.url)
                 self.assertRegex(t.sha256, r"^[0-9a-f]{64}$")
+
+    def test_model_choice_and_tools(self):
+        self.assertEqual(T.wanted_model({}), "avideo4")                  # the default pack
+        self.assertEqual(T.wanted_model({"texpack_model": "dat2"}), "dat2")
+        self.assertEqual(T.wanted_model({"texpack_model": "nonsense"}), "avideo4")
+        for key in T.TOOLS:
+            self.assertEqual([t.name for t in T.tools_for(key, "avideo4")], ["realesrgan"])
+            self.assertEqual([t.name for t in T.tools_for(key, "dat2")], ["waifu2x"])
+        for t in T.TOOLS["linux-x86_64"] + T.TOOLS["windows-x86_64"]:
+            if t.name == "realesrgan":                                     # official release of the model's author
+                self.assertIn("/xinntao/Real-ESRGAN/releases/", t.url)
+                self.assertEqual(t.dest, "realesrgan")
+        self.assertTrue(T.uses_gpu("avideo4"))
+        with mock.patch.object(T, "platform_key", return_value="linux-x86_64"):
+            self.assertEqual(T.download_size_mb("avideo4"), 45)        # no ONNX Runtime, no 48 MB model
+
+    def test_pack_model_and_rebuild(self):
+        with tempfile.TemporaryDirectory() as td:
+            data = Path(td)
+            self.assertFalse(T.needs_rebuild(data, {}))                 # nothing built yet
+            (data / "textures").mkdir()
+            (data / "textures" / T.COMPLETE_MARKER).write_text('{"textures": 3}')   # a pack from before the model was recorded
+            self.assertEqual(T.pack_model(data), "dat2")
+            self.assertTrue(T.needs_rebuild(data, {}))                  # default is avideo4: replaced, never mixed
+            self.assertFalse(T.needs_rebuild(data, {"texpack_model": "dat2"}))
+            (data / "textures" / T.COMPLETE_MARKER).write_text('{"textures": 3, "model": "avideo4"}')
+            self.assertFalse(T.needs_rebuild(data, {}))
+
+    def test_job_rebuild_removes_the_old_pack(self):
+        with tempfile.TemporaryDirectory() as td:
+            data = Path(td)
+            (data / "textures").mkdir()
+            (data / "textures" / T.COMPLETE_MARKER).write_text('{"model": "dat2"}')
+            (data / "textures" / "a.png").write_bytes(b"x")
+            job = T.Job(data, Path("x"), {"texpack_model": "avideo4"})
+            with mock.patch.object(T, "ensure_tools", side_effect=T.Cancelled("stop")):
+                with self.assertRaises(T.Cancelled):
+                    job.run()
+            self.assertFalse((data / "textures").exists())
 
     def test_unsupported_platform_has_no_key(self):
         with mock.patch("platform.machine", return_value="aarch64"):
@@ -44,24 +95,86 @@ class TexPackTest(unittest.TestCase):
                 T.download("https://example.invalid/x.zip", "0" * 64, Path(td) / "x.zip")
             self.assertFalse((Path(td) / "x.zip").exists())
 
-    def test_pack_env_hidden_by_default(self):
-        with tempfile.TemporaryDirectory() as td, mock.patch.object(T, "ENABLED", False):
-            data = Path(td)
-            (data / "textures").mkdir()
-            (data / "textures" / T.COMPLETE_MARKER).write_text("{}")
-            self.assertEqual(T.pack_env(data, {"texpack": "on"}), {})               # the game picks <data>/textures itself
-            self.assertEqual(T.pack_env(data, {"texture_pack": "/x"})["EMOTIONALSENSE_TEX_PACK"], "/x")
-
     def test_pack_env(self):
-        with tempfile.TemporaryDirectory() as td, mock.patch.object(T, "ENABLED", True):
+        with tempfile.TemporaryDirectory() as td:
             data = Path(td)
             self.assertEqual(T.pack_env(data, {"texpack": "on"}), {})               # no pack folder: the game finds none
             (data / "textures").mkdir()
             self.assertIn("textures-disabled", T.pack_env(data, {"texpack": "off"})["EMOTIONALSENSE_TEX_PACK"])
+            self.assertNotIn("EMOTIONALSENSE_TEX_QUEUE", T.pack_env(data, {"texpack": "off"}))
             self.assertIn("textures-disabled", T.pack_env(data, {"texpack": "on"})["EMOTIONALSENSE_TEX_PACK"])  # unfinished
             (data / "textures" / T.COMPLETE_MARKER).write_text("{}")
-            self.assertEqual(T.pack_env(data, {"texpack": "on"})["EMOTIONALSENSE_TEX_PACK"], str(data / "textures"))
-            self.assertEqual(T.pack_env(data, {"texture_pack": "/x"})["EMOTIONALSENSE_TEX_PACK"], "/x")
+            env = T.pack_env(data, {"texpack": "on"})
+            self.assertEqual(env["EMOTIONALSENSE_TEX_PACK"], str(data / "textures"))
+            self.assertEqual(env["EMOTIONALSENSE_TEX_QUEUE"], str(data / "texqueue"))
+            self.assertEqual(T.pack_env(data, {"texture_pack": "/x"}), {"EMOTIONALSENSE_TEX_PACK": "/x"})
+
+    def test_queue_count(self):
+        with tempfile.TemporaryDirectory() as td:
+            data = Path(td)
+            self.assertEqual(T.queue_count(data), 0)
+            (data / "texqueue").mkdir()
+            (data / "texqueue" / ("a" * 16 + ".png")).write_bytes(b"x")
+            self.assertEqual(T.queue_count(data), 1)
+
+    def test_onnx_pins(self):
+        self.assertRegex(T.MODEL_SHA256, r"^[0-9a-f]{64}$")
+        self.assertTrue(T.MODEL_URL.startswith("https://github.com/Phhofm/models/"))
+        for variant, wheels in T.ORT.items():
+            for (system, tag), (url, sha, mb) in wheels.items():
+                self.assertTrue(url.startswith("https://files.pythonhosted.org/"), url)
+                self.assertRegex(sha, r"^[0-9a-f]{64}$")
+                self.assertIn(tag, url)
+        self.assertIn(("linux", "cp313"), T.ORT["cpu"])          # the frozen launcher is Python 3.13
+        self.assertIn(("windows", "cp313"), T.ORT["dml"])
+
+    def test_ort_variant(self):
+        with mock.patch.object(sys, "platform", "win32"):
+            self.assertEqual(T.system_name(), "windows")
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.object(T, "cuda_present", return_value=False):
+            self.assertEqual(T.ort_variant(), "cpu")
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.object(T, "cuda_present", return_value=True), \
+                mock.patch.object(T, "py_tag", return_value="cp313"):
+            self.assertEqual(T.ort_variant(), "cuda")
+
+    def test_cuda_hint(self):
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.object(T, "cuda_present", return_value=False), \
+                mock.patch("os.path.exists", return_value=True), mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ES_ORT_PATH", None)
+            self.assertTrue(T.cuda_hint())
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.object(T, "cuda_present", return_value=True), \
+                mock.patch("os.path.exists", return_value=True):
+            self.assertFalse(T.cuda_hint())
+        with mock.patch.object(sys, "platform", "win32"):
+            self.assertFalse(T.cuda_hint())
+
+    def test_ensure_ort_unpacks_the_pinned_wheel(self):
+        with tempfile.TemporaryDirectory() as td:
+            data = Path(td)
+            whl = io.BytesIO()
+            with zipfile.ZipFile(whl, "w") as z:
+                z.writestr("onnxruntime/__init__.py", "MARK = 1\n")
+            blob = whl.getvalue()
+            import hashlib
+            sha = hashlib.sha256(blob).hexdigest()
+
+            class R(io.BytesIO):
+                headers = {"Content-Length": str(len(blob))}
+                def __enter__(self): return self
+                def __exit__(self, *a): pass
+            fake = {"cpu": {(T.system_name(), T.py_tag()): ("https://files.pythonhosted.org/x.whl", sha, 1)}}
+            saved = sys.modules.pop("onnxruntime", None)
+            try:
+                with mock.patch.dict(T.ORT, fake, clear=True), mock.patch.object(T, "cuda_present", return_value=False), \
+                        mock.patch.object(T, "ort_variant", return_value="cpu"), \
+                        mock.patch("urllib.request.urlopen", return_value=R(blob)):
+                    mod = T.ensure_ort(data)
+                self.assertEqual(mod.MARK, 1)
+            finally:
+                sys.modules.pop("onnxruntime", None)
+                if saved:
+                    sys.modules["onnxruntime"] = saved
+                sys.path[:] = [p for p in sys.path if not p.startswith(td)]
 
     def test_routes_are_listed(self):
         routes = T.read_routes()
@@ -72,3 +185,59 @@ class TexPackTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClassesTest(unittest.TestCase):
+    """The texture classes are worked out on the player's machine: no list of the game's keys in the repository."""
+
+    def test_classes_come_from_the_dump_and_are_saved_locally(self):
+        import numpy as np
+        from PIL import Image
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "texpack"))
+        import make_tex_pack as mk
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            dump = d / "dump"
+            (dump / "all").mkdir(parents=True)
+            (dump / "play").mkdir()
+            rng = np.random.default_rng(1)
+            Image.fromarray(np.dstack([rng.integers(0, 255, (128, 256, 3), dtype=np.uint8), np.full((128, 256), 255, np.uint8)])).save(dump / "all" / "aaaaaaaaaaaaaaaa.png")
+            Image.fromarray(np.full((16, 16, 4), 200, np.uint8)).save(dump / "all" / "bbbbbbbbbbbbbbbb.png")
+            (dump / "play" / "index.txt").write_text("bbbbbbbbbbbbbbbb 3 16 16 3\n")
+            a = type("A", (), {})()
+            a.dump, a.classes = str(dump / "all"), str(d / "tex_classes.txt")
+            got = mk.classes_for(a, ["aaaaaaaaaaaaaaaa.png", "bbbbbbbbbbbbbbbb.png"])
+            self.assertEqual(got, {"aaaaaaaaaaaaaaaa": "illustration", "bbbbbbbbbbbbbbbb": "track"})
+            self.assertEqual(mk.load_classes(a.classes), got)           # saved next to the data, keys only
+
+
+class CompressedPackTest(unittest.TestCase):
+    """Round 41g: a pack file may be a BC7 .estx; the PNG ones that can be converted are counted, the button-rule ones stay."""
+
+    def test_convert_count_skips_estx_and_glyph_keys(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(T, "compress_wanted", return_value=True):
+            data = Path(d)
+            pk = data / "textures"
+            pk.mkdir()
+            for k in ("00000000000000a1", "00000000000000a2", "00000000000000a3", "00000000000000a4"):
+                (pk / (k + ".png")).write_bytes(b"x")
+            (pk / "00000000000000a2.estx").write_bytes(b"x")             # already converted
+            (data / "glyph_keys.txt").write_text("00000000000000a3\n")      # repainted by the button rules
+            self.assertEqual(T.convert_count(data), 2)                      # a1 and a4 (a3 stays PNG, a2 is done)
+            self.assertEqual(T.pack_textures(data), 4)                      # a key with both files counts once
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(T, "compress_wanted", return_value=False):
+            (Path(d) / "textures").mkdir()
+            (Path(d) / "textures" / "00000000000000a1.png").write_bytes(b"x")
+            self.assertEqual(T.convert_count(Path(d)), 0)                   # where BC7 is not wanted nothing converts
+
+    def test_compress_pack_reads_the_converter_report(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(T, "compress_wanted", return_value=True):
+            (Path(d) / "textures").mkdir()
+            ok = mock.Mock(returncode=0, stdout="compressed 7, failed 0\n", stderr="")
+            with mock.patch.object(T.subprocess, "run", return_value=ok) as run:
+                self.assertEqual(T.compress_pack(Path(d), Path("/x/game")), 7)
+            self.assertEqual(run.call_args[0][0][1], "--compress-textures")
+            bad = mock.Mock(returncode=1, stdout="compressed 3, failed 2\n", stderr="")
+            with mock.patch.object(T.subprocess, "run", return_value=bad):
+                with self.assertRaises(T.TexPackError):
+                    T.compress_pack(Path(d), Path("/x/game"))

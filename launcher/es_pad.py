@@ -25,9 +25,11 @@ from typing import List, Optional
 INIT_GAMECONTROLLER = 0x2000
 # SDL_GameControllerButton
 BTN_A, BTN_B, BTN_START = 0, 1, 6
+BTN_LB, BTN_RB = 9, 10
 BTN_UP, BTN_DOWN, BTN_LEFT, BTN_RIGHT = 11, 12, 13, 14
 # SDL_GameControllerAxis
 AX_LX, AX_LY = 0, 1
+AX_LT, AX_RT = 4, 5       # triggers: 0..32767
 DEAD = 16000         # a stick counts as pushed past this...
 LIVE = 10000         # ...and as released only below this (no flicker around the edge)
 # Console-menu feel: ~350 ms before repeating, then ~13 moves a second.
@@ -145,7 +147,10 @@ class Pad:
                              ("down", b(BTN_DOWN) or self._ax(d, "down", ly)),
                              ("left", b(BTN_LEFT) or self._ax(d, "left", -lx)),
                              ("right", b(BTN_RIGHT) or self._ax(d, "right", lx)),
-                             ("ok", ok or b(BTN_START)), ("back", back)):
+                             ("ok", ok or b(BTN_START)), ("back", back),
+                             # LB/RB and LT/RT both switch the options tab (round 41e)
+                             ("tab_prev", b(BTN_LB) or self._ax(d, "tab_prev", s.SDL_GameControllerGetAxis(g, AX_LT))),
+                             ("tab_next", b(BTN_RB) or self._ax(d, "tab_next", s.SDL_GameControllerGetAxis(g, AX_RT)))):
                 st[(d, key)] = bool(hit)
         return st
 

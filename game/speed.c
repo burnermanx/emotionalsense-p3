@@ -32,6 +32,7 @@
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -453,17 +454,22 @@ void __wrap_psp_func_00059AC4(void)
  * edge (x1, x2 at row sy) that must be at least smin bright, else the sprite is not on screen */
 typedef struct { int x0, y0, x1, y1, xl, xr, sx1, sx2, sy, smin; } es_patch;
 
+/* Units of the 480x272 frame to pixels at s = w / 480, which is not a whole number at the native resolution: an edge
+ * (U) and the middle of a unit pixel (C). At a whole s they are u * s and u * s + s / 2, as they always were. */
+static int U(float s, float u) { return (int)floorf(u * s + 0.5f); }
+static int C(float s, float u) { return (int)floorf((u + 0.5f) * s); }
+
 static int px_lum(uint32_t c) { return (int)((c & 255) * 30 + ((c >> 8) & 255) * 59 + ((c >> 16) & 255) * 11) / 100; }
 
 /* Paint the patch with the per-row blend of the pixels at its two clean columns. 0 if those do not look
  * like what the sprite's face is (a dark or empty screen where the sprite is not drawn). */
-static int patch_fill(uint32_t *px, int w, int h, int s, const es_patch *p)
+static int patch_fill(uint32_t *px, int w, int h, float s, const es_patch *p)
 {
-    const int x0 = p->x0 * s, x1 = (p->x1 + 1) * s, y0 = p->y0 * s, y1 = (p->y1 + 1) * s;
-    const int xl = p->xl * s + s / 2, xr = p->xr * s + s / 2;
-    if (x1 > w || y1 > h || xl < 0 || xr >= w || p->sx2 * s + s / 2 >= w) return 0;
-    const int sy = p->sy * s + s / 2;
-    if (px_lum(px[sy * w + p->sx1 * s + s / 2]) < p->smin || px_lum(px[sy * w + p->sx2 * s + s / 2]) < p->smin) return 0;
+    const int x0 = U(s, (float)p->x0), x1 = U(s, (float)(p->x1 + 1)), y0 = U(s, (float)p->y0), y1 = U(s, (float)(p->y1 + 1));
+    const int xl = C(s, (float)p->xl), xr = C(s, (float)p->xr);
+    if (x1 > w || y1 > h || xl < 0 || xr >= w || C(s, (float)p->sx2) >= w) return 0;
+    const int sy = C(s, (float)p->sy);
+    if (px_lum(px[sy * w + C(s, (float)p->sx1)]) < p->smin || px_lum(px[sy * w + C(s, (float)p->sx2)]) < p->smin) return 0;
     for (int y = y0; y < y1; y++) {
         uint32_t a = px[y * w + xl], b = px[y * w + xr];
         for (int x = x0; x < x1; x++) {
@@ -481,7 +487,7 @@ static int patch_fill(uint32_t *px, int w, int h, int s, const es_patch *p)
 
 /* Draw `txt` in the patch, centred, as large as the patch allows (height_units = the text's digit height in
  * 480x272 pixels at most). */
-static void patch_text(uint32_t *px, int w, int h, int s, const es_patch *p, const char *txt, int height_units,
+static void patch_text(uint32_t *px, int w, int h, float s, const es_patch *p, const char *txt, int height_units,
                        unsigned r, unsigned g, unsigned b)
 {
     float adv = 0.f;
@@ -491,12 +497,13 @@ static void patch_text(uint32_t *px, int w, int h, int s, const es_patch *p, con
         if (gi >= 0) adv += (float)es_speed_glyphs[gi].adv;
     }
     if (adv <= 0.f) return;
-    const float pw = (float)((p->x1 - p->x0 + 1) * s), ph = (float)((p->y1 - p->y0 + 1) * s);
-    float k = ((float)height_units * (float)s) / (float)es_speed_digit_h;
+    const int bx0 = U(s, (float)p->x0), bx1 = U(s, (float)(p->x1 + 1)), by0 = U(s, (float)p->y0), by1 = U(s, (float)(p->y1 + 1));
+    const float pw = (float)(bx1 - bx0), ph = (float)(by1 - by0);
+    float k = ((float)height_units * s) / (float)es_speed_digit_h;
     if (adv * k > pw) k = pw / adv;
     if ((float)es_speed_digit_h * k > ph) k = ph / (float)es_speed_digit_h;
-    float pen = (float)(p->x0 * s) + (pw - adv * k) * 0.5f;
-    float top = (float)(p->y0 * s) + (ph - (float)es_speed_digit_h * k) * 0.5f;
+    float pen = (float)bx0 + (pw - adv * k) * 0.5f;
+    float top = (float)by0 + (ph - (float)es_speed_digit_h * k) * 0.5f;
     for (const char *c = txt; *c; c++) {
         if (*c == ' ') { pen += 24.f * k; continue; }
         int gi = glyph_index(*c);
@@ -508,7 +515,7 @@ static void patch_text(uint32_t *px, int w, int h, int s, const es_patch *p, con
         int dx1 = (int)(gx + (float)gl->w * k) + 2, dy1 = (int)(gy + (float)gl->h * k) + 2;
         for (int y = dy0; y < dy1; y++)
             for (int x = dx0; x < dx1; x++) {
-                if (x < p->x0 * s || x >= (p->x1 + 1) * s || y < p->y0 * s || y >= (p->y1 + 1) * s || x >= w || y >= h) continue;
+                if (x < bx0 || x >= bx1 || y < by0 || y >= by1 || x >= w || y >= h) continue;
                 float c0 = glyph_cov(gl, ((float)x - gx) / k, ((float)y - gy) / k, 1.f / k);
                 if (c0 > 0.f) blend(&px[y * w + x], r, g, b, c0);
             }
@@ -523,14 +530,14 @@ static const es_patch P_LIST_CAP   = { 12, 205, 38, 211, 11, 39, 9, 40, 206, 190
  * row of its bright top edge (`row`, 480x272 units; the interior stays at >= 150 there), outwards from `cx`;
  * the patch is 32 units wide around the middle of the box, the two clean columns are 2 units inside its edges.
  * 0 if no box of a believable width is there. */
-static int pill_patch(const uint32_t *px, int w, int h, int s, int cx, int row, int y0, int y1, es_patch *o)
+static int pill_patch(const uint32_t *px, int w, int h, float s, int cx, int row, int y0, int y1, es_patch *o)
 {
-    const int y = row * s + s / 2;
-    if (y >= h || cx * s >= w) return 0;
+    const int y = C(s, (float)row);
+    if (y >= h || U(s, (float)cx) >= w) return 0;
     int a = cx, b = cx;
-    if (px_lum(px[y * w + cx * s + s / 2]) < 150) return 0;
-    while (a > 1 && px_lum(px[y * w + (a - 1) * s + s / 2]) >= 150) a--;
-    while (b < 478 && px_lum(px[y * w + (b + 1) * s + s / 2]) >= 150) b++;
+    if (px_lum(px[y * w + C(s, (float)cx)]) < 150) return 0;
+    while (a > 1 && px_lum(px[y * w + C(s, (float)(a - 1))]) >= 150) a--;
+    while (b < 478 && px_lum(px[y * w + C(s, (float)(b + 1))]) >= 150) b++;
     if (b - a < 36 || b - a > 60) return 0;
     const int mid = (a + b) / 2;
     o->x0 = mid - 15; o->x1 = mid + 15; o->y0 = y0; o->y1 = y1;
@@ -542,7 +549,7 @@ static int pill_patch(const uint32_t *px, int w, int h, int s, int cx, int row, 
 int es_speed_ui_overlay(uint32_t *px, int w, int h)
 {
     if (!djmax_speed_respect || djmax_mission_active()) return 0;
-    const int s = w / 480 < 1 ? 1 : w / 480;
+    const float s = (float)w / 480.0f < 1.0f ? 1.0f : (float)w / 480.0f;
     const int scene = (int)psp_scene_now();
     char txt[16];
     snprintf(txt, sizeof txt, "AV %d.%d", g_v / 10, g_v % 10);
@@ -657,17 +664,17 @@ int es_speed_overlay(uint32_t *px, int w, int h)
     long long t = (long long)psp_display_vblanks() - (long long)(l - 1);
     if (t < 0 || t >= LABEL_HOLD + LABEL_FADE) return 0;
     float alpha = t < LABEL_HOLD ? 1.f : (float)(LABEL_HOLD + LABEL_FADE - t) / (float)LABEL_FADE;
-    int s = w / 480;
-    if (s < 1) s = 1;
+    float s = (float)w / 480.0f;
+    if (s < 1.0f) s = 1.0f;
     int tenths = atomic_load(&g_label_t);
     char txt[16];
     snprintf(txt, sizeof txt, "AV %d.%d", tenths / 10, tenths % 10);
 
     /* layout: digits 13 units high, top-left at (7, 8), like the sprite it stands in for */
-    float k = (13.f * (float)s) / (float)es_speed_digit_h;         /* destination pixels per em-pixel */
-    int ox = 7 * s, oy = 8 * s;
-    int bw = 92 * s, bh = 24 * s;                                  /* the sprite's rectangle */
-    int r = s > 1 ? s : 1;                                         /* outline radius */
+    float k = (13.f * s) / (float)es_speed_digit_h;                /* destination pixels per em-pixel */
+    int ox = U(s, 7.f), oy = U(s, 8.f);
+    int bw = U(s, 92.f), bh = U(s, 24.f);                          /* the sprite's rectangle */
+    int r = s > 1.f ? (int)(s + 0.5f) : 1;                         /* outline radius */
 
     static float *cov;                                             /* the text's coverage, bw x bh */
     static int cov_n;

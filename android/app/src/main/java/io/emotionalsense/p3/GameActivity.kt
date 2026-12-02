@@ -18,6 +18,12 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_RENDERER = "renderer"
         const val EXTRA_INTERNAL_SCALE = "internal_scale"
         const val EXTRA_TEX_FILTER = "tex_filter"
+        const val EXTRA_PRESENT_FILTER = "present_filter"
+        const val EXTRA_AA = "aa"
+        const val EXTRA_TEX_UPSCALE = "tex_upscale"
+        const val EXTRA_HIGH_FPS = "high_fps"
+        const val EXTRA_HIGH_FPS_EFFECTS = "high_fps_effects"
+        const val EXTRA_HIGH_FPS_RATE = "high_fps_rate"   // a test aid (adb am start --es high_fps_rate 120): pretend the screen has this rate
         const val EXTRA_BGA_SMOOTH = "bga_smooth"
         const val EXTRA_SUBPIXEL = "subpixel"
         const val EXTRA_CONFIRM = "confirm"
@@ -35,6 +41,17 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_MIN_DELAY = "min_delay"
         const val EXTRA_TOUCH_MODE = "touch_mode"
 
+        // Texture dump of the AI pack (TexPack.kt): the game runs one scripted route headless on a scratch data
+        // folder (a copy of the save, the disc and module linked), writes the textures it draws to EXTRA_DUMP_OUT,
+        // and the process ends. Not a way to play.
+        const val EXTRA_DUMP_DATA = "dump_data"
+        const val EXTRA_DUMP_OUT = "dump_out"
+        const val EXTRA_DUMP_SCRIPT = "dump_script"
+        const val EXTRA_DUMP_POKE = "dump_poke"
+        const val EXTRA_DUMP_FRAMES = "dump_frames"
+        const val EXTRA_DUMP_ENV = "dump_env"
+        const val DUMP_FINISHED = ".finished"
+
         @JvmStatic
         external fun nativeSetTouchState(buttons: Int, lx: Int, ly: Int, triggers: Int)
 
@@ -45,6 +62,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             }
         }
     }
+
+    private val dumpOut: String? get() = intent?.getStringExtra(EXTRA_DUMP_OUT)
 
     private var touchOverlay: TouchControlsOverlay? = null
     private var touchMode: String = "auto"
@@ -75,8 +94,9 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         touchMode = intent?.getStringExtra(EXTRA_TOUCH_MODE) ?: "auto"
         if (!mBrokenLibraries) {
             applyLaunchEnvironment()
+            if (dumpOut != null) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-            if (mLayout != null) {
+            if (mLayout != null && dumpOut == null) {
                 val overlay = TouchControlsOverlay(this).apply {
                     onStateChanged = { buttons, lx, ly, triggers ->
                         safeSetTouchState(buttons, lx, ly, triggers)
@@ -116,9 +136,36 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    private fun applyDumpEnvironment(out: String) {
+        val data = java.io.File(filesDir, "textures-disabled").absolutePath         // dump the originals, never a pack
+        mapOf(
+            "EMOTIONALSENSE_CONFIRM" to "circle", "EMOTIONALSENSE_POLL" to "scene", "EMOTIONALSENSE_CLOCK" to "virtual",
+            "EMOTIONALSENSE_TEX_PACK" to data, "EMOTIONALSENSE_UPDATE" to "1", "EMOTIONALSENSE_CRASH" to "0",
+            "SDL_AUDIODRIVER" to "dummy", "SDL_VIDEODRIVER" to "dummy",
+            "EMOTIONALSENSE_TEX_DUMP" to out,
+            "EMOTIONALSENSE_SCRIPT" to "@" + (intent?.getStringExtra(EXTRA_DUMP_SCRIPT) ?: ""),
+            "EMOTIONALSENSE_POKE" to (intent?.getStringExtra(EXTRA_DUMP_POKE) ?: "")
+        ).forEach { (k, v) -> nativeSetenv(k, v) }
+        // Experiments (adb): extra environment for a dump route, "K=V;K=V".
+        intent?.getStringExtra(EXTRA_DUMP_ENV)?.split(';')?.forEach { kv ->
+            val i = kv.indexOf('='); if (i > 0) nativeSetenv(kv.substring(0, i), kv.substring(i + 1))
+        }
+    }
+
     private fun applyLaunchEnvironment() {
+        dumpOut?.let { applyDumpEnvironment(it); return }
         val internalScale = intent?.getStringExtra(EXTRA_INTERNAL_SCALE) ?: "auto"
         nativeSetenv("EMOTIONALSENSE_INTERNAL_SCALE", internalScale)
+
+        intent?.getStringExtra(EXTRA_HIGH_FPS_RATE)?.let { nativeSetenv("EMOTIONALSENSE_HIGH_FPS_RATE", it) }
+
+        // A texture pack copied into files/textures: the game queues the textures it uses that the pack lacks,
+        // so the pack can be completed on a PC (copy files/texqueue, run `--build-textures`, copy the new files back).
+        if (java.io.File(filesDir, "textures").isDirectory) {
+            val queue = java.io.File(filesDir, "texqueue")
+            queue.mkdirs()
+            nativeSetenv("EMOTIONALSENSE_TEX_QUEUE", queue.absolutePath)
+        }
 
         val bgaSmooth = intent?.getStringExtra(EXTRA_BGA_SMOOTH) ?: "0"
         nativeSetenv("EMOTIONALSENSE_BGA_SMOOTH", bgaSmooth)
@@ -217,6 +264,12 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         inputManager?.unregisterInputDeviceListener(this)
         inputManager = null
         super.onDestroy()
+        // A dump route ended (the game ran its frames and exited, or it was cancelled): say so, and end this
+        // process so that the next route starts the game from nothing.
+        dumpOut?.let {
+            java.io.File(it, DUMP_FINISHED).writeText("ok\n")
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
     }
 
     override fun onInputDeviceAdded(deviceId: Int) {
@@ -262,9 +315,19 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
     }
 
     override fun getArguments(): Array<String> {
+        if (dumpOut != null) {
+            return arrayOf("--data", intent?.getStringExtra(EXTRA_DUMP_DATA) ?: filesDir.absolutePath,
+                "--renderer", "vulkan", "--internal-scale", "1",
+                "--frames", (intent?.getIntExtra(EXTRA_DUMP_FRAMES, 600) ?: 600).toString())
+        }
         val renderer = intent?.getStringExtra(EXTRA_RENDERER) ?: "vulkan"
         val internalScale = intent?.getStringExtra(EXTRA_INTERNAL_SCALE) ?: "auto"
         val texFilter = intent?.getStringExtra(EXTRA_TEX_FILTER) ?: "auto"
+        val presentFilter = intent?.getStringExtra(EXTRA_PRESENT_FILTER) ?: "sharp"
+        val aa = intent?.getStringExtra(EXTRA_AA) ?: "off"
+        val texUpscale = intent?.getStringExtra(EXTRA_TEX_UPSCALE) ?: "off"
+        val highFps = intent?.getStringExtra(EXTRA_HIGH_FPS) ?: "auto"
+        val highFpsEffects = intent?.getStringExtra(EXTRA_HIGH_FPS_EFFECTS) ?: "on"
         val confirm = intent?.getStringExtra(EXTRA_CONFIRM) ?: "auto"
         val fever = intent?.getStringExtra(EXTRA_FEVER) ?: "respect"
         val speed = intent?.getStringExtra(EXTRA_SPEED) ?: "respect"
@@ -276,6 +339,11 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "--data", filesDir.absolutePath,
             "--renderer", renderer,
             "--tex-filter", texFilter,
+            "--present-filter", presentFilter,
+            "--aa", aa,
+            "--tex-upscale", texUpscale,
+            "--high-fps", highFps,
+            "--high-fps-effects", highFpsEffects,
             "--confirm", confirm,
             "--fever", fever,
             "--speed", speed,

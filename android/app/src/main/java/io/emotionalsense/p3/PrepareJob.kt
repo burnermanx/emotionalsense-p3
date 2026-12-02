@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * progress here and attaches to it. While a job runs, PrepareService keeps the process in the foreground.
  */
 object PrepareJob {
-    enum class Kind { PREPARE, INSTALL }
+    enum class Kind { PREPARE, INSTALL, TEXPACK }
 
     interface Listener {
         fun onLog(line: String)
@@ -67,7 +67,7 @@ object PrepareJob {
     }
 
     /**
-     * Runs `work` on its own thread as the one job of this kind. A PREPARE job ends when `work` returns; an
+     * Runs `work` on its own thread as the one job of this kind. A PREPARE or TEXPACK job ends when `work` returns; an
      * INSTALL job ends when the installer reports (or `work` throws). False when a job already runs.
      */
     @Synchronized
@@ -86,10 +86,10 @@ object PrepareJob {
                 work(app)
             } catch (t: Throwable) {
                 failed = true
-                log(if (k == Kind.INSTALL) "Install error: ${t.message}" else "ERROR: ${t.message}")
+                log(if (k == Kind.INSTALL) "Install error: ${t.message}" else if (t is TexPack.Cancelled) "Cancelado." else "ERROR: ${t.message}")
                 t.printStackTrace()
             } finally {
-                if (k == Kind.PREPARE || failed) finish(app)
+                if (k != Kind.INSTALL || failed) finish(app)
             }
         }.start()
         return true

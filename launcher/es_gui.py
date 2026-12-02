@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import re
 import os
 import queue
 import subprocess
@@ -35,9 +36,14 @@ from PIL import Image, ImageDraw  # noqa: E402
 
 W, H = th.W, th.H
 PAD_POLL_MS = 8          # pad polled ~120 Hz: a press is seen well inside one 60 Hz frame
-SCALES = ["auto", "1", "2", "3", "4"]
+SCALES = ["auto", "native", "1", "2", "3", "4", "5", "6", "7", "8"]
 RENDERERS = ["auto", "vulkan", "software"]
 KEY_TRIMS = ["default", "0", "256", "512", "1024"]
+
+
+def es_texpack_model(cfg: dict) -> str:
+    import es_texpack
+    return es_texpack.wanted_model(cfg)
 
 
 def short_path(p: Path, width_px: int, ui=None, size: int = 19) -> str:
@@ -76,6 +82,17 @@ def open_folder(p: Path) -> None:
                          env=es_env.child_env())
 
 
+# The option tabs (round 41e): name, rows. LB/RB and LT/RT (pad), Q/E or Ctrl+Tab (keyboard) switch.
+OPTION_TABS = (
+    ("video", ("scale", "present_filter", "aa", "start_mode", "refresh", "vrr", "high_fps", "high_fps_effects",
+               "bga_smooth", "renderer")),
+    ("textures", ("texpack", "texpack_model", "tex_upscale")),
+    ("controls", ("confirm", "button_style", "triggers_2t", "key_trim")),
+    ("rules", ("speed", "score", "fever", "unlock", "unlock_items", "update")),
+    ("general", ("language", "restore")),
+)
+
+
 class Ui:
     """State and drawing, no Tk."""
 
@@ -89,7 +106,8 @@ class Ui:
         self.cfg = es_main.load_config(data)
         es_i18n.set_language(self.cfg["language"])
         self.screen = "setup"
-        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0}
+        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0}
+        self.tab = 0                        # options tab (index in OPTION_TABS)
         self.iso: Optional[Path] = None
         self.iso_status = ("", "")          # (kind ok|err|"", text)
         self.message = ""
@@ -104,6 +122,7 @@ class Ui:
         self.cancel_flag = False
         self.tp_state = "confirm"           # texpack screen: confirm, working, done
         self.tp_text = ""
+        self.tp_mode = "build"              # "build": the whole pack; "queue": only the textures the game queued
 
     # -- assets ---------------------------------------------------------------
 
@@ -133,9 +152,11 @@ class Ui:
         f = th.font_for(es_i18n.language(), size)
         lines, cur = [], ""
         cjk = es_i18n.language() in ("ja", "ko")
-        tokens = list(s) if (cjk and " " not in s) else s.split(" ")
+        width -= 40 if cjk else 0            # the slanted CJK type leans out of its box
+        # CJK text breaks anywhere, but a Latin word or a number stays whole (spaces are kept as characters)
+        tokens = re.findall(r"[A-Za-z0-9_.,:;%/+\-()\[\]]+|.", s) if cjk else s.split(" ")
         for tok in tokens:
-            trial = cur + ("" if cjk and " " not in s else (" " if cur else "")) + tok
+            trial = cur + ("" if cjk else " " if cur else "") + tok
             if f.getlength(trial) <= width or not cur:
                 cur = trial
             else:
@@ -319,12 +340,24 @@ class Ui:
             return es_version.VERSION
 
     def options_rows(self):
+        """The rows of the current tab."""
+        keys = OPTION_TABS[self.tab][1]
+        every = {r[0]: r for r in self.all_option_rows()}
+        return [every[k] for k in keys]
+
+    def all_option_rows(self):
         c = self.cfg
         on = lambda v: t("options.on") if v else t("options.off")  # noqa: E731
         lang = c["language"]
         rows = [
             ("language", t("options.language"), t("options.auto") if lang == "auto" else es_i18n.NAMES[lang]),
-            ("scale", t("options.scale"), t("options.auto") if c["scale"] == "auto" else f"{c['scale']}x"),
+            ("scale", t("options.scale"), t("options.auto") if c["scale"] == "auto" else c["scale"] if c["scale"] == "native" else f"{c['scale']}x"),
+            ("present_filter", t("options.present"), t("options.present." + str(c.get("present_filter", "sharp")))),
+            ("aa", t("options.aa"), t("options.aa." + str(c.get("aa", "off")))),
+            ("tex_upscale", t("options.tex_upscale"), t("options.tex_upscale." + str(c.get("tex_upscale", "off")))),
+            ("high_fps", t("options.high_fps"), t("options." + str(c.get("high_fps", "auto")))),
+            ("high_fps_effects", t("options.high_fps_effects"), on(c.get("high_fps_effects", "on") == "on")),
+            ("vrr", t("options.vrr"), t("options." + str(c.get("vrr", "auto")))),
             ("unlock", t("options.unlock"), on(c["unlock"])),
             ("unlock_items", t("options.items"), on(c["unlock_items"])),
             ("key_trim", t("options.key_trim"), t("options.auto") if c["key_trim"] == "default" else str(c["key_trim"])),
@@ -341,8 +374,8 @@ class Ui:
             ("renderer", t("options.renderer"), t("options.auto") if c["renderer"] == "auto" else c["renderer"]),
             ("restore", t("options.restore"), ""),
         ]
-        if self._tp().ENABLED:                        # experimental, hidden unless ES_TEXPACK_PROTO=1
-            rows.insert(5, ("texpack", t("options.texpack"), self.texpack_label()))
+        rows.append(("texpack", t("options.texpack"), self.texpack_label()))
+        rows.append(("texpack_model", t("options.texpack_model"), t("options.texpack_model." + es_texpack_model(c))))
         return rows
 
     def confirm_label(self) -> str:
@@ -361,9 +394,14 @@ class Ui:
         import es_texpack
         if not es_texpack.platform_key():
             return t("options.texpack.na")
-        if not es_texpack.pack_built(self.data):
-            return t("options.texpack.build")
-        return t("options.texpack.on" if self.cfg.get("texpack") == "on" else "options.texpack.off")
+        if not es_texpack.pack_built(self.data) or es_texpack.needs_rebuild(self.data, self.cfg):
+            return t("options.texpack.notbuilt", minutes=es_texpack.estimate_minutes(es_texpack_model(self.cfg)))
+        state = t("options.texpack.on" if self.cfg.get("texpack") == "on" else "options.texpack.off")
+        n = es_texpack.queue_count(self.data)
+        if n:
+            return t("options.texpack.new", state=state, count=n)
+        c = es_texpack.convert_count(self.data)
+        return t("options.texpack.convert", state=state, count=c) if c else state
 
     def update_label(self) -> str:
         n = self.es_prepare.update_status(self.data)
@@ -371,29 +409,55 @@ class Ui:
             return t("options.update.none")
         return t("options.update.on" if self.cfg.get("update", True) else "options.update.off", count=n)
 
+    def _tab_bar(self, img, y=140):
+        """The tab names with the shoulder/trigger symbols of the controller in use at both ends."""
+        import es_buttons
+        d = ImageDraw.Draw(img)
+        left, right = es_buttons.tab_pills(self.button_style())
+        x = 32
+        pill = lambda a, b: self.text(f"{a}/{b}", 15, th.WHITE, kind="title", slant=0.0)  # noqa: E731
+        for lab in (left,):
+            im = pill(*lab)
+            d.rounded_rectangle([x, y + 2, x + im.width + 14, y + 26], radius=6, fill=(16, 16, 16), outline=(90, 90, 90))
+            img.alpha_composite(im, (x + 7, y + 14 - im.height // 2))
+            x += im.width + 14 + 18
+        for i, (name, _) in enumerate(OPTION_TABS):
+            cur = i == self.tab
+            im = self.text(t("options.tab." + name), 20, th.WHITE if cur else th.DIM)
+            img.alpha_composite(im, (x, y + 2))
+            if cur:
+                d.rectangle([x, y + 28, x + im.width, y + 30], fill=th.LIME)
+            x += im.width + 26
+        im = pill(*right)
+        d.rounded_rectangle([x - 8, y + 2, x + im.width + 6, y + 26], radius=6, fill=(16, 16, 16), outline=(90, 90, 90))
+        img.alpha_composite(im, (x - 1, y + 14 - im.height // 2))
+        keys = self.text("Q / E   Ctrl+Tab", 14, th.DIM)
+        img.alpha_composite(keys, (W - 24 - keys.width, y + 8))
+
     def draw_options(self, img):
         self._title(img, "OPTIONS", "GAME ", "OPTIONS", th.MAGENTA)
+        self._tab_bar(img)
         a = self.assets()
         rows = self.options_rows()
         c_lang = self.cfg["language"] if self.cfg["language"] in es_i18n.LANGS else None
-        y0 = 160
-        step = min(32, 290 // len(rows))
-        fs = 24 if step >= 30 else max(13, step - 4)         # many rows: smaller type, no overlap
+        y0 = 192
+        step = min(34, 250 // len(rows))
+        fs = 24 if step >= 30 else max(13, step - 4)
         for i, (key, label, val) in enumerate(rows):
             y = y0 + i * step
             if i == self.sel["options"]:
-                band = a["band"].resize((700, a["band"].height - 6))
+                band = a["band"].resize((848, a["band"].height - 6))
                 img.alpha_composite(band, (32, y - 14))
             col = th.WHITE if i == self.sel["options"] else th.DIM
             img.alpha_composite(self.text(label, fs, col), (56, y - 2))
             if val:
                 v = self.text(val, fs, th.LIME if i == self.sel["options"] else th.DIM,
                               lang=c_lang if key == "language" else None)
-                img.alpha_composite(v, (700 - v.width - 28, y - 2))
+                img.alpha_composite(v, (860 - v.width - 28, y - 2))
                 if i == self.sel["options"]:
                     d = ImageDraw.Draw(img)
-                    d.polygon([(700 - v.width - 52, y + 12), (700 - v.width - 40, y + 4), (700 - v.width - 40, y + 20)], fill=th.WHITE)
-                    d.polygon([(710, y + 4), (710, y + 20), (722, y + 12)], fill=th.WHITE)
+                    d.polygon([(860 - v.width - 52, y + 12), (860 - v.width - 40, y + 4), (860 - v.width - 40, y + 20)], fill=th.WHITE)
+                    d.polygon([(870, y + 4), (870, y + 20), (882, y + 12)], fill=th.WHITE)
         key = rows[self.sel["options"]][0]
         hint = (t("options.hint_unlock") if key in ("unlock", "unlock_items")
                 else self.confirm_hint() if key == "confirm"
@@ -405,8 +469,15 @@ class Ui:
                 else t("options.hint_speed") if key == "speed"
                 else t("options.hint_startmode") if key == "start_mode"
                 else t("options.hint_bga") if key == "bga_smooth"
-                else t("options.hint_texpack", size=self._tp().download_size_mb(), minutes=self._tp().ESTIMATE_MINUTES)
-                if key == "texpack"
+                else t("options.hint_present") if key == "present_filter"
+                else t("options.hint_aa") if key == "aa"
+                else t("options.hint_tex_upscale") if key == "tex_upscale"
+                else t("options.hint_high_fps") if key == "high_fps"
+                else t("options.hint_high_fps_effects") if key == "high_fps_effects"
+                else t("options.hint_vrr") if key == "vrr"
+                else t("options.hint_texpack", size=self._tp().download_size_mb(es_texpack_model(self.cfg)),
+                       minutes=self._tp().estimate_minutes(es_texpack_model(self.cfg))) if key == "texpack"
+                else t("options.hint_texpack_model") if key == "texpack_model"
                 else t("options.hint_update") if key == "update" else t("options.hint_save"))
         if self.message and key == "update":
             hint = self.message
@@ -416,12 +487,37 @@ class Ui:
             img.alpha_composite(self.text(ln, 15, th.DIM), (56, 447 + j * 18))
         self._footer(img)
 
+    def invite_wanted(self) -> bool:
+        """After the preparation: offer the AI texture pack when it can be made and is not."""
+        import es_texpack
+        return bool(es_texpack.platform_key()) and not es_texpack.pack_built(self.data) and es_texpack.vulkan_present()
+
+    def draw_invite(self, img):
+        self._title(img, "TEXTURES", "HI-RES ", "AI", th.MAGENTA)
+        tp = self._tp()
+        m = es_texpack_model(self.cfg)
+        body = t("invite.body", minutes=tp.estimate_minutes(m), size=tp.download_size_mb(m))
+        lines = [(ln, th.WHITE) for ln in self.wrap(body, 19, 800)]
+        lines += [(ln, th.DIM) for ln in self.wrap(t("invite.note"), 16, 800)]
+        self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines)
+        self._items(img, [(t("invite.now"), True), (t("invite.later"), True)], self.sel["invite"], y0=392, step=52)
+        self._footer(img)
+
     def draw_texpack(self, img):
         self._title(img, "TEXTURES", "HI-RES ", "AI", th.MAGENTA)
         tp = self._tp()
         if self.tp_state == "confirm":
-            lines = [(ln, th.WHITE) for ln in self.wrap(
-                t("texpack.body", size=tp.download_size_mb(), minutes=tp.ESTIMATE_MINUTES), 19, 800)]
+            body = ((t("texpack.body_queue", count=tp.queue_count(self.data)) if tp.queue_count(self.data)
+                     else t("texpack.body_convert", count=tp.convert_count(self.data))) if self.tp_mode == "queue"
+                    else t("texpack.body" if es_texpack_model(self.cfg) == "dat2" else "texpack.body_avideo4",
+                           size=tp.download_size_mb(es_texpack_model(self.cfg)),
+                           minutes=tp.estimate_minutes(es_texpack_model(self.cfg))))
+            if not tp.uses_gpu(es_texpack_model(self.cfg)):
+                body += " " + t("texpack.cpu_warn")
+                if tp.cuda_hint():
+                    body += " " + t("texpack.cuda_hint")
+
+            lines = [(ln, th.WHITE) for ln in self.wrap(body, 19, 800)]
             lines += [(ln, th.DIM) for ln in self.wrap(t("texpack.credits"), 16, 800)]
             self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines, size=19)
             self._items(img, [(t("texpack.start"), True)], 0, y0=400)
@@ -533,7 +629,23 @@ class Ui:
                         self.message = t("main.open_failed", error=str(e))
                 else:
                     host.quit()
+        elif s == "invite":
+            if k in ("up", "down"):
+                self.sel[s] = 1 - self.sel[s]
+            elif k == "ok" and self.sel[s] == 0:
+                self.tab, self.sel["options"] = 1, 0
+                self.tp_state, self.tp_text, self.tp_mode = "working", "", "build"
+                self.progress, self.step, self.cancel_flag = 0.0, "tools", False
+                self.goto("texpack")
+                host.start_texpack()
+            elif k in ("ok", "back"):                # later: the Textures tab has the button
+                self.tab, self.sel["options"] = 1, 0
+                self.goto("options")
         elif s == "options":
+            if k in ("tab_prev", "tab_next"):
+                self.tab = (self.tab + (1 if k == "tab_next" else -1)) % len(OPTION_TABS)
+                self.sel[s] = 0
+                return
             rows = self.options_rows()
             if k == "back":
                 self.goto("play")
@@ -563,17 +675,22 @@ class Ui:
             self.message = ""
             if not es_texpack.platform_key():
                 self.message = t("texpack.unsupported", arch=es_texpack.arch_name())
-            elif not es_texpack.pack_built(self.data):
+            elif not es_texpack.pack_built(self.data) or es_texpack.needs_rebuild(self.data, c) \
+                    or es_texpack.queue_count(self.data) or es_texpack.convert_count(self.data):
+                rebuild = not es_texpack.pack_built(self.data) or es_texpack.needs_rebuild(self.data, c)
                 if not self.es_prepare_ready():
                     self.message = t("texpack.not_ready")
-                elif not es_texpack.vulkan_present():
+                elif rebuild and not es_texpack.vulkan_present():
                     self.message = t("texpack.no_vulkan")
                 else:
                     self.tp_state, self.tp_text = "confirm", ""
+                    self.tp_mode = "build" if rebuild else "queue"
                     self.goto("texpack")
                     return
             else:
                 c["texpack"] = "off" if c.get("texpack") == "on" else "on"
+        elif key == "texpack_model":
+            c[key] = cyc(list(self.es_main.TEXPACK_MODEL_VALUES), es_texpack_model(c))
         elif key == "confirm":
             c["confirm"] = cyc(list(self.es_main.CONFIRM_VALUES), c.get("confirm", "auto"))
             host.set_confirm(self.confirm_mode())
@@ -592,6 +709,18 @@ class Ui:
             c["triggers_2t"] = cyc(list(self.es_main.TRIGGERS_2T_VALUES), str(c.get("triggers_2t", "stick")))
         elif key == "start_mode":
             c["start_mode"] = cyc(list(self.es_main.START_MODE_VALUES), str(c.get("start_mode", "last")))
+        elif key == "present_filter":
+            c[key] = cyc(list(self.es_main.PRESENT_FILTER_VALUES), str(c.get(key, "sharp")))
+        elif key == "aa":
+            c[key] = cyc(list(self.es_main.AA_VALUES), str(c.get(key, "off")))
+        elif key == "tex_upscale":
+            c[key] = cyc(list(self.es_main.TEX_UPSCALE_VALUES), str(c.get(key, "off")))
+        elif key == "high_fps":
+            c[key] = cyc(list(self.es_main.HIGH_FPS_MODES), str(c.get(key, "auto")))
+        elif key == "high_fps_effects":
+            c[key] = cyc(list(self.es_main.HIGH_FPS_VALUES), str(c.get(key, "on")))
+        elif key == "vrr":
+            c[key] = cyc(list(self.es_main.VRR_VALUES), str(c.get(key, "auto")))
         elif key == "bga_smooth":
             c["bga_smooth"] = cyc(list(self.es_main.BGA_VALUES), str(c.get("bga_smooth", "0")))
         elif key == "update":
@@ -696,6 +825,10 @@ class App:
                  "KP_Enter": "ok", "space": "ok", "Escape": "back", "BackSpace": "back"}
         for ks, nm in names.items():
             self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
+        for ks, nm in (("q", "tab_prev"), ("Q", "tab_prev"), ("e", "tab_next"), ("E", "tab_next"),
+                       ("Control-Tab", "tab_next"), ("Control-Shift-Tab", "tab_prev"),
+                       ("Control-ISO_Left_Tab", "tab_prev")):
+            self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         import es_pad
         self.pad = es_pad.Pad(ui.kit)
@@ -783,7 +916,7 @@ class App:
             title=t("welcome.browse"), filetypes=[("ISO / CHD / CSO", "*.iso *.ISO *.chd *.CHD *.cso *.CSO"), ("*", "*")]))
 
     def ask_dir(self):
-        return self._modal(lambda: self.fd.askdirectory(title=t("options.texture_pack")))
+        return self._modal(lambda: self.fd.askdirectory(title=t("options.update")))
 
     def quit(self):
         if self.ui.running and self.ui.running.poll() is None:
@@ -820,7 +953,7 @@ class App:
 
         def work():
             try:
-                self.q.put(("tdone", job.run()))
+                self.q.put(("tdone", job.run_queue() if ui.tp_mode == "queue" else job.run()))
             except es_texpack.Cancelled:
                 self.q.put(("tfail", t("texpack.cancelled")))
             except es_texpack.TexPackError as e:
@@ -870,7 +1003,7 @@ class App:
                     ui.tp_state, ui.tp_text = "failed", v
                 elif kind == "done":
                     ui.message = ""
-                    ui.goto("play")
+                    ui.goto("invite" if ui.invite_wanted() else "play")
                 elif kind == "fail":
                     cancelled = ui.cancel_flag
                     ui.message = t("prepare.cancelled") if cancelled else t("prepare.failed", error=v)
@@ -1031,7 +1164,7 @@ def smoke(data: Path, kit: Path) -> int:
     """Open the real window for a moment and press keys: proves the Tk path
     (PhotoImage, bindings, timer) works. Used by the release checks."""
     app = App(Ui(data, kit))
-    seq = ["Down", "Up", "Down", "Return", "Escape"]
+    seq = ["Down", "Up", "Down", "Return", "e", "Down", "q", "Escape"]
     def press(i=0):
         if i < len(seq):
             app.root.event_generate(f"<{seq[i]}>")
@@ -1075,11 +1208,6 @@ def run_gui(data: Path, kit: Path, jobs: int) -> int:
     return 0
 
 
-def es_texpack_enabled() -> bool:
-    import es_texpack
-    return es_texpack.ENABLED
-
-
 def shots(out: Path, data: Path, kit: Path, langs=None, confirm=None) -> None:
     """Write PNG screenshots of the four screens (no display needed)."""
     out.mkdir(parents=True, exist_ok=True)
@@ -1094,12 +1222,18 @@ def shots(out: Path, data: Path, kit: Path, langs=None, confirm=None) -> None:
         ui.sel["setup"] = 2
         ui.progress, ui.step = 0.42, "recomp"
         ui.message = ""
-        for name in ("setup", "loading", "play", "options") + (("texpack",) if es_texpack_enabled() else ()):
+        sfx = '-' + confirm if confirm else ''
+        for name in ("setup", "loading", "play", "options", "texpack", "invite"):
             ui.screen = name
             ui.prev_img = None
             if name == "options":
-                ui.sel["options"] = 2
-            ui.compose().convert("RGB").save(out / f"{lang}-{name}{'-' + confirm if confirm else ''}.png")
+                for i, (tab, keys) in enumerate(OPTION_TABS):
+                    ui.tab = i
+                    ui.sel["options"] = min(2, len(keys) - 1)
+                    ui.compose().convert("RGB").save(out / f"{lang}-options-{tab}{sfx}.png")
+                ui.tab = 0
+                continue
+            ui.compose().convert("RGB").save(out / f"{lang}-{name}{sfx}.png")
 
 
 if __name__ == "__main__":

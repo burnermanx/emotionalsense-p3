@@ -71,6 +71,11 @@ def main() -> int:
                     "GitHub release, gh-releases-zsync); an empty string leaves it out")
     ap.add_argument("--cache", type=Path, default=L / "assets" / ".cache")
     a = ap.parse_args()
+    try:                    # the window is Tk: a package built by a Python without it opens to a traceback (round 41, local build)
+        import tkinter, tkinter.filedialog  # noqa: F401,E401
+    except ImportError as e:
+        sys.exit(f"build_launcher: this Python has no working tkinter ({e}); the launcher window needs it "
+                 "(Arch: pacman -S tk; Debian/Ubuntu: apt install python3-tk; the python.org installer includes it)")
     out = a.out.resolve()
     work = out.parent / (out.name + "-work")
     shutil.rmtree(out, ignore_errors=True)
@@ -84,13 +89,18 @@ def main() -> int:
     es_icon.write_all(icons)
     gen = L / "assets" / "generated"
     sep = ";" if os.name == "nt" else ":"
+    # the texture-pack builder and the routes that dump textures are our own code (es_texpack.py finds them in the bundle)
+    tp = work / "texpack-src"
+    for src, name in ((ROOT / "texpack", "texpack"), (ROOT / "scripts" / "dump", "dump-routes")):
+        shutil.copytree(src, tp / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     sh(sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--name", NAME,
        "--distpath", work / "dist", "--workpath", work / "build", "--specpath", work,
        "--paths", L, "--add-data", f"{L / 'locales'}{sep}locales",
        "--add-data", f"{gen}{sep}assets/generated",
        "--add-data", f"{icons / 'icon-256.png'}{sep}.",
+       "--add-data", f"{tp / 'texpack'}{sep}texpack", "--add-data", f"{tp / 'dump-routes'}{sep}dump-routes",
        "--hidden-import", "es_gui", "--hidden-import", "es_prepare", "--hidden-import", "es_build",
-       "--hidden-import", "es_portable", "--hidden-import", "es_texpack",
+       "--hidden-import", "es_portable", "--hidden-import", "es_texpack", "--hidden-import", "numpy",
        "--hidden-import", "tkinter.filedialog", "--hidden-import", "es_icon", "--hidden-import", "es_pad", "--hidden-import", "es_chd", "--hidden-import", "es_cso", "--hidden-import", "es_env",
        "--icon", icons / "icon.ico",
        L / "es_main.py")

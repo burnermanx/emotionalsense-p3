@@ -24,10 +24,12 @@
 #include <psprecomp/hle.h>
 #include <psprecomp/module.h>
 #include <psprecomp/render.h>
+#include <psprecomp/tex_compress.h>
 #include <psprecomp/audio_hist.h>
 #include <psprecomp/window.h>
 
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -55,6 +57,9 @@ Java_io_emotionalsense_p3_GameActivity_nativeSetTouchState(
 #include "host_compat.h"
 #include "version.h"
 
+void djmax_install_glyph_rules(void);
+void djmax_write_glyph_keys(const char *data);
+
 void psp_recomp_register(void);   /* in the generated djmax_register.c */
 void psp_trace_watch(uint32_t addr, void (*fn)(uint32_t));   /* psprecomp/dispatch.h */
 void djmax_hle_register(void);    /* in hle_djmax.c */
@@ -65,6 +70,7 @@ extern int djmax_speed_respect;   /* speed.c */
 int djmax_mission_active(void);   /* guest_patches.c */
 void djmax_mode_tick(void);       /* guest_patches.c */
 void djmax_speed_tick(void);      /* speed.c */
+void djmax_hfps_init(void);       /* hfps.c */
 extern int djmax_button_style;    /* buttons.c: 0 auto, 1 playstation, 2 xbox, 3 steamdeck, 4 switch */
 extern int djmax_triggers_stick;
 void djmax_buttons_init(void);
@@ -380,6 +386,12 @@ static void write_renderer_report(const char *data, const char *requested, const
     if (f) { fwrite(buf, 1, n, f); fclose(f); }
 }
 
+#ifdef __ANDROID__
+#define MAX_INTERNAL_SCALE 4   /* phones: memory and fill rate (round 40) */
+#else
+#define MAX_INTERNAL_SCALE 8
+#endif
+
 int main(int argc, char **argv) {
     static char data[1024], elf[1200], ms[1200];
     host_stdio_init();
@@ -388,8 +400,15 @@ int main(int argc, char **argv) {
     const char *renderer = getenv("EMOTIONALSENSE_RENDERER");
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;  /* 0 = auto */
     const char *internal_env = getenv("EMOTIONALSENSE_INTERNAL_SCALE");
-    if (internal_env && *internal_env) internal_scale = atoi(internal_env);  /* "auto" -> 0 */
+    int native = 0;       /* --internal-scale native: the frame is the size of the output's picture (round 42b) */
+    if (internal_env && *internal_env) { internal_scale = atoi(internal_env); native = !strcmp(internal_env, "native"); }  /* "auto" -> 0 */
     const char *tex_filter = getenv("EMOTIONALSENSE_TEX_FILTER");
+    const char *tex_upscale = getenv("EMOTIONALSENSE_TEX_UPSCALE");
+    const char *present_filter = getenv("EMOTIONALSENSE_PRESENT_FILTER");
+    const char *aa_opt = getenv("EMOTIONALSENSE_AA");
+    const char *high_fps = getenv("EMOTIONALSENSE_HIGH_FPS");
+    const char *hf_effects = getenv("EMOTIONALSENSE_HIGH_FPS_EFFECTS");
+    const char *vrr_opt = getenv("EMOTIONALSENSE_VRR");
     const char *unlock_env = getenv("EMOTIONALSENSE_UNLOCK");
     int unlock = !(unlock_env && !strcmp(unlock_env, "0"));
     /* Which face button confirms in menus: circle (the game's own, default) or
@@ -411,6 +430,7 @@ int main(int argc, char **argv) {
     const char *trig_mode = getenv("EMOTIONALSENSE_TRIGGERS_2T");
     const char *confirm = getenv("EMOTIONALSENSE_CONFIRM");   /* NULL/""/"auto" -> follow the system language */
     setvbuf(stdout, NULL, _IOLBF, 0);    /* keep log order intact if the game traps */
+    const char *compress_dir = NULL;     /* --compress-textures <dir>: PNG pack files to BC7 .estx, then exit (round 41g) */
     default_data_dir(data, sizeof data);
     /* An explicit data directory (--data or EMOTIONALSENSE_DATA) is never
      * second-guessed: if it is wrong the run fails instead of falling back to
@@ -423,8 +443,15 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--capture") && i + 1 < argc)  capture_path = argv[++i];
         else if (!strcmp(argv[i], "--renderer") && i + 1 < argc) renderer = argv[++i];
         else if (!strcmp(argv[i], "--fps") && i + 1 < argc)      target_fps = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--internal-scale") && i + 1 < argc) internal_scale = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--internal-scale") && i + 1 < argc) { internal_scale = atoi(argv[++i]); native = !strcmp(argv[i], "native"); }
         else if (!strcmp(argv[i], "--tex-filter") && i + 1 < argc) tex_filter = argv[++i];
+        else if (!strcmp(argv[i], "--tex-upscale") && i + 1 < argc) tex_upscale = argv[++i];
+        else if (!strcmp(argv[i], "--compress-textures") && i + 1 < argc) compress_dir = argv[++i];
+        else if (!strcmp(argv[i], "--present-filter") && i + 1 < argc) present_filter = argv[++i];
+        else if (!strcmp(argv[i], "--aa") && i + 1 < argc) aa_opt = argv[++i];
+        else if (!strcmp(argv[i], "--high-fps") && i + 1 < argc) high_fps = argv[++i];
+        else if (!strcmp(argv[i], "--high-fps-effects") && i + 1 < argc) hf_effects = argv[++i];
+        else if (!strcmp(argv[i], "--vrr") && i + 1 < argc) vrr_opt = argv[++i];
         else if (!strcmp(argv[i], "--confirm") && i + 1 < argc)  confirm = argv[++i];
         else if (!strcmp(argv[i], "--fullscreen") && i + 1 < argc) fullscreen = argv[++i];
         else if (!strcmp(argv[i], "--fever") && i + 1 < argc)    fever = argv[++i];
@@ -439,12 +466,20 @@ int main(int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto] [--tex-filter nearest|linear|auto] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
     if (target_fps >= 0) {
         psp_threadman_set_fps_limit(target_fps);
+    }
+    if (compress_dir) {
+        /* the pack converter: the files the button rules repaint stay PNG (the rules paint RGBA texels) */
+        djmax_install_glyph_rules();
+        int failed = 0;
+        const int n = psp_tex_compress_dir(compress_dir, PSP_TEXFMT_BC7, 0, psp_render_glyph_key, &failed);
+        printf("compressed %d, failed %d\n", n, failed);
+        return n < 0 || failed ? 1 : 0;
     }
     djmax_fever_respect = 1;                      /* the default */
     if (fever && *fever) {
@@ -555,6 +590,7 @@ int main(int argc, char **argv) {
         psp_window_set_overlay_rects(es_overlay_rects);                /* ... and where it reads it */
     }
     psp_io_set_root(data);           /* disc0:/ -> <data>/disc, ms0:/ -> <data>/ms */
+    djmax_write_glyph_keys(data);
     {   /* Optional 1.02 data update: <data>/update/DATA.TPA; EMOTIONALSENSE_UPDATE=0 turns it off. */
         const char *u = getenv("EMOTIONALSENSE_UPDATE");
         static char combined[1200];
@@ -584,7 +620,48 @@ int main(int argc, char **argv) {
         if (fw && *fw) psp_trace_watch((uint32_t)strtoul(fw, NULL, 0), fn_watch_hit);
     }
     if (internal_scale < 0) internal_scale = 0;
-    if (internal_scale > 4) internal_scale = 4;
+    if (internal_scale > MAX_INTERNAL_SCALE) internal_scale = MAX_INTERNAL_SCALE;
+    if (present_filter && *present_filter) {
+        if (!strcmp(present_filter, "nearest")) psp_present_filter = 0;
+        else if (!strcmp(present_filter, "linear")) psp_present_filter = 2;
+        else if (strcmp(present_filter, "sharp"))
+            psp_log("emotionalsense: unknown --present-filter '%s', using sharp\n", present_filter);
+    }
+    int aa = 1;
+    if (aa_opt && *aa_opt) {
+        if (!strcmp(aa_opt, "ssaa2")) aa = 2;
+        else if (!strcmp(aa_opt, "ssaa4")) aa = 4;
+        else if (strcmp(aa_opt, "off"))
+            psp_log("emotionalsense: unknown --aa '%s', using off\n", aa_opt);
+    }
+    /* High fps (round 42): auto|off|on (auto: on for a fixed refresh screen above 62 Hz). EMOTIONALSENSE_HFPS_MENUS=1 also extrapolates what moves steadily outside
+     * the lane (menus), see docs/high-fps.md. The renderer refuses it without the direct present. */
+    if (!high_fps || !*high_fps) high_fps = "auto";
+    else if (strcmp(high_fps, "on") && strcmp(high_fps, "off") && strcmp(high_fps, "auto")) {
+        psp_log("emotionalsense: unknown --high-fps '%s', using auto\n", high_fps);
+        high_fps = "auto";
+    }
+    {
+        if (!strcmp(high_fps, "on") || !strcmp(high_fps, "auto")) {
+            const char *hm = getenv("EMOTIONALSENSE_HFPS_MENUS");
+            psp_render_high_fps = hm && *hm && *hm != '0' ? 2 : 1;
+            if (!strcmp(high_fps, "auto")) psp_render_high_fps = -psp_render_high_fps;   /* the window thread decides (window.c) */
+            djmax_hfps_init();
+            /* the HUD effects (judgment, combo) drawn between two frames, one frame late: on unless asked off */
+            psp_render_high_fps_effects = 1;
+            if (hf_effects && *hf_effects) {
+                if (!strcmp(hf_effects, "off")) psp_render_high_fps_effects = 0;
+                else if (strcmp(hf_effects, "on"))
+                    psp_log("emotionalsense: unknown --high-fps-effects '%s', using on\n", hf_effects);
+            }
+        }
+    }
+    /* Variable refresh rate (round 42d): auto detects where the platform says so (psprecomp window.c) */
+    if (vrr_opt && *vrr_opt) {
+        if (!strcmp(vrr_opt, "on")) psp_render_vrr = 1;
+        else if (!strcmp(vrr_opt, "off")) psp_render_vrr = 0;
+        else if (strcmp(vrr_opt, "auto")) psp_log("emotionalsense: unknown --vrr '%s', using auto\n", vrr_opt);
+    }
     psp_render_scale = internal_scale ? internal_scale : 1;
     /* EMOTIONALSENSE_SUBPIXEL=0|1: keep the fractional lane positions above 1x
      * (default on; 0 = the original rounding, for comparing). */
@@ -601,6 +678,11 @@ int main(int argc, char **argv) {
             else if (strcmp(bs, "0") && strcmp(bs, "off"))
                 psp_log("emotionalsense: unknown EMOTIONALSENSE_BGA_SMOOTH '%s', using 0\n", bs);
         }
+    }
+    /* Real-time upscale of the textures the pack has no file for (round 41); off by default, the pack always comes first */
+    if (tex_upscale && *tex_upscale) {
+        if (!strcmp(tex_upscale, "lanczos")) psp_render_tex_upscale = 1;
+        else if (strcmp(tex_upscale, "off")) psp_log("emotionalsense: unknown --tex-upscale '%s', using off\n", tex_upscale);
     }
     if (tex_filter && *tex_filter) {
         if (!strcmp(tex_filter, "nearest"))    psp_render_tex_filter = 0;
@@ -641,14 +723,50 @@ int main(int argc, char **argv) {
     if (!internal_scale) {
         int h = psp_window_height();
         int n = h > 0 ? (h + 271) / 272 : 1;
-        psp_render_scale = n < 1 ? 1 : n > 4 ? 4 : n;
+        psp_render_scale = n < 1 ? 1 : n > MAX_INTERNAL_SCALE ? MAX_INTERNAL_SCALE : n;
+#ifndef __ANDROID__
+        /* Native: the frame is the size of the output's picture (the aspect fitted in it), not a whole multiple of 480x272.
+         * The renderer uses it only on the direct present; elsewhere the whole number above stands. */
+        int ow = 0, oh = 0;
+        if (native && psp_window_output_size(&ow, &oh)) {
+            double f = (double)ow / 480.0 < (double)oh / 272.0 ? (double)ow / 480.0 : (double)oh / 272.0;
+            if (f > MAX_INTERNAL_SCALE) f = MAX_INTERNAL_SCALE;
+            if (f >= 1.0) {
+                psp_render_native_w = (int)(480.0 * f + 0.5);
+                psp_render_native_h = (int)(272.0 * f + 0.5);
+                psp_render_scale = (int)ceil(f - 1e-9);
+                aa = 1;
+            }
+        }
+#endif
     }
+    /* Supersampling draws at output scale x factor and shows it reduced; where the cap does not leave
+     * room for the whole factor, a smaller one (or none) is used. */
+    while (aa > 1 && psp_render_scale * aa > MAX_INTERNAL_SCALE) aa /= 2;
+    psp_render_aa = aa;
+    psp_render_scale *= aa;
 
     {
         static char env_text[8192];
         rep_snapshot_env(env_text, sizeof env_text);
         const char *asked = renderer && *renderer ? renderer : "auto";
         psp_report_clear();
+        if (!strcmp(psp_render_current()->name, "software")) { psp_render_scale = 1; psp_render_aa = 1; }
+        if (strcmp(psp_render_current()->name, "vulkan")) psp_render_native_w = psp_render_native_h = 0;
+        if (psp_render_high_fps && strcmp(psp_render_current()->name, "vulkan")) {
+            psp_report("high fps: off (the %s renderer cannot draw extra frames)\n", psp_render_current()->name);
+            psp_render_high_fps = 0;
+            psp_render_high_fps_effects = 0;
+        }
+        psp_report("present: filter %s, aa %s (draws at %dx, shown at %dx)\n",
+                   psp_present_filter == 0 ? "nearest" : psp_present_filter == 2 ? "linear" : "sharp",
+                   psp_render_aa == 4 ? "ssaa4" : psp_render_aa == 2 ? "ssaa2" : "off",
+                   psp_render_scale, psp_render_scale / psp_render_aa);
+        if (psp_render_tex_upscale && strcmp(psp_render_current()->name, "vulkan")) {
+            psp_report("tex upscale: off (the %s renderer does not use it)\n", psp_render_current()->name);
+            psp_render_tex_upscale = 0;
+        } else if (psp_render_tex_upscale) psp_report("tex upscale: lanczos 4x on a helper thread for textures that return and have no pack file\n");
+        psp_window_report_modes();      /* vrr and the --high-fps auto decision, resolved when the window started */
         psp_ge_set_async(1);   /* the GE runs beside the game, as on the PSP (EMOTIONALSENSE_GE_ASYNC=0: synchronous) */
         if (psp_render_current()->init(480, 272) != 0) {
             const char *failed = psp_render_current()->name;
@@ -668,6 +786,7 @@ int main(int argc, char **argv) {
                 psp_report("render: the software renderer draws at 1x; internal scale %d ignored\n", psp_render_scale);
                 psp_render_scale = 1;
             }
+            psp_render_aa = 1;
             write_renderer_report(data, asked, !strcmp(failed, "vulkan") ? "software-fallback (vulkan did not start)" : "software-fallback", env_text);
         } else {
             write_renderer_report(data, asked, psp_render_current()->name, env_text);
@@ -675,6 +794,8 @@ int main(int argc, char **argv) {
     }
     psp_out("EmotionalSense-P3-game %s (psprecomp %s)\n",
            EMOTIONALSENSE_VERSION_FULL, EMOTIONALSENSE_PSPRECOMP);
+    psp_out("present: filter %s, aa %s\n", psp_present_filter == 0 ? "nearest" : psp_present_filter == 2 ? "linear" : "sharp",
+            psp_render_aa == 4 ? "ssaa4" : psp_render_aa == 2 ? "ssaa2" : "off");
     psp_out("render: %s, internal scale %d, subpixel lane %s, bga smooth %s\n",
            psp_render_current()->name, psp_render_scale,
            psp_render_subpixel && psp_render_scale > 1 ? "on" : "off",
@@ -867,6 +988,7 @@ int main(int argc, char **argv) {
     psp_ge_dump_stats(psp_log_stream());
     psp_tex_dump_report(psp_log_stream());
     psp_tex_pack_report(psp_log_stream());
+    psp_tex_upscale_report(psp_log_stream());
     psp_hle_dump_counts(psp_log_stream(), 40);
     {
         const char *vram = getenv("EMOTIONALSENSE_DUMP_VRAM");

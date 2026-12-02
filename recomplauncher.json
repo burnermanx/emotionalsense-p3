@@ -25,7 +25,16 @@
     "args": ["--prepare", "--progress-lines", "--iso={input:game}", "--data", "{data}"],
     "label": "Recompiling the game for this computer from your disc",
     "done": ["{data}/prepared.json"],
-    "keeps_copy": true
+    "keeps_copy": true,
+    "options": [
+      {
+        "id": "ai_pack",
+        "label": "Build the AI texture pack (downloads about 120 MB of tools, takes about 15 minutes)",
+        "note": "Made on this computer from your disc with the quality chosen in Settings (Standard by default). It is optional and not needed to play; you can also build it later with --build-textures.",
+        "args": ["--build-textures"],
+        "license": { "name": "Real-ESRGAN, BSD-3-Clause", "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE" }
+      }
+    ]
   },
   "saves": [
     "{data}/ms/PSP/SAVEDATA",
@@ -141,9 +150,90 @@
         { "label": "1x", "set": { "scale": "\"1\"" } },
         { "label": "2x", "set": { "scale": "\"2\"" } },
         { "label": "3x", "set": { "scale": "\"3\"" } },
-        { "label": "4x", "set": { "scale": "\"4\"" } }
+        { "label": "4x", "set": { "scale": "\"4\"" } },
+        { "label": "5x", "set": { "scale": "\"5\"" } },
+        { "label": "6x", "set": { "scale": "\"6\"" } },
+        { "label": "7x", "set": { "scale": "\"7\"" } },
+        { "label": "8x", "set": { "scale": "\"8\"" } }
       ],
       "defaults": { "scale": "\"auto\"" }
+    },
+    {
+      "id": "present_filter", "label": "Picture filter", "group": "Video",
+      "help": "How the picture is scaled to your screen. Sharp keeps pixels crisp without uneven columns; Nearest is plain pixels; Linear is smooth.",
+      "choices": [
+        { "label": "Sharp", "set": { "present_filter": "\"sharp\"" } },
+        { "label": "Nearest", "set": { "present_filter": "\"nearest\"" } },
+        { "label": "Linear", "set": { "present_filter": "\"linear\"" } }
+      ],
+      "defaults": { "present_filter": "\"sharp\"" }
+    },
+    {
+      "id": "aa", "label": "Anti-aliasing", "group": "Video",
+      "help": "Draws at 2x or 4x the resolution and shrinks it, smoothing jagged edges. Costs graphics power.",
+      "choices": [
+        { "label": "Off", "set": { "aa": "\"off\"" } },
+        { "label": "2x", "set": { "aa": "\"ssaa2\"" } },
+        { "label": "4x", "set": { "aa": "\"ssaa4\"" } }
+      ],
+      "defaults": { "aa": "\"off\"" }
+    },
+    {
+      "id": "tex_upscale", "label": "Texture upscale", "group": "Video",
+      "help": "Enlarges textures 4x with a Lanczos filter on a helper thread, for the ones that have no file in the texture pack. Sharper edges at the price of memory (about 2.5 MB of graphics memory per texture). A texture pack, when there is one, always wins. Needs Vulkan.",
+      "choices": [
+        { "label": "Off", "set": { "tex_upscale": "\"off\"" } },
+        { "label": "Lanczos 4x", "set": { "tex_upscale": "\"lanczos\"" } }
+      ],
+      "defaults": { "tex_upscale": "\"off\"" }
+    },
+    {
+      "id": "texpack", "label": "AI texture pack", "group": "Video",
+      "help": "Draws the game's textures at 4x from a pack the AI model makes on your computer from your own disc; nothing is downloaded ready-made. Make it with the 'Build the AI texture pack' tick when you set the game up, or later by running EmotionalSense-P3 --build-textures --data <the game's data folder>. Needs Vulkan.",
+      "choices": [
+        { "label": "Off", "set": { "texpack": "\"off\"" } },
+        { "label": "On", "set": { "texpack": "\"on\"" } }
+      ],
+      "defaults": { "texpack": "\"off\"" }
+    },
+    {
+      "id": "texpack_model", "label": "AI pack quality", "group": "Video",
+      "when": { "texpack": "\"on\"" },
+      "help": "Standard (avideo4): small model, any Vulkan graphics card, about 15 minutes. Maximum (TextureDAT2): sharper, needs an NVIDIA or Windows DirectML GPU to be bearable. Applies the next time the pack is built (the tick at setup, or --build-textures).",
+      "choices": [
+        { "label": "Standard (avideo4)", "set": { "texpack_model": "\"avideo4\"" } },
+        { "label": "Maximum (TextureDAT2)", "set": { "texpack_model": "\"dat2\"" } }
+      ],
+      "defaults": { "texpack_model": "\"avideo4\"" }
+    },
+    {
+      "id": "high_fps", "label": "High frame rate", "group": "Video",
+      "help": "Draws extra frames between the game's own 60 per second so notes and menus move smoothly on a 75 to 240 Hz screen. Timing and score do not change. Needs Vulkan. Automatic turns it on for a fixed refresh screen above 62 Hz and leaves it off on a 60 Hz or VRR screen.",
+      "choices": [
+        { "label": "Automatic", "set": { "high_fps": "\"auto\"" } },
+        { "label": "Off", "set": { "high_fps": "\"off\"" } },
+        { "label": "On", "set": { "high_fps": "\"on\"" } }
+      ],
+      "defaults": { "high_fps": "\"auto\"" }
+    },
+    {
+      "id": "high_fps_effects", "label": "High frame rate: effects", "group": "Video",
+      "help": "With High frame rate on: judgment, combo and other effects that grow, move or fade are drawn smoothly between frames too, about one frame (17 ms) late. The notes are not delayed.",
+      "choices": [
+        { "label": "On", "set": { "high_fps_effects": "\"on\"" } },
+        { "label": "Off", "set": { "high_fps_effects": "\"off\"" } }
+      ],
+      "defaults": { "high_fps_effects": "\"on\"" }
+    },
+    {
+      "id": "vrr", "label": "Variable refresh rate (VRR)", "group": "Video",
+      "help": "For FreeSync / G-Sync screens with VRR on in the system: each game frame is shown when it is ready, none repeated. Automatic detects it where the system says so (GNOME on Linux); On says it is; Off treats the screen as fixed.",
+      "choices": [
+        { "label": "Automatic", "set": { "vrr": "\"auto\"" } },
+        { "label": "On", "set": { "vrr": "\"on\"" } },
+        { "label": "Off", "set": { "vrr": "\"off\"" } }
+      ],
+      "defaults": { "vrr": "\"auto\"" }
     },
     {
       "id": "start_mode", "label": "Start in", "group": "Video",

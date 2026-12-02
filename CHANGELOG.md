@@ -10,6 +10,137 @@ build the rest from your own disc.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+Highlights for players:
+
+- **High frame rate** by extrapolation, automatic (on for a fixed refresh screen above 62 Hz, off on 60 Hz or VRR screens), with the notes
+  and lanes drawn where they will be when the frame reaches the screen.
+- **Sharper picture**: final filter `sharp` by default, anti-aliasing by supersampling (SSAA 2x/4x), internal scale up to 8x on PC, and a
+  real-time Lanczos texture upscale.
+- **AI texture pack**: made on your machine from your own disc (also on the phone), `avideo4` by default and the "Maximum" profile
+  (TextureDAT2); stored compressed (BC7 on PC, ASTC on Android), loaded in the background so the game starts in seconds.
+- **Launcher and Android app with options in tabs**, usable with the gamepad (LB/RB or LT/RT).
+- **RecompLauncher**: the AI texture pack settings (on/off, quality) and an optional "Build the AI texture pack" tick at setup.
+- **Fix**: the song list panel and PLAY MODE SELECT dim no longer turn red, green or grey with Xbox letters.
+
+### Added
+
+- `scripts/measure_opening_ppsspp.py` (round 44): frame cadence of the opening in PPSSPP, in a throw-away profile, to compare with `EMOTIONALSENSE_TRACE_VBDT`. It showed that PPSSPP has the same long frames in the opening's stream change as we do (the game's own waits), so the scheduler was not changed.
+- **The texture pack no longer holds the game back** (round 41g). The pack was decoded on one thread before the first frame (28 s on the Zenfone
+  Max Pro M1 with 263 textures, 5.7 s on a PC). Now helper threads (`EMOTIONALSENSE_PACK_THREADS`, 3, low priority) read it while the
+  game already runs on the original textures; each texture changes to its pack version when its file is ready, the render thread never
+  waits, a file the game asked for goes first, and a file that becomes ready during a song waits for the next scene. Measured: Zenfone
+  launch to first picture 28.2 s to 2.2 s, PC 5.8 s to 0.35 s.
+- **Compressed pack files** (`<key>.estx`): BC7 on the PC (our own encoder, no third-party code) and ASTC 4x4 on the phone (ARM's astcenc
+  5.7.1, Apache-2.0, pinned sha256, fast preset), uploaded to the GPU as they are. A quarter of the memory (phone: process 804 to 324 MiB, pack
+  in RAM 670 to 202 MiB; PC pack 683 to 199 MiB), nothing to decode (pack ready 8.6 s to 1.3 s on the phone, 1.8 s to 0.14 s on the PC), a bit less
+  on disk (PC 182 to 174 MiB, phone 250 to 174 MiB), picture within 42 to 48 dB PSNR of the PNG pack. The PC launcher compresses after every
+  build and offers "convert" for a pack of PNG files (Options row, `--build-textures`); on Android the model's output is written as ASTC directly and
+  the Textures tab has a "Converter pacote" button for an older pack (and for a BC7 pack copied from a PC). Packs of PNG files still work; nothing
+  is converted behind your back. The textures the button rules repaint stay PNG. `EmotionalSense-P3-game --compress-textures <dir>`,
+  `EMOTIONALSENSE_TEX_COMPRESSED=0`. docs/tex-upscale.md has the numbers.
+- **Options in tabs** (PC launcher and Android app): Video, Textures, Controls, Game rules, General. Tabs switch with LB/RB **or** LT/RT on a
+  controller (the labels follow the style of the controller in use: L1/L2, LB/LT, L/ZL), Q/E or Ctrl+Tab on a keyboard, and by touch on
+  Android. The unused `options.texture_pack` string (it titled the 1.02-update folder dialog) is gone. CJK text now wraps at any character
+  while keeping Latin words whole.
+- The texture dump runs its routes side by side on the PC (`ES_DUMP_JOBS`, default one game process per 4 threads, at most 4): 125 s to 37 s, same textures.
+- **The AI texture pack is optional and explicit.** At the end of Preparing (PC) or when the game is ready (Android) the launcher asks "Build now
+  or later?" with the time estimated for the machine and the note that it can be cancelled and continued; "Later" goes to the Textures tab, which
+  shows "Not built (N min)" with the button.
+- The AI texture pack defaults to **avideo4** (Real-ESRGAN `realesr-animevideov3`, the small SRVGGNet Compact model, BSD-3-Clause) through
+  the official `realesrgan-ncnn-vulkan` (pinned URL and sha256, downloaded on demand): any Vulkan GPU (NVIDIA, AMD, Intel, Steam Deck),
+  every texture with one model, 286 textures upscaled in about 100 s on an RTX 3060 and 203 MiB on disk. TextureDAT2 through ONNX Runtime
+  (CUDA 13 on Linux, DirectML on Windows, else the processor with the warning) stays as the Options row "AI texture quality": Maximum
+  (`texpack_model` in `launcher.json`). A pack is made with one model (the marker records it); changing the model rebuilds the pack, and the
+  growing-cache queue is upscaled with the pack's own model. Both launcher paths pad every texture with a reflected border: the Real-ESRGAN
+  tool alone turns textures a few pixels high (the 1x1, 4x4 and 64x8 plain fills) into black.
+- **Android: the pack is made on the phone** (card "Texturas de IA"): the game runs the dump routes headless on a scratch copy of the save
+  (a foreground service with a progress notification; keep the app open and the screen on, each route is a fresh game process), then
+  `libes_texup.so` (our `android/texup/es_texup.cpp` with ncnn 20261020, CPU, BSD-3-Clause) writes the 4x textures into `files/textures`;
+  the textures the game queues afterwards are processed the same way. Measured on a Zenfone Max Pro M1: 263 textures, dump 2553 s + upscale 593 s = 52 min, 251 MiB. Resumable and cancellable. The APK carries the 1.2 MB model, never
+  anything from the game. `scripts/android_build_texup.sh` builds it (run after `android_build_deps.sh`).
+- AI texture pack in the launcher, no longer hidden (`ES_TEXPACK_PROTO` is gone; Options row "AI high-res textures", `--build-textures`).
+  Interface and track textures go through TextureDAT2 (CC BY 4.0) with ONNX Runtime, illustrations through waifu2x. Everything is
+  downloaded on demand with a pinned sha256 (waifu2x, the ONNX Runtime wheel, the model from its author's release) and built on your
+  machine from your disc. ONNX Runtime uses CUDA when the system has CUDA 13 and cuDNN 9 (Linux; the pinned PyPI wheel is a CUDA 13 build, and with an NVIDIA card but no CUDA 13 the screen says why it runs on the processor), DirectML on Windows (not measured
+  yet), else the processor, which takes about an hour: the screen says so. `ES_ORT_PATH` points at your own onnxruntime.
+- The pack grows by itself: with it on, the game saves the textures it used that the pack does not have to `<data>/texqueue`
+  (`EMOTIONALSENSE_TEX_QUEUE`); the Options row then offers to upscale them into the pack. `release_guard` refuses `textures/`,
+  `textures-dump/` and `texqueue/` folders.
+- Final picture filter, `--present-filter sharp|nearest|linear` (`EMOTIONALSENSE_PRESENT_FILTER`; launcher option "Picture filter"
+  on PC and Android). The default `sharp` is sharp bilinear: a whole-number nearest zoom, then linear to the screen size, so
+  pixels stay crisp without the uneven columns that plain nearest gives on a window that is not a whole multiple (a Steam Deck
+  is 2.94x). Exact multiples stay nearest. Works in the Vulkan direct present, the SDL copy path and the software renderer.
+- Anti-aliasing by supersampling, `--aa off|ssaa2|ssaa4` (`EMOTIONALSENSE_AA`; launcher option "Anti-aliasing"): the game draws at
+  the output scale times 2 or 4 and the picture is shown reduced with a box filter. Off by default. The reduction goes straight
+  from the drawn size to the window rectangle in one pass (box halvings while the half still covers the window, then one linear
+  step), with no second enlargement, so it is not blurrier than plain scaling. The Android launcher warns when scale times the
+  AA factor passes 2x (heavy on mid-range phones).
+- `--internal-scale` goes up to 8 on PC (auto is now the screen height over 272, so 1440p is 6x and 4K 8x); on Android it stays 4.
+- `renderer.log` records the picture filter, the anti-aliasing and the scales.
+- High frame rate cadence on a normal compositor (KDE Wayland, FIFO): the presenter no longer keeps its own clock between
+  refreshes. On a FIFO swapchain the present call paces it, every refresh gets a frame (an extra, or the same frame again where
+  nothing moves), and the extra's phase is taken when the picture will reach the screen. Before, 60 to 75 frames a second were
+  shown, unevenly; now 75, with 99.7 % of the intervals at 13 ms. The performance log has the interval histogram (`perf-gaps`).
+- Variable refresh rate, `--vrr auto|on|off` (`EMOTIONALSENSE_VRR`; launcher option "Variable refresh rate (VRR)" on PC and in the
+  RecompLauncher manifest). On a FreeSync / G-Sync screen with VRR on in the system, GNOME's compositor already follows the
+  presents of a full-screen Vulkan window: measured on a 40 to 75 Hz LG UltraWide, the screen showed a frame every 16.7 ms (the
+  game's 59.94 Hz, 98 % of the intervals within 16.0 to 17.5 ms) where a fixed 75 Hz screen shows 13.3 and 26.7 ms in turn.
+  `auto` detects it on GNOME (Linux) and `renderer.log` says what it found and why when it cannot tell (KDE, X11, Windows,
+  Android); with high frame rate on, the extras stay at the screen's maximum rate. Android ignores it.
+- `EMOTIONALSENSE_PRESENT_WAIT=1` (Vulkan direct present, diagnostic): times when the compositor says each present reached the
+  screen, as `perf-shown` lines in the performance log (`VK_KHR_present_wait`).
+- `--internal-scale auto` reads the final size of a full-screen window (the output's), not the initial window: 1080p is 4x
+  from the start, no longer 2x stretched.
+- `--internal-scale native` (launcher "native"): on the Vulkan direct present the frame is drawn at the size of the picture on
+  screen (1906x1080 on a 2560x1080 screen, 3.97x), so nothing is scaled afterwards; sharper than 4x reduced to 1080 or 3x
+  enlarged to it. Not on Android, not with the SDL copy path or the software renderer (they use the whole number above).
+- High frame rate, `--high-fps off|on` (`EMOTIONALSENSE_HIGH_FPS`; launcher option "High frame rate" on PC, in the
+  RecompLauncher and on Android). The game stays at 59.94 Hz; on a 75, 90, 120, 144 or 240 Hz screen the Vulkan direct present
+  draws the frame again at each refresh with the lane's notes and bar lines moved on by BPM x speed x time since the frame
+  (extrapolation, no frame held back, so no extra latency), cut at the judgment line. The renderer keeps a journal of each
+  frame's draws and replays it from the colour and depth the frame started from; what is not the lane repeats (menus can follow
+  with `EMOTIONALSENSE_HFPS_MENUS=1`). Timing, audio and score are untouched, and on a 60 Hz screen nothing is kept or drawn. Off by
+  default; needs the Vulkan direct present (on PC the option asks for it). See docs/high-fps.md.
+- High frame rate effects, `--high-fps-effects off|on` (`EMOTIONALSENSE_HIGH_FPS_EFFECTS`; launcher "High frame rate: effects" on
+  PC, in the RecompLauncher and on Android; on by default): the HUD effects animated in position, size or transparency (the
+  judgment, the combo, the rings of a hit) are drawn between the guest frame before and the one shown, about one frame late, while
+  the lane stays extrapolated with no delay. Flipbook frames and what appears or disappears stay as the game drew them.
+- `EMOTIONALSENSE_HFPS_SHOT_EXTRA=both` captures three consecutive presents of one run with the guest's own frame beside each, and
+  `scripts/measure_hfps_shots.py` measures where the lane's objects sit in them (no game data in the script).
+
+- Texture upscale, `--tex-upscale off|lanczos` (`EMOTIONALSENSE_TEX_UPSCALE`; launcher "Texture upscale" on PC, in the RecompLauncher and on
+  Android; off by default): textures that come back and have no file in the texture pack are enlarged 4x with a Lanczos filter on a
+  helper thread and swapped in a moment after they first show; the pack always wins. Chosen over MMPX and Anime4K-lite by a
+  measurement against an AI pack (docs/tex-upscale.md).
+
+- RecompLauncher (`recomplauncher.json`): Video settings "AI texture pack" and "AI pack quality", and a setup tick (off by default, with the
+  Real-ESRGAN licence) that makes `--prepare` also build the pack. `--prepare --build-textures` now works together: it prepares, then builds the pack
+  (`--progress-lines`: preparation 0 to 0.5, pack 0.5 to 1).
+
+### Changed
+
+- The texture classes (track / interface / illustration) of the Maximum pack are worked out on the player's machine from the dump and kept in
+  `<data>/tex_classes.txt`; `texpack/tex_classes.txt` and `texpack/tex_class_overrides.txt` (lists of the game's texture keys) are gone
+  from the repository, and `release_guard` refuses files of texture keys and `.estx` in any package. 3 of the 276 textures change class
+  against the old list (only the Maximum profile uses classes); an optional local `<data>/tex_class_overrides.txt` takes the player's exceptions.
+- High frame rate is `--high-fps auto` by default: on for a fixed refresh screen above 62 Hz, off on a 60 Hz or VRR screen; the decision and
+  its reason are in `renderer.log`. The lane step constant K is 48.0 (was 51.6, 7 % ahead of the notes). Wayland: the
+  `Failed to load plugin 'libdecor-gtk.so'` message is gone (the cairo plugin is used on its own).
+- High frame rate: while something moves every present is drawn from the newest journal for the time it reaches the screen
+  (phase from the acquire plus one refresh on FIFO, up to 2 vblanks), not the raw guest frame with extras between. The raw frame is
+  at least a refresh old when it appears on a FIFO screen, and the extra drawn right before the next real frame stalled the lane for a
+  refresh. An extra is no longer drawn from a journal that was published while the present waited for its image.
+
+### Fixed
+
+- **Song list panel and PLAY MODE SELECT no longer tinted by the button symbols** (round 41f). The dark translucent centre panel of the song list
+  (and the full-screen dim of PLAY MODE SELECT) is a few texels from the middle of the OK disc stretched over the screen; with Xbox letters
+  (or a cross on PlayStation with the confirm swap) the new symbol covered that middle and the panel came out red, green or light grey. The
+  Vulkan renderer now draws such a fill from the texture as the game made it. Present since the symbols (round 36), so 0.2.x is affected.
+- `scripts/build_launcher.py` stops when `import tkinter` fails: a package built by a Python without Tk opened to a traceback.
+
 ## [0.2.2] - 2026-12-02
 
 A fix for frontends that start the game directly, such as Quiver Launcher.

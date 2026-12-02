@@ -20,7 +20,7 @@ your ISO ──► launcher ──► <data>/disc/PSP_GAME/…      (ISO9660 ext
 | Old whole-game pipeline (development only) | [`launcher/es_pipeline.py`](../launcher/es_pipeline.py), [`es_dev.py`](../launcher/es_dev.py) |
 | Game host (`main`) | [`game/host.c`](../game/host.c) |
 | Toolkit (submodule, pinned) | [`psprecomp/`](../psprecomp) |
-| Technical notes | [`docs/`](.): anti-copy, video, audio, unlock table, diagnostics |
+| Technical notes | [`docs/`](.): anti-copy, video, audio, unlock table, diagnostics, [high frame rate](high-fps.md), [texture upscale](tex-upscale.md) |
 
 ### What the fork adds
 
@@ -112,9 +112,19 @@ Known bugs and recent findings, in priority order:
   `sceMpegRingbufferAvailableSize` / `Put` / `DelayThreadCB` ~100 times per frame
   (961 `Put` calls in 9 frames). The one-call-per-frame rhythm points to the thread
   wake-up latency of our scheduler (a thread woken by an event flag runs at the next
-  vblank instead of at once), not to I/O (no async read is pending); not confirmed
-  against PPSSPP, whose `work/ref/cadence_ppsspp_opening.txt` rows are not vblanks
-  (5.56 ms each), so the two traces cannot be compared line by line yet.
+  vblank instead of at once), not to I/O (no async read is pending). **Round 44
+  rejected that hypothesis** (`scripts/measure_opening_ppsspp.py` for PPSSPP, the traces above
+  for ours): PPSSPP 1.20.4 has the same long frames at the same points, three
+  in the stream change (83, 116 and 149 ms = 5, 7 and 9 periods, 21 in all; ours 11 + 9 = 20)
+  and the two at ~300 (149 and 147 ms; ours 9.0 periods). Ours, traced: `0x7BD90` is the
+  game's own vblank sub-interrupt handler (`RegisterSubIntrHandler(0x1E)`), so one
+  `SetEventFlag` per frame is the vblank, not wake latency; the 11-period frame is the
+  main thread in `WaitThreadEnd` while the player's audio thread loops four
+  `sceAudioOutputPannedBlocking` calls of ~44 ms (the audio queue draining) before it
+  exits; the 9-period frame is the video thread decoding 8 access units, each waiting
+  for the next vblank flag (`evf 0x40012`). Wake latency measured in the trace: a thread
+  woken by `ExitThread` or `SetEventFlag` runs 9-26 us later, never the next vblank.
+  The scheduler was left alone.
 
 `EMOTIONALSENSE_CLOCK=virtual` works: it no longer hangs, and it decodes the
 opening (title at ~1875) and reaches gameplay with `scripts/screens.script`.
@@ -166,6 +176,32 @@ frames per second headless, so 60 fps is not at risk. The window follows the
 internal scale when `--scale` is not given, and never grows past the usable
 screen height, so ask for `--scale N` next to `--internal-scale N` to get an
 exact 1:1 window.
+
+Round 42b: the auto scale reads the size the window ends up with, not the 960x544 it is created at: a window that starts full
+screen (and the gamescope case) uses the output's size (`psp_window_output_size`), so 1080p is 4x from the first frame. It is
+computed once at the start; a later resize rescales the picture, not the renderer. `--internal-scale native` makes the resident
+frame exactly the size of the picture on screen (`psp_render_native_w/h`, the output fitted to 480:272, e.g. 1906x1080 on
+2560x1080, 3.971x): there is no scaling left, so it is the sharpest option (measured in `docs/high-fps.md`, "Round 42b"). The
+vertices already reach the target through the clip space, so only the scissors (`vk_scale_rect`, rounded to the nearest pixel)
+and the overlay rectangles needed the fractional factor; the overlays (exit dialog, speed pills and label) take `s = w / 480` as
+a float. Subpixel lane positions, the high fps journal and its scissors, the aspect fit of the present chain all work as they did.
+It works on the Vulkan direct present only (the copy path, the software renderer and Android use the whole number above), AA is
+off with it, and the frame does not follow a later window resize.
+
+Round 40 raises the scale to 8 on PC (auto = the screen height over 272, rounded up: 1440p is 6x, 4K is 8x; Android keeps 4).
+`--present-filter sharp|nearest|linear` (`EMOTIONALSENSE_PRESENT_FILTER`) chooses how the frame reaches the window. `sharp`, the
+default, is sharp bilinear: when the window is not an exact multiple of the frame and at least twice its size, the frame is
+first zoomed by the next whole number with nearest and then scaled linear to the final size, so edges are crisp and every
+source pixel gets the same width to within a screen pixel; below 2x it is plain linear, at an exact multiple plain nearest.
+In the direct present this is `vkCmdBlitImage` through a scratch image (`vk_present_impl.h`, `dp_scr_blit`); in the copy path
+SDL draws the frame into a middle texture with nearest and then onto the window with linear (`window.c`, `show_frame`).
+`--aa off|ssaa2|ssaa4` (`EMOTIONALSENSE_AA`) is supersampling: the host draws at output scale x factor (capped at the maximum
+scale; a factor that does not fit is halved) and the presenter reduces it straight to the window rectangle (round 40b): box halvings (a 2:1 linear blit is exactly a 2x2 box)
+only while the half still covers the rectangle, then one linear blit to the exact size, never a reduction below the window
+followed by an enlargement (that was the blur of round 40). The copy path does the same on the CPU in `vk_frame`, reducing
+only while the result stays at least the window picture size (`psp_present_out_w/h`, set by `show_frame`); captures get that
+frame. The gain exists only when the drawn size is above the window picture: at 1x + ssaa2 on a window of 2x or more the
+drawn 960x544 is just scaled up, as sharp as a plain 2x render. The software renderer ignores the anti-aliasing (it draws at 1x).
 
 `--tex-filter nearest|linear|auto` overrides the game's own TEXFILTER bit
 (`EMOTIONALSENSE_TEX_FILTER` sets the same thing). `auto` is the default and
@@ -381,6 +417,17 @@ every FreeStyle list, the studio and gameplay in each style; each one is run wit
 `EMOTIONALSENSE_TEX_DUMP=<dir>` and `EMOTIONALSENSE_SCRIPT=@scripts/dump/<name>.script` on a copy of a
 data folder, and the dumps are merged by `launcher/es_texpack.py` (`merge_dump`).
 
+The routes run side by side, up to `cpu_count / 4` game processes (at most 4; `ES_DUMP_JOBS=<n>` overrides, 1 = one after the other), each
+on its own scratch copy of the save and its own output folder, so the whole dump of an RTX 3060 / 16-thread PC went from 125 s to 37 s with the
+same textures (round 41e). The runs are already faster than real time (`EMOTIONALSENSE_CLOCK=virtual`, dummy audio and video: about 1000
+guest frames/s on that PC). On the Zenfone they are not: about 55 frames/s, and the CPU is idle for half of it: `simpleperf --trace-offcpu`
+shows the game's threads parked in `baton_wait_free_locked`, that is, the cost is the thousands of guest-thread handovers a second
+(`switches/s` of the performance log), not the renderer. Skipping the frame read-back and the window present of a textures-only run
+(tried as `EMOTIONALSENSE_NO_FRAMES`) removed the presenter thread's work (half of the profile) but not a second of wall time
+(59 s for 3000 frames either way), and it made a route hang now and then, so it was not adopted. Routes that add no texture the others lack
+(boot, modes, menu, c4t/c6t/e32/n42 playing) could be dropped, but the key set of the *same* route changes by 1 to 36 textures from run to run
+(the game is not deterministic enough), so a shorter list is only identical to the full one within that noise.
+
 ### Texture pack
 
 `<data>/textures/<key>.png` replaces a texture at upload, at any integer
@@ -391,24 +438,76 @@ at a pack somewhere else.
 
 The UVs stay in original texels: the vertices are scaled as they are emitted
 and the shader sees the pack's size, so wrapping and clamping keep working.
-Decoding is lazy, once per texture on its first frame, and the original stays
-in use until the replacement is ready. `EMOTIONALSENSE_TEX_PACK_MAX=<MiB>`
-(default 1024) caps the decoded size; past it the game keeps the original art
+**Loading (round 41g).** The pack is read by helper threads (`EMOTIONALSENSE_PACK_THREADS`, default 3, nice +10 on Linux and Android) while
+the game already runs on the original textures: before this the whole pack was decoded on one thread before the first frame, 28 s
+on the Zenfone, 5.7 s on a PC. A pack texture is used by the first batch that asks for it after its file is ready (the cache entry of the original
+is not a hit once the pack version exists: entries carry the source they were made from); a lookup of a file that is not ready answers "keep
+the original", moves that file to the front of the queue, and never waits. Decoding on first use on the render thread stays off the table
+(it underran the audio, measured at vblank 2067). During a song (scene 3) a file that became ready in that same scene is held until the next
+one, so nothing changes in the middle of a song (`lookups held back` in the log). `EMOTIONALSENSE_PACK_SYNC=1` brings the old wait back
+for measuring. `EMOTIONALSENSE_TEX_PACK_MAX=<MiB>` (default 1024) caps what the pack keeps in memory; past it the game keeps the original art
 and says so once.
 
-**Experimental, not in v0.1.** The launcher has a hidden option that builds the pack itself; it
-appears only when `ES_TEXPACK_PROTO=1` is set in the environment (the Options row and
-`--build-textures`; without the variable nothing is downloaded or shown). Packs made by hand
-(`<data>/textures/` or `texture_pack` in `launcher.json`) work normally. The release packages do not
-contain `texpack/` or `scripts/dump/`; run the launcher from a clone to try it. A later version is
-meant to build the pack with TextureDAT2 on the GPU. What the experimental path does
-(`launcher/es_texpack.py`): it downloads waifu2x-ncnn-vulkan
-and Real-ESRGAN-ncnn-vulkan (pinned URLs and sha256), walks the game along the routes in
+**Compressed files (round 41g).** A pack texture is `<key>.png` or `<key>.estx`: 16 bytes of header (`ESTX`, format, width, height) and the
+4x4 blocks the GPU samples as they are (`psprecomp/include/psprecomp/tex_compress.h`). Loading one is a read and a copy; the image lives on
+the GPU as `VK_FORMAT_BC7_UNORM_BLOCK` (desktop: `textureCompressionBC`) or `VK_FORMAT_ASTC_4x4_UNORM_BLOCK` (phones: `textureCompressionASTC_LDR`;
+Adreno 512 has it, no BC7), a quarter of the RGBA8 memory in RAM and on the GPU, and a pack that did not fit a staging slot as RGBA (a
+2048x2048 is 16 MiB, the slot 12) fits as blocks. A file the GPU cannot sample is skipped with a line in the log and the original stays; a key with both
+files uses the `.estx`. The textures the button rules repaint (`k_glyph_rules`) stay PNG: the repaint works on RGBA texels. The game writes their
+keys to `<data>/glyph_keys.txt` for the converters that are not the game itself. Encoders: BC7 is ours (`src/tex_compress.c`, mode 6 only: one line
+through colour-and-alpha space per block, 7+1-bit endpoints, 4-bit indices, two rounds of least squares; no third-party code), used by
+`EmotionalSense-P3-game --compress-textures <dir>` (PC launcher: after every pack build and for the "convert" action); ASTC is ARM's astcenc 5.7.1
+(Apache-2.0, fetched with a pinned sha256 by `scripts/android_build_texup.sh`, fast preset) inside `libes_texup.so`, which writes `.estx` straight
+from the model's output (`--astc`) and converts a pack in place (`--compress`). `EMOTIONALSENSE_TEX_COMPRESSED=0` refuses both formats. Packs
+of PNG files keep working; they are converted by the next build/queue run or by the launcher's convert action (PC: Options row, `--build-textures`;
+Android: the Textures tab button), never behind the player's back. A pack made for one GPU family does not carry over to the other (BC7 to a phone,
+ASTC to a desktop): the game says so in the log and uses the original; make the pack again there, or keep PNG.
+
+**RecompLauncher.** `recomplauncher.json` has the Video settings "AI texture pack" (`texpack`) and "AI pack quality" (`texpack_model`: `avideo4`
+or `dat2`) and an optional, off-by-default tick on the setup screen, "Build the AI texture pack" (`prepare.options`, `args: ["--build-textures"]`,
+with the Real-ESRGAN licence link). The manifest cannot run a program after setup, so the pack is built by the same `--prepare` call:
+`--prepare --build-textures` prepares first and then builds the pack (with `--progress-lines` the preparation fills the first half of the bar
+and the pack the second); the pack is not part of `done`, so a failed or skipped pack never blocks play. The quality chosen in Settings
+is the one built. `launcher/tests/test_recomplauncher.py` checks the values, the tick and its arguments against the launcher.
+
+**Built by the launcher (v0.3).** Options row "AI high-res textures" (and `--build-textures`;
+`launcher/es_texpack.py`), with the row "AI texture quality" choosing the model (`texpack_model` in `launcher.json`):
+
+- **Standard, `avideo4` (default, any Vulkan GPU).** Real-ESRGAN's `realesr-animevideov3` (the small SRVGGNet "Compact" model,
+  BSD-3-Clause) through the official `realesrgan-ncnn-vulkan` release (`v0.2.5.0`, `realesrgan-ncnn-vulkan-20220424-<ubuntu|windows>.zip`,
+  45 MB, pinned URL and sha256, unpacked into `<data>/tools/realesrgan`). Every texture goes through the one model
+  (`texpack/make_tex_pack.py --profile avideo4`): 286 textures in about 100 s on an RTX 3060, 203 MiB. No ONNX Runtime, no 48 MB model.
+- **Maximum, `dat2`.** What this section described before: waifu2x-ncnn-vulkan (illustrations), the ONNX Runtime wheel (unpacked into
+  `<data>/tools/ort`; `ES_ORT_PATH` points at your own onnxruntime instead) and the TextureDAT2 ONNX model from its author's release
+  (CC BY 4.0, used unmodified), in the per-class profile below. ONNX Runtime uses CUDA when Linux has CUDA 13 and cuDNN 9 installed (the
+  `onnxruntime-gpu` wheel does not carry them; since 1.27 the PyPI wheel is built for CUDA 13.0, CUDA 12 does not work with it; with an
+  NVIDIA driver but no CUDA 13 the log and the confirmation screen say so), DirectML on Windows (pinned, **not measured**: it needs a
+  Windows machine with a GPU), else the processor; the screen warns that the processor takes about an hour (58 minutes measured on 16 threads).
+
+TextureDAT2 cannot go through ncnn (its window attention needs 5-6 dimensional tensors, ncnn has 4), which is why it keeps its own
+runtime. A pack is made with one model: the `.es-complete` marker records `"model"`, a different choice in Options rebuilds the pack
+(the dump is kept, only the upscaling is redone), and the queue below is upscaled with the pack's own model. The reflected 8 px
+border around every texture (cropped after) is in the avideo4 profile too: `realesrgan-ncnn-vulkan` alone turns a texture of 8 px or less
+in one side (the plain 1x1, 4x4, 64x8 fills) into black. Study and numbers: [`tex-upscale.md`](tex-upscale.md).
+
+The packages contain only the code
+(`texpack/`, `scripts/dump/`); the pack is always built on the player's machine and `release_guard` refuses
+`textures/`, `textures-dump/` and `texqueue/`. Packs made by hand (`<data>/textures/` or `texture_pack` in
+`launcher.json`) work normally. What it does: it walks the game along the routes in
 `scripts/dump/` (menus, option, lounge, all five FreeStyle lists, studio, gameplay in each style, the
 result screens) on a scratch copy of the data -- with a throwaway profile registered in the scratch when
 the player has no save yet (`scripts/dump/profile.script`) -- merges the dumps and runs
-`texpack/make_tex_pack.py` in the **default profile**, which treats each texture class with its own
-method (`texpack/tex_classes.txt`, made by `texpack/classify_textures.py`):
+`texpack/make_tex_pack.py` (profile `avideo4`, or for Maximum the **default profile**, which treats each texture class with its own
+method (worked out on the player's machine by `texpack/classify_textures.py` from the dump and kept in `<data>/tex_classes.txt`; no list of the game's keys ships; an optional `<data>/tex_class_overrides.txt` holds the player's own exceptions)):
+
+**Growing cache.** With the pack on, the game runs with `EMOTIONALSENSE_TEX_QUEUE=<data>/texqueue`: every
+texture it uses that has no file in the pack (and none in the queue yet) is written there once, by the same
+rule as the dump (seen in three batches, outside VRAM video, so text and counters stay out). The Options row
+then reads "On (N new, press to process)"; processing (`--build-textures` does the same when the pack exists)
+upscales the queue with the pack's own model (the same classes and methods for Maximum) into the pack and empties it, and the next run loads
+them from disk. Until then the game uses `--tex-upscale` (Lanczos) or the original. Nothing leaves the machine.
+
+Maximum (`dat2`) per class:
 
 | Class | Textures | Method |
 |---|---|---|
@@ -421,10 +520,22 @@ visible ones, the alpha goes through the model as a grey picture, no division). 
 this project is built on a GPU with TextureDAT2 through ONNX Runtime
 (`--model texturedat2-onnx`, CC BY 4.0 model, weights pinned by sha256): 286 textures in about 5 minutes
 on an RTX 3060, 145 MiB on disk, 702 MiB decoded, 59.9 fps in gameplay at internal scale 4. TextureDAT2 on
-CPU takes about an hour (62 minutes measured on 16 threads for the track and interface classes), so the
-launcher uses `--fast-ncnn`: Real-ESRGAN (Vulkan) for those two classes. ncnn runs one worker thread per
-stage (`-j 1:1:1`) and one batch per image size: with the default `-j 1:2:2`, 18 of 23 images of size
-512x256 differed between two runs. The default profile is deterministic (two runs, byte-identical files).
+CPU takes about an hour (58 minutes for the whole default pack with ONNX Runtime on 16 threads). The
+default profile is deterministic (two runs, byte-identical files). `--fast-ncnn` (Real-ESRGAN through ncnn, not
+deterministic: ncnn needs `-j 1:1:1` and one batch per image size, 18 of 23 images of 512x256 differed
+between two runs with `-j 1:2:2`) is still in `make_tex_pack.py` but the launcher no longer uses it.
+
+**Android.** The app makes the pack on the phone (card "Texturas de IA", `TexPack.kt`): the game runs the dump routes headless
+(`GameActivity` with the dump extras, SDL dummy video, one fresh `:game` process per route) on a scratch data folder whose `disc` and
+`module` are links and whose `ms` is a copy of the save (the real save is never written; the save md5 was unchanged), then
+`libes_texup.so` (`android/texup/es_texup.cpp`, ncnn 20261020 on the CPU, 4 threads: the Adreno 512 Vulkan was slower) writes the 4x PNGs
+into `files/textures`. It runs in the foreground service of the prepare job, cancellable and resumable (a finished route has `.done`, a
+finished texture is skipped); the app has to stay open with the screen on, because each route is an activity started from it. Measured on
+the Zenfone Max Pro M1: 263 textures, dump 2553 s, upscale 593 s, **whole pack 3147 s (52 min)**, 251 MiB in `files/textures`. With the pack
+present the game queues new textures in `files/texqueue` and the card offers "Processar N novas". A pack of PNG files copied from a PC (same file
+names) still works; a BC7 pack from the PC launcher is turned into ASTC by the Textures tab button ("Converter pacote", `libes_texup.so --compress`).
+New packs made on the phone are ASTC `.estx` from the start (`--astc`), 174 MiB for the 263 textures, and the pack loads in the background (round 41g). Build: `scripts/android_build_texup.sh` after `android_build_deps.sh`; the APK carries the 1.2 MB model, never
+anything from the game.
 
 `texpack/make_tex_pack.py <dump> <pack> --profile dat2` keeps the older single-model
 mode. The software renderer ignores packs; the pack's decoded size is capped by
@@ -542,7 +653,7 @@ byte-identical when it runs on x86-64 and on aarch64 (checked by running an aarc
 
 ## Releasing
 
-`scripts/release.sh 0.2.0` checks the tree is clean, sets `project(VERSION)` in `CMakeLists.txt`,
+`scripts/release.sh 0.3.0` checks the tree is clean, sets `project(VERSION)` in `CMakeLists.txt`,
 moves the `Unreleased` section of `CHANGELOG.md` into a dated release section, and runs the tests.
 It does not tag or push; it prints the commands. Pushing a `v*` tag runs `release.yml`, which checks
 the tag against `CMakeLists.txt` and `CHANGELOG.md`, builds the source tarball and the six packages

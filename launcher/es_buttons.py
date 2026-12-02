@@ -94,3 +94,18 @@ _PILLS = {
 def pill(style: str, which: str) -> str:
     """The label a button pill shows in a style (independent of the confirm option)."""
     return _PILLS.get(style, _PILLS["playstation"])[PILLS.index(which)]
+
+
+# Triggers (round 41e): the tab keys of the options. Left and right shoulder first, then the triggers.
+_TRIGGERS = {
+    "playstation": ("L1", "R1", "L2", "R2"),
+    "xbox": ("LB", "RB", "LT", "RT"),
+    "steamdeck": ("L1", "R1", "L2", "R2"),
+    "switch": ("L", "R", "ZL", "ZR"),
+}
+
+
+def tab_pills(style: str):
+    """((previous tab shoulder, trigger), (next tab shoulder, trigger)) labels of a style."""
+    a, b, c, d = _TRIGGERS.get(style, _TRIGGERS["playstation"])
+    return (a, c), (b, d)
