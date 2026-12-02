@@ -217,6 +217,26 @@ int djmax_swap_now(void) { return g_confirm_cross && !djmax_playing(); }
 /* The rules are always installed; buttons.c decides, per vblank, which look they get. */
 void djmax_install_glyph_rules(void) { psp_render_set_glyph_rules(k_glyph_rules, GLYPH_RULES_N); }
 
+/* <data>/glyph_keys.txt: the textures these rules repaint, one key a line, so a pack converter that is not this
+ * program (the Android texture tool) leaves them as PNG. It is the player's own file, made from nothing but this
+ * table; release_guard refuses it in any package. */
+void djmax_write_glyph_keys(const char *data) {
+    char text[GLYPH_RULES_N * 17 + 1], path[1100], old[sizeof text];
+    size_t n = 0;
+    for (int i = 0; i < GLYPH_RULES_N; i++) {
+        int dup = 0;
+        for (int j = 0; j < i; j++) dup |= k_glyph_rules[j].key == k_glyph_rules[i].key;
+        if (!dup) n += (size_t)snprintf(text + n, sizeof text - n, "%016llx\n", (unsigned long long)k_glyph_rules[i].key);
+    }
+    snprintf(path, sizeof path, "%s/glyph_keys.txt", data);
+    size_t got = 0;
+    FILE *f = fopen(path, "rb");
+    if (f) { got = fread(old, 1, sizeof old, f); fclose(f); }
+    if (got == n && memcmp(old, text, n) == 0) return;
+    f = fopen(path, "wb");
+    if (f) { fwrite(text, 1, n, f); fclose(f); }
+}
+
 /* ---- sceUtility ---------------------------------------------------------- */
 
 static void hle_UtilityGetSystemParamInt(void) {

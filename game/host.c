@@ -24,6 +24,7 @@
 #include <psprecomp/hle.h>
 #include <psprecomp/module.h>
 #include <psprecomp/render.h>
+#include <psprecomp/tex_compress.h>
 #include <psprecomp/audio_hist.h>
 #include <psprecomp/window.h>
 
@@ -55,6 +56,9 @@ Java_io_emotionalsense_p3_GameActivity_nativeSetTouchState(
 #include "update_overlay.h"
 #include "host_compat.h"
 #include "version.h"
+
+void djmax_install_glyph_rules(void);
+void djmax_write_glyph_keys(const char *data);
 
 void psp_recomp_register(void);   /* in the generated djmax_register.c */
 void psp_trace_watch(uint32_t addr, void (*fn)(uint32_t));   /* psprecomp/dispatch.h */
@@ -426,6 +430,7 @@ int main(int argc, char **argv) {
     const char *trig_mode = getenv("EMOTIONALSENSE_TRIGGERS_2T");
     const char *confirm = getenv("EMOTIONALSENSE_CONFIRM");   /* NULL/""/"auto" -> follow the system language */
     setvbuf(stdout, NULL, _IOLBF, 0);    /* keep log order intact if the game traps */
+    const char *compress_dir = NULL;     /* --compress-textures <dir>: PNG pack files to BC7 .estx, then exit (round 41g) */
     default_data_dir(data, sizeof data);
     /* An explicit data directory (--data or EMOTIONALSENSE_DATA) is never
      * second-guessed: if it is wrong the run fails instead of falling back to
@@ -441,6 +446,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--internal-scale") && i + 1 < argc) { internal_scale = atoi(argv[++i]); native = !strcmp(argv[i], "native"); }
         else if (!strcmp(argv[i], "--tex-filter") && i + 1 < argc) tex_filter = argv[++i];
         else if (!strcmp(argv[i], "--tex-upscale") && i + 1 < argc) tex_upscale = argv[++i];
+        else if (!strcmp(argv[i], "--compress-textures") && i + 1 < argc) compress_dir = argv[++i];
         else if (!strcmp(argv[i], "--present-filter") && i + 1 < argc) present_filter = argv[++i];
         else if (!strcmp(argv[i], "--aa") && i + 1 < argc) aa_opt = argv[++i];
         else if (!strcmp(argv[i], "--high-fps") && i + 1 < argc) high_fps = argv[++i];
@@ -460,12 +466,20 @@ int main(int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
     if (target_fps >= 0) {
         psp_threadman_set_fps_limit(target_fps);
+    }
+    if (compress_dir) {
+        /* the pack converter: the files the button rules repaint stay PNG (the rules paint RGBA texels) */
+        djmax_install_glyph_rules();
+        int failed = 0;
+        const int n = psp_tex_compress_dir(compress_dir, PSP_TEXFMT_BC7, 0, psp_render_glyph_key, &failed);
+        printf("compressed %d, failed %d\n", n, failed);
+        return n < 0 || failed ? 1 : 0;
     }
     djmax_fever_respect = 1;                      /* the default */
     if (fever && *fever) {
@@ -576,6 +590,7 @@ int main(int argc, char **argv) {
         psp_window_set_overlay_rects(es_overlay_rects);                /* ... and where it reads it */
     }
     psp_io_set_root(data);           /* disc0:/ -> <data>/disc, ms0:/ -> <data>/ms */
+    djmax_write_glyph_keys(data);
     {   /* Optional 1.02 data update: <data>/update/DATA.TPA; EMOTIONALSENSE_UPDATE=0 turns it off. */
         const char *u = getenv("EMOTIONALSENSE_UPDATE");
         static char combined[1200];
