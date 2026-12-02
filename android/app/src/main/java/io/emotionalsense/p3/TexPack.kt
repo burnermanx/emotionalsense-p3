@@ -40,6 +40,23 @@ object TexPack {
 
     class Cancelled : IOException("Cancelled")
 
+    // Measured on the Zenfone Max Pro M1 (8 cores, 13.7 GHz summed): the whole pack took BASE_MINUTES.
+    private const val BASE_MINUTES = 52
+    private const val BASE_GHZ = 13.7
+    private const val PREF_LAST_BUILD_S = "tex_last_build_s"
+
+    /** Minutes the whole pack should take on this phone: the last build here, else scaled from the measured one by CPU speed. */
+    fun estimateMinutes(c: Context): Int {
+        val last = c.getSharedPreferences("es_prefs", Context.MODE_PRIVATE).getLong(PREF_LAST_BUILD_S, 0L)
+        if (last > 0) return maxOf(1, ((last + 59) / 60).toInt())
+        var khz = 0L
+        for (i in 0 until Runtime.getRuntime().availableProcessors()) {
+            khz += runCatching { File("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq").readText().trim().toLong() }.getOrDefault(0L)
+        }
+        val ghz = khz / 1e6
+        return if (ghz <= 0.0) BASE_MINUTES else (BASE_MINUTES * BASE_GHZ / ghz).toInt().coerceIn(5, 240)
+    }
+
     // -- the model and the routes, copied out of the APK assets --------------------------------------------
 
     private fun copyAsset(c: Context, name: String, dest: File) {
@@ -239,6 +256,7 @@ object TexPack {
     fun build(c: Context, progress: (Float, String) -> Unit, cancelled: () -> Boolean, log: (String) -> Unit): Int {
         if (!available(c)) throw IOException("this build has no texture upscaler")
         val t0 = System.currentTimeMillis()
+        val fresh = dumpRoot(c).listFiles()?.none { File(it, ".done").isFile } != false      // a resumed run would time only its tail
         progress(0f, "Coletando texturas do jogo")
         val n = dump(c, { progress(0.85f * it, "Coletando texturas do jogo") }, cancelled, log)
         if (n == 0) throw IOException("the game produced no textures (is there a Vulkan device?)")
@@ -248,6 +266,8 @@ object TexPack {
         mark(c, failed)
         log("$done textures upscaled in ${(System.currentTimeMillis() - t1) / 1000} s; whole pack ${(System.currentTimeMillis() - t0) / 1000} s")
         progress(1f, "Pronto")
+        if (fresh) c.getSharedPreferences("es_prefs", Context.MODE_PRIVATE).edit()
+            .putLong(PREF_LAST_BUILD_S, (System.currentTimeMillis() - t0) / 1000).apply()
         return packCount(c)
     }
 

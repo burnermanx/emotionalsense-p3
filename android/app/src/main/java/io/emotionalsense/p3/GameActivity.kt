@@ -49,6 +49,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_DUMP_SCRIPT = "dump_script"
         const val EXTRA_DUMP_POKE = "dump_poke"
         const val EXTRA_DUMP_FRAMES = "dump_frames"
+        const val EXTRA_DUMP_ENV = "dump_env"
         const val DUMP_FINISHED = ".finished"
 
         @JvmStatic
@@ -145,6 +146,10 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "EMOTIONALSENSE_SCRIPT" to "@" + (intent?.getStringExtra(EXTRA_DUMP_SCRIPT) ?: ""),
             "EMOTIONALSENSE_POKE" to (intent?.getStringExtra(EXTRA_DUMP_POKE) ?: "")
         ).forEach { (k, v) -> nativeSetenv(k, v) }
+        // Experiments (adb): extra environment for a dump route, "K=V;K=V".
+        intent?.getStringExtra(EXTRA_DUMP_ENV)?.split(';')?.forEach { kv ->
+            val i = kv.indexOf('='); if (i > 0) nativeSetenv(kv.substring(0, i), kv.substring(i + 1))
+        }
     }
 
     private fun applyLaunchEnvironment() {

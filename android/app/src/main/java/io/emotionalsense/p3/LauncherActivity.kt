@@ -24,7 +24,10 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
+import android.app.AlertDialog
 import android.view.Gravity
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -34,6 +37,7 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -103,6 +107,13 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         private val TRIGGERS_VALUES = listOf("stick", "lr")
         private val TRIGGERS_LABELS = listOf("Analógico (laterais, padrão)", "L/R (velocidade)")
 
+        private val TAB_NAMES = listOf("Vídeo", "Texturas", "Controles", "Regras do jogo", "Geral")
+        // previous/next tab: shoulder and trigger, per style (the same table as launcher/es_buttons.py)
+        private val TAB_PILLS = mapOf(
+            "playstation" to listOf("L1/L2", "R1/R2"), "xbox" to listOf("LB/LT", "RB/RT"),
+            "steamdeck" to listOf("L1/L2", "R1/R2"), "switch" to listOf("L/ZL", "R/ZR")
+        )
+
         private val TOUCH_MODE_VALUES = listOf("auto", "on", "off")
         private val TOUCH_MODE_LABELS = listOf("Auto (padrão)", "Sempre", "Desligado")
         // SDL 2.30 lists OpenSL ES before AAudio, so "auto" is OpenSL ES; the other two force a driver.
@@ -160,6 +171,18 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private lateinit var btnExportPerf: Button
     private lateinit var btnRestoreDefaults: Button
 
+    // Option tabs (round 41e)
+    private lateinit var pages: List<LinearLayout>
+    private lateinit var tabViews: List<TextView>
+    private lateinit var tvPillPrev: TextView
+    private lateinit var tvPillNext: TextView
+    private lateinit var tabScroll: HorizontalScrollView
+    private var currentTab = 0
+    private var padStyle = "playstation"
+    private var lastTabSwitchMs = 0L
+    private var triggerHeld = false
+    private var texInviteShowing = false
+
     // Log
     private lateinit var btnToggleLog: Button
     private lateinit var logContainer: LinearLayout
@@ -175,6 +198,12 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        // Debug builds only (adb experiments with the dump routes): forward the dump extras to the game.
+        if (BuildConfig.DEBUG && intent?.hasExtra(GameActivity.EXTRA_DUMP_OUT) == true) {
+            startActivity(Intent(this, GameActivity::class.java).putExtras(intent))
+            finish()
+            return
+        }
         val openSettings = intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true
         val autoLaunch = prefs.getBoolean("auto_launch", true)
         if (savedInstanceState == null && !openSettings && autoLaunch && !PrepareJob.busy) {
@@ -666,35 +695,80 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         }
         prepCard.addView(tvProgress)
 
-        // 2. Jogabilidade
-        val gameCard = addSectionCard(root, "Jogabilidade", COLOR_CYAN)
-        spConfirm = addSpinnerRow(gameCard, "Botão de confirmação", CONFIRM_LABELS) { pos ->
+        // Option tabs (round 41e): Vídeo, Texturas, Controles, Regras do jogo, Geral. Touch, or L1/R1 and L2/R2 on
+        // a controller, or Q/E and Ctrl+Tab on a keyboard.
+        pages = List(TAB_NAMES.size) { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
+        val tabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        fun pill() = TextView(this).apply {
+            textSize = 11f
+            typeface = boldItalicTypeface()
+            setTextColor(COLOR_TEXT_PRIMARY)
+            setPadding(dp(6), dp(3), dp(6), dp(3))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(4).toFloat()
+                setColor(Color.parseColor("#11171D"))
+                setStroke(dp(1), COLOR_PANEL_BORDER)
+            }
+        }
+        tvPillPrev = pill().apply { setOnClickListener { switchTab(-1) } }
+        tvPillNext = pill().apply { setOnClickListener { switchTab(1) } }
+        val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        tabViews = TAB_NAMES.mapIndexed { i, name ->
+            TextView(this).apply {
+                text = name
+                textSize = 14f
+                typeface = boldItalicTypeface()
+                setPadding(dp(11), dp(8), dp(11), dp(8))
+                setOnClickListener { selectTab(i) }
+                tabRow.addView(this)
+            }
+        }
+        tabScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(tabRow)
+        }
+        tabBar.addView(tvPillPrev)
+        tabBar.addView(tabScroll, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = dp(4); marginEnd = dp(4)
+        })
+        tabBar.addView(tvPillNext)
+        root.addView(tabBar)
+        pages.forEach { root.addView(it) }
+        val controlsCard = addSectionCard(pages[2], "Controles", COLOR_CYAN)
+        val rulesCard = addSectionCard(pages[3], "Regras do jogo", COLOR_CYAN)
+        val texOptCard = addSectionCard(pages[1], "Texturas do jogo", COLOR_MAGENTA)
+        val audioCard = addSectionCard(pages[4], "Áudio", COLOR_CYAN)
+        spConfirm = addSpinnerRow(controlsCard, "Botão de confirmação", CONFIRM_LABELS) { pos ->
             savePref { putString("confirm", CONFIRM_VALUES.getOrElse(pos) { "auto" }) }
         }
-        spFever = addSpinnerRow(gameCard, "Modo Fever", FEVER_LABELS) { pos ->
+        spFever = addSpinnerRow(rulesCard, "Modo Fever", FEVER_LABELS) { pos ->
             savePref { putString("fever", RESPECT_ORIG_VALUES.getOrElse(pos) { "respect" }) }
         }
-        spSpeed = addSpinnerRow(gameCard, "Velocidade (Auto Velocity)", SPEED_LABELS) { pos ->
+        spSpeed = addSpinnerRow(rulesCard, "Velocidade (Auto Velocity)", SPEED_LABELS) { pos ->
             savePref { putString("speed", RESPECT_ORIG_VALUES.getOrElse(pos) { "respect" }) }
         }
-        spScore = addSpinnerRow(gameCard, "Pontuação (Score)", SCORE_LABELS) { pos ->
+        spScore = addSpinnerRow(rulesCard, "Pontuação (Score)", SCORE_LABELS) { pos ->
             savePref { putString("score", RESPECT_ORIG_VALUES.getOrElse(pos) { "respect" }) }
         }
-        spButtons = addSpinnerRow(gameCard, "Símbolos dos botões", BUTTONS_LABELS) { pos ->
+        spButtons = addSpinnerRow(controlsCard, "Símbolos dos botões", BUTTONS_LABELS) { pos ->
             savePref { putString("buttons", BUTTONS_VALUES.getOrElse(pos) { "auto" }) }
         }
-        spTriggers = addSpinnerRow(gameCard, "Gatilhos nos modos .2T", TRIGGERS_LABELS) { pos ->
+        spTriggers = addSpinnerRow(controlsCard, "Gatilhos nos modos .2T", TRIGGERS_LABELS) { pos ->
             savePref { putString("triggers_2t", TRIGGERS_VALUES.getOrElse(pos) { "stick" }) }
         }
-        cbUnlock = addCheckBoxRow(gameCard, "Desbloquear músicas e modos") { checked ->
+        cbUnlock = addCheckBoxRow(rulesCard, "Desbloquear músicas e modos") { checked ->
             savePref { putBoolean("unlock", checked) }
         }
-        cbUnlockItems = addCheckBoxRow(gameCard, "Desbloquear colecionáveis (crews / gear / notas)") { checked ->
+        cbUnlockItems = addCheckBoxRow(rulesCard, "Desbloquear colecionáveis (crews / gear / notas)") { checked ->
             savePref { putBoolean("unlock_items", checked) }
         }
 
         // 3. Gráficos & Áudio
-        val gfxCard = addSectionCard(root, "Gráficos & Áudio", COLOR_CYAN)
+        val gfxCard = addSectionCard(pages[0], "Vídeo", COLOR_CYAN)
         spRenderer = addSpinnerRow(gfxCard, "Renderer", RENDERER_LABELS) { pos ->
             savePref { putString("renderer", RENDERER_VALUES.getOrElse(pos) { "vulkan" }) }
         }
@@ -718,7 +792,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             visibility = View.GONE
         }
         gfxCard.addView(tvDrawWarn)
-        spTexUpscale = addSpinnerRow(gfxCard, "Texturas: ampliar em tempo real", TEX_UPSCALE_LABELS) { pos ->
+        spTexUpscale = addSpinnerRow(texOptCard, "Texturas: ampliar em tempo real", TEX_UPSCALE_LABELS) { pos ->
             savePref { putString("tex_upscale", TEX_UPSCALE_VALUES.getOrElse(pos) { "off" }) }
         }
         spHighFps = addSpinnerRow(gfxCard, "Taxa de quadros alta (telas de 90 Hz ou mais)", HIGH_FPS_LABELS) { pos ->
@@ -766,10 +840,10 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         }
         latRow.addView(lblLat, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.05f).apply { marginEnd = dp(8) })
         latRow.addView(etLatency, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        gfxCard.addView(latRow)
+        audioCard.addView(latRow)
 
         // 3b. Texturas de IA (round 41d): the pack is made on the phone from the player's own disc
-        val texCard = addSectionCard(root, "Texturas de IA", COLOR_MAGENTA)
+        val texCard = addSectionCard(pages[1], "Texturas de IA", COLOR_MAGENTA)
         tvTexPack = TextView(this).apply {
             textSize = 12.5f
             setTextColor(COLOR_TEXT_SECONDARY)
@@ -786,11 +860,11 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         texCard.addView(texRow)
 
         // 4. Controles & Avançado
-        val advCard = addSectionCard(root, "Controles & Avançado", COLOR_CYAN)
-        spTouchMode = addSpinnerRow(advCard, "Controles na tela", TOUCH_MODE_LABELS) { pos ->
+        val advCard = addSectionCard(pages[4], "Geral e avançado", COLOR_CYAN)
+        spTouchMode = addSpinnerRow(controlsCard, "Controles na tela", TOUCH_MODE_LABELS) { pos ->
             savePref { putString("touch_mode", TOUCH_MODE_VALUES.getOrElse(pos) { "auto" }) }
         }
-        spAudioDriver = addSpinnerRow(advCard, "Driver de áudio", AUDIO_DRIVER_LABELS) { pos ->
+        spAudioDriver = addSpinnerRow(audioCard, "Driver de áudio", AUDIO_DRIVER_LABELS) { pos ->
             savePref { putString("audio_driver", AUDIO_DRIVER_VALUES.getOrElse(pos) { "auto" }) }
         }
         cbAutoLaunch = addCheckBoxRow(advCard, "Abrir jogo automaticamente ao iniciar (quando pronto)") { checked ->
@@ -818,7 +892,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         )
 
         // 5. Área de Log expansível / rolável
-        val logCard = addSectionCard(root, "Diagnóstico", Color.parseColor("#788084"))
+        val logCard = addSectionCard(pages[4], "Diagnóstico", Color.parseColor("#788084"))
         btnToggleLog = Button(this).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setOnClickListener { setLogExpanded(!logExpanded) }
@@ -872,6 +946,77 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         logCard.addView(logContainer)
 
         setContentView(stageFrame)
+        selectTab(0)
+    }
+
+    // -- option tabs ----------------------------------------------------------------------------------------
+
+    private fun selectTab(i: Int) {
+        currentTab = i.coerceIn(0, TAB_NAMES.size - 1)
+        pages.forEachIndexed { k, pg -> pg.visibility = if (k == currentTab) View.VISIBLE else View.GONE }
+        tabViews.forEachIndexed { k, tv ->
+            val on = k == currentTab
+            tv.setTextColor(if (on) COLOR_LIME else COLOR_TEXT_SECONDARY)
+            tv.background = if (on) GradientDrawable().apply { setColor(Color.parseColor("#1A2A14")); setStroke(dp(1), COLOR_LIME); cornerRadius = dp(5).toFloat() } else null
+        }
+        tabViews[currentTab].let { v -> tabScroll.post { tabScroll.smoothScrollTo(v.left - dp(20), 0) } }
+        updateTabPills()
+    }
+
+    private fun switchTab(d: Int) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastTabSwitchMs < 200) return            // a trigger reports both a key and an axis
+        lastTabSwitchMs = now
+        selectTab((currentTab + d + TAB_NAMES.size) % TAB_NAMES.size)
+    }
+
+    /** The symbols on the tab bar: the style chosen in the options, or (auto) that of the controller used last. */
+    private fun updateTabPills() {
+        val chosen = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString("buttons", "auto") ?: "auto"
+        val pills = TAB_PILLS[if (chosen in TAB_PILLS) chosen else padStyle] ?: TAB_PILLS.getValue("playstation")
+        tvPillPrev.text = pills[0]
+        tvPillNext.text = pills[1]
+    }
+
+    private fun noteDevice(dev: InputDevice?) {
+        if (dev == null || (dev.sources and InputDevice.SOURCE_GAMEPAD) == 0) return
+        val s = when (dev.vendorId) { 0x054c -> "playstation"; 0x057e -> "switch"; 0x28de -> "steamdeck"; else -> "xbox" }
+        if (s != padStyle) { padStyle = s; updateTabPills() }
+    }
+
+    override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
+        if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0 && !texInviteShowing) {
+            val typing = currentFocus is EditText
+            val d = when (ev.keyCode) {
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2 -> -1
+                KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2 -> 1
+                KeyEvent.KEYCODE_Q -> if (typing) 0 else -1
+                KeyEvent.KEYCODE_E -> if (typing) 0 else 1
+                KeyEvent.KEYCODE_TAB -> if (ev.isCtrlPressed) (if (ev.isShiftPressed) -1 else 1) else 0
+                else -> 0
+            }
+            if (d != 0) {
+                noteDevice(ev.device)
+                switchTab(d)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(ev)
+    }
+
+    /** Analog triggers (pads that report L2/R2 only as an axis). */
+    override fun onGenericMotionEvent(ev: MotionEvent): Boolean {
+        if ((ev.source and InputDevice.SOURCE_JOYSTICK) != 0 && ev.action == MotionEvent.ACTION_MOVE) {
+            val l = maxOf(ev.getAxisValue(MotionEvent.AXIS_LTRIGGER), ev.getAxisValue(MotionEvent.AXIS_BRAKE))
+            val r = maxOf(ev.getAxisValue(MotionEvent.AXIS_RTRIGGER), ev.getAxisValue(MotionEvent.AXIS_GAS))
+            val held = l > 0.7f || r > 0.7f
+            if (held && !triggerHeld && !texInviteShowing) {
+                noteDevice(ev.device)
+                switchTab(if (l > 0.7f) -1 else 1)
+            }
+            triggerHeld = held
+        }
+        return super.onGenericMotionEvent(ev)
     }
 
     private fun setLogExpanded(expanded: Boolean) {
@@ -1113,6 +1258,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             return
         }
         requestNotificationPermission()
+        savePref { putBoolean("tex_invite_pending", true) }        // the invite comes when the game is ready
         val iso = selectedIso
         val started = PrepareJob.start(this, PrepareJob.Kind.PREPARE) { ctx ->
             RecompPipeline.runFullPipeline(
@@ -1192,6 +1338,27 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         if (!started) return
         setLogExpanded(true)
         refreshUiState()
+    }
+
+    /** After the preparation, once the game is ready: the pack is optional, so ask (now or later) with the time. */
+    private fun maybeInviteTexPack(ready: Boolean, avail: Boolean, built: Boolean) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (!ready || !avail || PrepareJob.busy || texInviteShowing || !prefs.getBoolean("tex_invite_pending", false)) return
+        prefs.edit().putBoolean("tex_invite_pending", false).apply()
+        if (built) return
+        texInviteShowing = true
+        AlertDialog.Builder(this)
+            .setTitle("Texturas de IA: montar agora ou depois?")
+            .setMessage(
+                "Opcional. O pacote deixa o jogo bem mais nítido e é feito neste aparelho a partir do seu próprio disco. " +
+                    "Leva cerca de ${TexPack.estimateMinutes(this)} minutos (estimativa para este aparelho); mantenha o app aberto, " +
+                    "a tela ligada e o carregador na tomada. Dá para cancelar e continuar depois de onde parou. " +
+                    "Nada é enviado para a internet. Se escolher Depois, a aba Texturas tem o botão."
+            )
+            .setPositiveButton("Montar agora") { _, _ -> selectTab(1); onTexBuildClicked() }
+            .setNegativeButton("Depois") { _, _ -> selectTab(1) }
+            .setOnDismissListener { texInviteShowing = false }
+            .show()
     }
 
     private fun removeTexPack() {
@@ -1346,22 +1513,25 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             !texAvail -> "Esta versão não traz o ampliador de texturas."
             texBusy -> "Montando o pacote: o jogo roda em segundo plano, uma rota por vez. Mantenha o app aberto e a tela ligada."
             texBuilt -> "Pacote pronto (${TexPack.packCount(this)} texturas, modelo realesr-animevideov3, 4x)." +
-                if (texQueue > 0) " O jogo achou $texQueue texturas novas." else ""
-            else -> "Cria texturas 4x com IA a partir do seu próprio disco, no aparelho (BSD-3: realesr-animevideov3 / ncnn). " +
-                "Leva dezenas de minutos; pode cancelar e continuar depois. Nada é enviado para a internet."
+                if (texQueue > 0) " O jogo achou $texQueue ${if (texQueue == 1) "textura nova" else "texturas novas"}." else ""
+            else -> "Não montado. Cria texturas 4x com IA a partir do seu próprio disco, no aparelho (BSD-3: realesr-animevideov3 / ncnn). " +
+                "Leva cerca de ${TexPack.estimateMinutes(this)} min neste aparelho (estimativa); mantenha o app aberto, a tela ligada e o carregador " +
+                "na tomada. Pode cancelar e continuar depois de onde parou. Nada é enviado para a internet."
         }
         styleActionButton(
             btnTexBuild,
             when {
                 texBusy -> "Cancelar"
-                texBuilt && texQueue > 0 -> "Processar $texQueue novas"
+                texBuilt && texQueue > 0 -> "Processar $texQueue ${if (texQueue == 1) "nova" else "novas"}"
                 texBuilt -> "Pacote pronto"
-                else -> "Montar pacote"
+                else -> "Montar pacote (~${TexPack.estimateMinutes(this)} min)"
             },
             if (texBusy) COLOR_MAGENTA else COLOR_CYAN,
             enabled = texAvail && (texBusy || (!busy && (!texBuilt || texQueue > 0) && status.readiness == ReadinessState.READY))
         )
         styleActionButton(btnTexRemove, "Remover pacote", COLOR_PANEL_BORDER, enabled = !busy && (texBuilt || TexPack.packCount(this) > 0))
+
+        maybeInviteTexPack(status.readiness == ReadinessState.READY, texAvail, texBuilt)
 
         btnPlay.text = "JOGAR"
         btnPlay.isAllCaps = true
