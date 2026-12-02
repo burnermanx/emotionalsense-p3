@@ -165,7 +165,7 @@
  "options.texpack.na": "利用不可",
  "options.hint_texpack": "お持ちのディスクから、無料の AI モデル(初回のみ {size} MB をダウンロード)でこのコンピューター上に高精細なテクスチャを生成します。Vulkan 対応のグラフィックドライバーが必要で、初回は約 {minutes} 分かかります。",
  "texpack.body": "お持ちのディスクから 4 倍のテクスチャパックを生成します。無料の拡大ツールと AI モデル(初回のみ約 {size} MB)をダウンロードし、バックグラウンドでゲームを動かしてテクスチャを集め、グラフィックカードで拡大します。所要時間は約 {minutes} 分です。インターネットへは何もアップロードされません。",
- "texpack.credits": "クレジット: waifu2x-ncnn-vulkan と cunet モデル (MIT, nihui)、ONNX Runtime (MIT, Microsoft)、4xTextureDAT2_otf (Philip Hofmann, CC BY 4.0)。",
+ "texpack.credits": "クレジット: Real-ESRGAN realesr-animevideov3 と realesrgan-ncnn-vulkan (BSD-3, Xintao Wang)、ncnn (BSD-3, Tencent)、waifu2x-ncnn-vulkan と cunet モデル (MIT, nihui)、ONNX Runtime (MIT, Microsoft)、4xTextureDAT2_otf (Philip Hofmann, CC BY 4.0)。",
  "texpack.start": "開始",
  "texpack.step.tools": "ツールをダウンロード中",
  "texpack.step.dump": "ゲームからテクスチャを収集中",
@@ -193,5 +193,10 @@
  "options.texpack.new": "{state}(新規 {count} 件、押して処理)",
  "texpack.body_queue": "パックにないテクスチャが {count} 件見つかりました。これらを拡大してパックに追加します。次回のプレイからはディスクから読み込まれます。インターネットへは何もアップロードされません。",
  "texpack.cpu_warn": "対応するグラフィック加速が見つからないため、プロセッサーで実行します。1 時間以上かかることがあります。中止しても、次回は途中から再開します。",
- "texpack.cuda_hint": "NVIDIA のグラフィックスカードが見つかりましたが、CUDA 13 と cuDNN 9 がインストールされていません (ここで使う ONNX Runtime は CUDA 12 では動きません)。インストールするとカードを使えます。"
+ "texpack.cuda_hint": "NVIDIA のグラフィックスカードが見つかりましたが、CUDA 13 と cuDNN 9 がインストールされていません (ここで使う ONNX Runtime は CUDA 12 では動きません)。インストールするとカードを使えます。",
+ "options.texpack_model": "AI テクスチャの品質",
+ "options.texpack_model.avideo4": "標準 (どの GPU でも)",
+ "options.texpack_model.dat2": "最高 (低速)",
+ "options.hint_texpack_model": "標準は小型の realesr-animevideov3 モデルを Vulkan 対応のどのグラフィックカード (NVIDIA、AMD、Intel、Steam Deck) でも使い、輪郭がきれいで拡大は 1 分ほどです。最高は ONNX Runtime 経由の TextureDAT2 で、ディテールは増えますが CUDA (Linux) か DirectML (Windows) が必要で、時間もかなりかかります。切り替えるとパックを作り直します (混ざることはありません)。",
+ "texpack.body_avideo4": "お持ちのディスクから 4 倍のテクスチャパックを生成します。無料の拡大ツールとその AI モデル(初回のみ約 {size} MB)をダウンロードし、バックグラウンドでゲームを動かしてテクスチャを集め、グラフィックカード (Vulkan 対応ならどれでも) で拡大します。所要時間は約 {minutes} 分です。インターネットへは何もアップロードされません。"
 }

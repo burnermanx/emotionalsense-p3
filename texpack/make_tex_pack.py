@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a 4x texture pack from a dump (EMOTIONALSENSE_TEX_DUMP).
 
-    texpack/make_tex_pack.py <dump> <out> [--profile default|dat2] [--model texturedat2|texturedat2-onnx|realesrgan]
+    texpack/make_tex_pack.py <dump> <out> [--profile avideo4|default|dat2] [--model texturedat2|texturedat2-onnx|realesrgan]
 
 Every `<key>.png` in the dump becomes `<key>.png` in the pack, same name, so the
 game finds it by content key with no index. The pack goes in `<data>/textures`
@@ -53,6 +53,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 NCNN_TOOL = os.path.join(ROOT, "work", "tools", "upscalers", "realesrgan-ncnn-vulkan")
 NCNN_MODEL = "realesrgan-x4plus"
+AVIDEO4_MODEL = "realesr-animevideov3"   # the default pack: the small SRVGGNet "Compact" model, 4x (BSD-3-Clause)
 W2X_TOOL = os.path.join(ROOT, "work", "tools", "upscalers", "waifu2x-ncnn-vulkan-20250915-linux",
                         "waifu2x-ncnn-vulkan")
 W2X_MODELS = "models-cunet"          # directory next to the tool
@@ -570,6 +571,53 @@ def profile_pack(args, todo):
     return stats
 
 
+def avideo4_pack(args, todo):
+    """Profile "avideo4": every texture through realesr-animevideov3 (realesrgan-ncnn-vulkan, args.tool), same
+    bleed/alpha recipe as the others, in batches of 64 (by size) so progress and cancel work. One model for all classes."""
+    stats = {"done": 0, "failed": [], "backend": "realesr-animevideov3 (realesrgan-ncnn-vulkan)"}
+    cancel = getattr(args, "cancelled", lambda: False)
+    cb = getattr(args, "progress", None)
+    tool = args.tool
+    if not os.access(tool, os.X_OK):
+        sys.exit("%s not found (realesrgan-ncnn-vulkan)" % tool)
+    margs = ["-n", args.ncnn_model, "-m", os.path.join(os.path.dirname(tool), "models")]
+    work = tempfile.mkdtemp(prefix="texpack-", dir=os.path.abspath(args.tmp or os.path.dirname(os.path.abspath(args.out))))
+    try:
+        # sorted by size: a batch runs one process per distinct size (the tool's start-up costs more than a texture)
+        todo = sorted(todo, key=lambda n: Image.open(os.path.join(args.dump, n)).size)
+        for i in range(0, len(todo), 64):
+            if cancel():
+                break
+            chunk = todo[i:i + 64]
+            # reflected border of CONTEXT px, cropped after (the DAT path does the same): the tool turns a texture
+            # a few pixels high (1x1, 4x4, 64x8: the plain-colour fills) into black on its own
+            pad = lambda a: None if a is None else np.pad(a, ((CONTEXT,) * 2, (CONTEXT,) * 2) + ((0, 0),) * (a.ndim - 2), mode="symmetric")  # noqa: E731
+            items = {}
+            for n in chunk:
+                col, a = bleed_colour(Image.open(os.path.join(args.dump, n)))
+                items[n] = (pad(col), pad(a))
+            got = ncnn_items(tool, margs, items, os.path.join(work, "b%d" % i), cancel)
+            c4 = CONTEXT * 4
+            for n in chunk:
+                if cancel():
+                    break
+                if n in got:
+                    rgb, a_up = got[n]
+                    save_png(join_straight(rgb[c4:-c4, c4:-c4], None if a_up is None else a_up[c4:-c4, c4:-c4]),
+                             os.path.join(args.out, n))
+                    stats["done"] += 1
+                else:
+                    stats["failed"].append(n)
+                    print("failed: %s" % n, file=sys.stderr)
+            if cb:
+                cb(min(i + 64, len(todo)), len(todo))
+            else:
+                print("progress %d/%d" % (min(i + 64, len(todo)), len(todo)), file=sys.stderr, flush=True)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return stats
+
+
 # ---- main ------------------------------------------------------------------
 
 def main():
@@ -589,8 +637,8 @@ def main():
     ap.add_argument("--alpha-mode", default="bleed", choices=("bleed", "premul", "naive"),
                     help="bleed (default): colour of transparent texels filled from the visible ones, "
                          "alpha through the model; premul: round-25 recipe; naive: pre-fix, evidence only")
-    ap.add_argument("--profile", default="default", choices=("default", "dat2"),
-                    help="default: per class (track: TextureDAT2, interface: TextureDAT2 50%% + Lanczos, "
+    ap.add_argument("--profile", default="default", choices=("default", "dat2", "avideo4"),
+                    help="avideo4: every texture through realesr-animevideov3 (--tool realesrgan-ncnn-vulkan); default: per class (track: TextureDAT2, interface: TextureDAT2 50%% + Lanczos, "
                          "illustration: waifu2x cunet); dat2: the whole pack with --model")
     ap.add_argument("--classes", default=CLASSES_FILE, help="`<key> <class>` list (default profile)")
     ap.add_argument("--w2x-tool", default=W2X_TOOL, help="waifu2x-ncnn-vulkan binary (default profile)")
@@ -609,7 +657,12 @@ def main():
     started = time.time()
     report = {"model": args.model, "textures": len(names), "skipped_existing": skipped}
 
-    if args.profile == "default":
+    if args.profile == "avideo4":
+        args.ncnn_model = AVIDEO4_MODEL
+        st = avideo4_pack(args, todo) if todo else {"done": 0, "failed": []}
+        done, failed = st["done"], st["failed"]
+        report.update({k: v for k, v in st.items() if k not in ("done", "failed")})
+    elif args.profile == "default":
         if args.model == "realesrgan":
             sys.exit("--model realesrgan is a whole-pack model: use --profile dat2, or --fast-ncnn")
         st = profile_pack(args, todo) if todo else {"done": 0, "failed": []}

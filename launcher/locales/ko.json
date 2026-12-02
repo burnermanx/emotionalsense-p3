@@ -165,7 +165,7 @@
  "options.texpack.na": "사용할 수 없음",
  "options.hint_texpack": "가지고 있는 디스크에서 무료 AI 모델(처음에 한 번 {size}MB 다운로드)로 이 컴퓨터에서 더 선명한 텍스처를 만듭니다. Vulkan 그래픽 드라이버가 필요하며 처음에는 약 {minutes}분 걸립니다.",
  "texpack.body": "가지고 있는 디스크에서 4배 텍스처 팩을 만듭니다. 무료 확대 도구와 AI 모델(약 {size}MB, 한 번)을 내려받고, 백그라운드에서 게임을 실행해 텍스처를 모은 다음 그래픽 카드로 확대합니다. 약 {minutes}분 걸립니다. 인터넷으로 업로드되는 것은 없습니다.",
- "texpack.credits": "크레딧: waifu2x-ncnn-vulkan 및 cunet 모델 (MIT, nihui), ONNX Runtime (MIT, Microsoft), 4xTextureDAT2_otf (Philip Hofmann, CC BY 4.0).",
+ "texpack.credits": "크레딧: Real-ESRGAN realesr-animevideov3 및 realesrgan-ncnn-vulkan (BSD-3, Xintao Wang), ncnn (BSD-3, Tencent), waifu2x-ncnn-vulkan 및 cunet 모델 (MIT, nihui), ONNX Runtime (MIT, Microsoft), 4xTextureDAT2_otf (Philip Hofmann, CC BY 4.0).",
  "texpack.start": "시작",
  "texpack.step.tools": "도구 내려받는 중",
  "texpack.step.dump": "게임에서 텍스처 수집 중",
@@ -193,5 +193,10 @@
  "options.texpack.new": "{state} (새 텍스처 {count}개, 눌러서 처리)",
  "texpack.body_queue": "팩에 없는 새 텍스처 {count}개를 찾았습니다. 이를 확대해 팩에 추가하며, 다음 플레이부터는 디스크에서 불러옵니다. 인터넷으로 업로드되는 것은 없습니다.",
  "texpack.cpu_warn": "지원되는 그래픽 가속을 찾지 못해 프로세서로 실행합니다. 한 시간 넘게 걸릴 수 있습니다. 취소해도 다음에 중단한 곳부터 이어집니다.",
- "texpack.cuda_hint": "NVIDIA 그래픽 카드를 찾았지만 CUDA 13과 cuDNN 9이 설치되어 있지 않습니다 (여기서 쓰는 ONNX Runtime은 CUDA 12에서 동작하지 않습니다). 설치하면 카드를 쓸 수 있습니다."
+ "texpack.cuda_hint": "NVIDIA 그래픽 카드를 찾았지만 CUDA 13과 cuDNN 9이 설치되어 있지 않습니다 (여기서 쓰는 ONNX Runtime은 CUDA 12에서 동작하지 않습니다). 설치하면 카드를 쓸 수 있습니다.",
+ "options.texpack_model": "AI 텍스처 품질",
+ "options.texpack_model.avideo4": "표준 (모든 GPU)",
+ "options.texpack_model.dat2": "최고 (느림)",
+ "options.hint_texpack_model": "표준은 작은 realesr-animevideov3 모델을 Vulkan 지원 그래픽 카드(NVIDIA, AMD, Intel, Steam Deck) 어디서나 사용하며 윤곽이 깔끔하고 확대에 1분 정도 걸립니다. 최고는 ONNX Runtime의 TextureDAT2를 사용해 디테일이 더 많지만 CUDA(Linux) 또는 DirectML(Windows)이 필요하고 훨씬 오래 걸립니다. 바꾸면 팩을 다시 만들며, 둘이 섞이지 않습니다.",
+ "texpack.body_avideo4": "가지고 있는 디스크에서 4배 텍스처 팩을 만듭니다. 무료 확대 도구와 AI 모델(약 {size}MB, 한 번)을 내려받고, 백그라운드에서 게임을 실행해 텍스처를 모은 다음 그래픽 카드(Vulkan 지원 카드면 모두)로 확대합니다. 약 {minutes}분 걸립니다. 인터넷으로 업로드되는 것은 없습니다."
 }

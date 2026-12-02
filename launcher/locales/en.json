@@ -165,7 +165,7 @@
  "options.texpack.na": "Not available",
  "options.hint_texpack": "Sharper textures built on this computer from your own disc with free AI models, downloaded once ({size} MB). Needs a Vulkan graphics driver and about {minutes} minutes the first time.",
  "texpack.body": "This builds a 4x texture pack from your own disc. It downloads free upscaling tools and AI models (about {size} MB, once), plays the game in the background to collect its textures, then upscales them on your graphics card. It takes about {minutes} minutes. Nothing is uploaded.",
- "texpack.credits": "Credits: waifu2x-ncnn-vulkan and its cunet models (MIT, nihui); ONNX Runtime (MIT, Microsoft); 4xTextureDAT2_otf by Philip Hofmann (CC BY 4.0).",
+ "texpack.credits": "Credits: Real-ESRGAN realesr-animevideov3 and realesrgan-ncnn-vulkan (BSD-3, Xintao Wang); ncnn (BSD-3, Tencent); waifu2x-ncnn-vulkan and its cunet models (MIT, nihui); ONNX Runtime (MIT, Microsoft); 4xTextureDAT2_otf by Philip Hofmann (CC BY 4.0).",
  "texpack.start": "Start",
  "texpack.step.tools": "Downloading tools",
  "texpack.step.dump": "Collecting textures from the game",
@@ -193,5 +193,10 @@
  "options.texpack.new": "{state} ({count} new, press to process)",
  "texpack.body_queue": "The game found {count} new textures that the pack does not have. This upscales them and adds them to the pack; the next time you play they load from disk. Nothing is uploaded.",
  "texpack.cpu_warn": "No supported graphics acceleration was found, so this runs on the processor: it can take more than an hour. You can cancel and start again later; it continues where it stopped.",
- "texpack.cuda_hint": "An NVIDIA graphics card was found, but CUDA 13 and cuDNN 9 are not installed (CUDA 12 does not work with the ONNX Runtime used here). Install them to use the card."
+ "texpack.cuda_hint": "An NVIDIA graphics card was found, but CUDA 13 and cuDNN 9 are not installed (CUDA 12 does not work with the ONNX Runtime used here). Install them to use the card.",
+ "options.texpack_model": "AI texture quality",
+ "options.texpack_model.avideo4": "Standard (any GPU)",
+ "options.texpack_model.dat2": "Maximum (slower)",
+ "options.hint_texpack_model": "Standard uses the small realesr-animevideov3 model on any Vulkan graphics card (NVIDIA, AMD, Intel, Steam Deck): clean edges, about a minute to upscale. Maximum uses TextureDAT2 through ONNX Runtime: more detail, but it needs CUDA (Linux) or DirectML (Windows) and takes much longer. Changing it rebuilds the pack; the two are never mixed.",
+ "texpack.body_avideo4": "This builds a 4x texture pack from your own disc. It downloads a free upscaling tool and its AI model (about {size} MB, once), plays the game in the background to collect its textures, then upscales them on your graphics card (any Vulkan card). It takes about {minutes} minutes. Nothing is uploaded."
 }

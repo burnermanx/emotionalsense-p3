@@ -40,6 +40,11 @@ RENDERERS = ["auto", "vulkan", "software"]
 KEY_TRIMS = ["default", "0", "256", "512", "1024"]
 
 
+def es_texpack_model(cfg: dict) -> str:
+    import es_texpack
+    return es_texpack.wanted_model(cfg)
+
+
 def short_path(p: Path, width_px: int, ui=None, size: int = 19) -> str:
     """A path that fits `width_px`: the home folder becomes ~ (Linux/macOS), and
     when it is still too long the middle is replaced by an ellipsis, keeping
@@ -349,6 +354,7 @@ class Ui:
             ("restore", t("options.restore"), ""),
         ]
         rows.insert(5, ("texpack", t("options.texpack"), self.texpack_label()))
+        rows.insert(6, ("texpack_model", t("options.texpack_model"), t("options.texpack_model." + es_texpack_model(c))))
         return rows
 
     def confirm_label(self) -> str:
@@ -367,7 +373,7 @@ class Ui:
         import es_texpack
         if not es_texpack.platform_key():
             return t("options.texpack.na")
-        if not es_texpack.pack_built(self.data):
+        if not es_texpack.pack_built(self.data) or es_texpack.needs_rebuild(self.data, self.cfg):
             return t("options.texpack.build")
         state = t("options.texpack.on" if self.cfg.get("texpack") == "on" else "options.texpack.off")
         n = es_texpack.queue_count(self.data)
@@ -419,8 +425,9 @@ class Ui:
                 else t("options.hint_high_fps") if key == "high_fps"
                 else t("options.hint_high_fps_effects") if key == "high_fps_effects"
                 else t("options.hint_vrr") if key == "vrr"
-                else t("options.hint_texpack", size=self._tp().download_size_mb(), minutes=self._tp().estimate_minutes())
-                if key == "texpack"
+                else t("options.hint_texpack", size=self._tp().download_size_mb(es_texpack_model(self.cfg)),
+                       minutes=self._tp().estimate_minutes(es_texpack_model(self.cfg))) if key == "texpack"
+                else t("options.hint_texpack_model") if key == "texpack_model"
                 else t("options.hint_update") if key == "update" else t("options.hint_save"))
         if self.message and key == "update":
             hint = self.message
@@ -435,11 +442,14 @@ class Ui:
         tp = self._tp()
         if self.tp_state == "confirm":
             body = (t("texpack.body_queue", count=tp.queue_count(self.data)) if self.tp_mode == "queue"
-                    else t("texpack.body", size=tp.download_size_mb(), minutes=tp.estimate_minutes()))
-            if not tp.uses_gpu():
+                    else t("texpack.body" if es_texpack_model(self.cfg) == "dat2" else "texpack.body_avideo4",
+                           size=tp.download_size_mb(es_texpack_model(self.cfg)),
+                           minutes=tp.estimate_minutes(es_texpack_model(self.cfg))))
+            if not tp.uses_gpu(es_texpack_model(self.cfg)):
                 body += " " + t("texpack.cpu_warn")
                 if tp.cuda_hint():
                     body += " " + t("texpack.cuda_hint")
+
             lines = [(ln, th.WHITE) for ln in self.wrap(body, 19, 800)]
             lines += [(ln, th.DIM) for ln in self.wrap(t("texpack.credits"), 16, 800)]
             self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines, size=19)
@@ -582,18 +592,22 @@ class Ui:
             self.message = ""
             if not es_texpack.platform_key():
                 self.message = t("texpack.unsupported", arch=es_texpack.arch_name())
-            elif not es_texpack.pack_built(self.data) or es_texpack.queue_count(self.data):
+            elif not es_texpack.pack_built(self.data) or es_texpack.needs_rebuild(self.data, c) \
+                    or es_texpack.queue_count(self.data):
+                rebuild = not es_texpack.pack_built(self.data) or es_texpack.needs_rebuild(self.data, c)
                 if not self.es_prepare_ready():
                     self.message = t("texpack.not_ready")
-                elif not es_texpack.pack_built(self.data) and not es_texpack.vulkan_present():
+                elif rebuild and not es_texpack.vulkan_present():
                     self.message = t("texpack.no_vulkan")
                 else:
                     self.tp_state, self.tp_text = "confirm", ""
-                    self.tp_mode = "queue" if es_texpack.pack_built(self.data) else "build"
+                    self.tp_mode = "build" if rebuild else "queue"
                     self.goto("texpack")
                     return
             else:
                 c["texpack"] = "off" if c.get("texpack") == "on" else "on"
+        elif key == "texpack_model":
+            c[key] = cyc(list(self.es_main.TEXPACK_MODEL_VALUES), es_texpack_model(c))
         elif key == "confirm":
             c["confirm"] = cyc(list(self.es_main.CONFIRM_VALUES), c.get("confirm", "auto"))
             host.set_confirm(self.confirm_mode())

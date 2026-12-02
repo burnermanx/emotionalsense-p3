@@ -38,6 +38,7 @@ CONFIG_DEFAULTS = {
     "key_trim": "default",    # default or frames
     "texture_pack": "",       # a folder chosen by hand (launcher.json only); wins over "texpack"
     "texpack": "off",         # AI high-resolution textures built by the launcher (es_texpack): off or on
+    "texpack_model": "avideo4",  # the pack's model: avideo4 (any Vulkan GPU, default) or dat2 (maximum: ONNX Runtime, CUDA/DirectML)
     "renderer": "auto",       # auto, vulkan, software
     "confirm": "auto",        # auto (by language), circle, cross
     "refresh": "native",      # full screen: native (borderless, desktop rate), auto (60, else 120 exclusive), 60, 120
@@ -62,6 +63,7 @@ BGA_VALUES = ("0", "blend")
 PRESENT_FILTER_VALUES = ("sharp", "nearest", "linear")
 AA_VALUES = ("off", "ssaa2", "ssaa4")
 TEX_UPSCALE_VALUES = ("off", "lanczos")
+TEXPACK_MODEL_VALUES = ("avideo4", "dat2")
 HIGH_FPS_VALUES = ("off", "on")
 HIGH_FPS_MODES = ("auto", "off", "on")
 VRR_VALUES = ("auto", "on", "off")
@@ -456,7 +458,7 @@ def main(argv=None) -> int:
         if not es_texpack.platform_key():
             print(t("texpack.unsupported", arch=es_texpack.arch_name()), file=sys.stderr)
             return 1
-        queue = es_texpack.pack_built(data)
+        queue = es_texpack.pack_built(data) and not es_texpack.needs_rebuild(data, cfg)
         if not queue and not es_texpack.vulkan_present():
             print(t("texpack.no_vulkan"), file=sys.stderr)
             return 1

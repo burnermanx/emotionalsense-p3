@@ -165,7 +165,7 @@
  "options.texpack.na": "Indisponível",
  "options.hint_texpack": "Texturas mais nítidas geradas neste computador a partir do seu disco, com modelos de IA gratuitos baixados uma vez ({size} MB). Precisa de driver gráfico Vulkan e de cerca de {minutes} minutos na primeira vez.",
  "texpack.body": "Isto gera um pacote de texturas 4x a partir do seu próprio disco. Baixa ferramentas de ampliação e modelos de IA gratuitos (cerca de {size} MB, uma vez), joga o jogo em segundo plano para coletar as texturas e depois as amplia na placa de vídeo. Leva cerca de {minutes} minutos. Nada é enviado para a internet.",
- "texpack.credits": "Créditos: waifu2x-ncnn-vulkan e modelos cunet (MIT, nihui); ONNX Runtime (MIT, Microsoft); 4xTextureDAT2_otf de Philip Hofmann (CC BY 4.0).",
+ "texpack.credits": "Créditos: Real-ESRGAN realesr-animevideov3 e realesrgan-ncnn-vulkan (BSD-3, Xintao Wang); ncnn (BSD-3, Tencent); waifu2x-ncnn-vulkan e modelos cunet (MIT, nihui); ONNX Runtime (MIT, Microsoft); 4xTextureDAT2_otf de Philip Hofmann (CC BY 4.0).",
  "texpack.start": "Iniciar",
  "texpack.step.tools": "Baixando ferramentas",
  "texpack.step.dump": "Coletando texturas do jogo",
@@ -193,5 +193,10 @@
  "options.texpack.new": "{state} ({count} novas, aperte para processar)",
  "texpack.body_queue": "O jogo encontrou {count} texturas novas que o pacote não tem. Isto as amplia e as acrescenta ao pacote; na próxima vez que jogar elas carregam do disco. Nada é enviado para a internet.",
  "texpack.cpu_warn": "Nenhuma aceleração gráfica compatível foi encontrada, então isto roda no processador: pode levar mais de uma hora. Dá para cancelar e recomeçar depois; continua de onde parou.",
- "texpack.cuda_hint": "Foi encontrada uma placa NVIDIA, mas CUDA 13 e cuDNN 9 não estão instalados (o CUDA 12 não funciona com o ONNX Runtime usado aqui). Instale-os para usar a placa."
+ "texpack.cuda_hint": "Foi encontrada uma placa NVIDIA, mas CUDA 13 e cuDNN 9 não estão instalados (o CUDA 12 não funciona com o ONNX Runtime usado aqui). Instale-os para usar a placa.",
+ "options.texpack_model": "Qualidade das texturas de IA",
+ "options.texpack_model.avideo4": "Padrão (qualquer GPU)",
+ "options.texpack_model.dat2": "Máxima (mais lenta)",
+ "options.hint_texpack_model": "Padrão usa o modelo pequeno realesr-animevideov3 em qualquer placa com Vulkan (NVIDIA, AMD, Intel, Steam Deck): bordas limpas, cerca de um minuto para ampliar. Máxima usa o TextureDAT2 pelo ONNX Runtime: mais detalhe, mas exige CUDA (Linux) ou DirectML (Windows) e leva bem mais tempo. Trocar refaz o pacote; os dois nunca se misturam.",
+ "texpack.body_avideo4": "Isto gera um pacote de texturas 4x a partir do seu próprio disco. Baixa uma ferramenta de ampliação gratuita e o modelo de IA dela (cerca de {size} MB, uma vez), joga o jogo em segundo plano para coletar as texturas e depois as amplia na placa de vídeo (qualquer placa com Vulkan). Leva cerca de {minutes} minutos. Nada é enviado para a internet."
 }

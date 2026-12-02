@@ -6,19 +6,25 @@ textures are collected from the game and upscaled into `<data>/textures`. Both s
 player's machine (they are derived from the disc). The hand-made texture folder (`texture_pack`
 in launcher.json, or `<data>/textures/`) works without any of this.
 
+Two models (cfg "texpack_model"):
+  avideo4  the default, any Vulkan GPU (NVIDIA, AMD, Intel, Steam Deck): realesr-animevideov3 (the
+           small SRVGGNet "Compact" model) through the official realesrgan-ncnn-vulkan, every texture
+  dat2     "maximum": TextureDAT2 through ONNX Runtime (CUDA on Linux, DirectML on Windows, else the
+           CPU: about an hour) for track and interface, waifu2x (cunet) for illustrations
+A pack is made with one model (the marker says which); changing the model rebuilds it.
+
 Steps (each one resumable, each one cancellable):
-  1. tools    waifu2x-ncnn-vulkan (illustrations), ONNX Runtime (a pinned wheel, unpacked into
-              <data>/tools/ort) and the TextureDAT2 ONNX model (from its author's release)
+  1. tools    avideo4: realesrgan-ncnn-vulkan and its models. dat2: waifu2x-ncnn-vulkan, ONNX Runtime
+              (a pinned wheel, unpacked into <data>/tools/ort) and the TextureDAT2 ONNX model
   2. dump     run the game headless along the dump routes (EMOTIONALSENSE_TEX_DUMP) on a scratch
               copy of the save, so the real save is never touched
-  3. build    texpack/make_tex_pack.py, profile "default": illustrations with waifu2x (cunet,
-              noise 0), interface and track with TextureDAT2 through ONNX Runtime (CUDA when the
-              system has it, DirectML on Windows, else the CPU: about an hour)
+  3. build    texpack/make_tex_pack.py: profile "avideo4" or profile "default"
 
 Growing cache: with the pack on, the game writes to <data>/texqueue every texture it uses that the
 pack does not have (EMOTIONALSENSE_TEX_QUEUE); `Job.run_queue` upscales those into the pack.
 
-Licences, shown on the launcher screen and in THIRD_PARTY_NOTICES.md: waifu2x-ncnn-vulkan MIT
+Licences, shown on the launcher screen and in THIRD_PARTY_NOTICES.md: Real-ESRGAN (realesr-animevideov3,
+realesrgan-ncnn-vulkan) BSD-3-Clause (Xintao Wang) on ncnn (BSD-3-Clause, Tencent); waifu2x-ncnn-vulkan MIT
 (nihui) with the waifu2x cunet models; ONNX Runtime MIT (Microsoft); 4xTextureDAT2_otf CC BY 4.0
 (Philip Hofmann).
 """
@@ -39,13 +45,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-ATTRIBUTION = ("waifu2x-ncnn-vulkan and cunet models (MIT, nihui); ONNX Runtime (MIT, Microsoft); "
+ATTRIBUTION = ("Real-ESRGAN, realesr-animevideov3 and realesrgan-ncnn-vulkan (BSD-3-Clause, Xintao Wang); ncnn (BSD-3-Clause, Tencent); "
+               "waifu2x-ncnn-vulkan and cunet models (MIT, nihui); ONNX Runtime (MIT, Microsoft); "
                "4xTextureDAT2_otf by Philip Hofmann (CC BY 4.0), "
                "https://creativecommons.org/licenses/by/4.0/ ; https://github.com/Phhofm/models")
 
 COMPLETE_MARKER = ".es-complete"          # inside <data>/textures: the pack finished
 DISABLED_DIR = "textures-disabled"        # a folder that does not exist: the game then loads no pack
 QUEUE_DIR = "texqueue"                    # textures the game used that the pack lacks (growing cache)
+MODELS = ("avideo4", "dat2")              # cfg "texpack_model": the default first
 
 
 @dataclass(frozen=True)
@@ -60,13 +68,20 @@ class Tool:
 
 
 _W2X = "https://github.com/nihui/waifu2x-ncnn-vulkan/releases/download/20250915/"
+_RE = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/"   # the official release; has realesr-animevideov3
 TOOLS: Dict[str, List[Tool]] = {
     "linux-x86_64": [
+        Tool("realesrgan", _RE + "realesrgan-ncnn-vulkan-20220424-ubuntu.zip",
+             "e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96", 45,
+             "realesrgan/realesrgan-ncnn-vulkan", "realesrgan/models", "realesrgan"),
         Tool("waifu2x", _W2X + "waifu2x-ncnn-vulkan-20250915-linux.zip",
              "848e0fba55657d34da90b775b8139e9806dc754798b029f95e106ba8850a731f", 35,
              "waifu2x-ncnn-vulkan-20250915-linux/waifu2x-ncnn-vulkan", "waifu2x-ncnn-vulkan-20250915-linux/models-cunet"),
     ],
     "windows-x86_64": [
+        Tool("realesrgan", _RE + "realesrgan-ncnn-vulkan-20220424-windows.zip",
+             "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d", 43,
+             "realesrgan/realesrgan-ncnn-vulkan.exe", "realesrgan/models", "realesrgan"),
         Tool("waifu2x", _W2X + "waifu2x-ncnn-vulkan-20250915-windows.zip",
              "7425be94b94e4c8f37a1e433ac0e0100c43790e2c37418f4b65d8235adfbdc87", 34,
              "waifu2x-ncnn-vulkan-20250915-windows/waifu2x-ncnn-vulkan.exe", "waifu2x-ncnn-vulkan-20250915-windows/models-cunet"),
@@ -100,9 +115,10 @@ ORT: Dict[str, Dict[Tuple[str, str], Tuple[str, str, int]]] = {
     },
 }
 
-# Measured on the development machine (RTX 3060 CUDA: 333 s for the 286 textures; 16-thread CPU, ONNX Runtime:
-# 58 min; the game dump about 10 minutes); the screen says "about".
+# Measured on the development machine (RTX 3060: avideo4 on Vulkan 9 s for the 279 textures, DAT2 on CUDA 333 s; 16-thread
+# CPU, ONNX Runtime: 58 min; the game dump about 10 minutes); the screen says "about".
 ESTIMATE_MINUTES = 20          # the whole job on a GPU: downloads, dump, upscaling
+ESTIMATE_MINUTES_AVIDEO4 = 15  # avideo4: the dump is nearly all of it
 ESTIMATE_MINUTES_CPU = 75      # the same job on the CPU
 
 
@@ -189,23 +205,38 @@ def ort_wheel(variant: Optional[str] = None) -> Tuple[str, str, int]:
     return w
 
 
-def uses_gpu() -> bool:
-    return bool(os.environ.get("ES_ORT_PATH")) or ort_variant() != "cpu"
+def wanted_model(cfg: dict) -> str:
+    m = cfg.get("texpack_model", MODELS[0])
+    return m if m in MODELS else MODELS[0]
 
 
-def estimate_minutes() -> int:
-    return ESTIMATE_MINUTES if uses_gpu() else ESTIMATE_MINUTES_CPU
+def tools_for(key: str, model: str) -> List[Tool]:
+    return [t for t in TOOLS[key] if t.name == ("realesrgan" if model == "avideo4" else "waifu2x")]
 
 
-def download_size_mb() -> int:
+def uses_gpu(model: str = "dat2") -> bool:
+    """avideo4 always runs on the Vulkan GPU; dat2 on CUDA/DirectML when there is one, else the CPU."""
+    return model == "avideo4" or bool(os.environ.get("ES_ORT_PATH")) or ort_variant() != "cpu"
+
+
+def estimate_minutes(model: str = "dat2") -> int:
+    if model == "avideo4":
+        return ESTIMATE_MINUTES_AVIDEO4
+    return ESTIMATE_MINUTES if uses_gpu(model) else ESTIMATE_MINUTES_CPU
+
+
+def download_size_mb(model: str = "dat2") -> int:
     k = platform_key()
     if not k:
         return 0
+    tools = sum(t.size_mb for t in tools_for(k, model))
+    if model == "avideo4":
+        return tools
     try:
         ort = 0 if os.environ.get("ES_ORT_PATH") else ort_wheel()[2]
     except TexPackError:
         ort = 0
-    return sum(t.size_mb for t in TOOLS[k]) + ort + MODEL_MB
+    return tools + ort + MODEL_MB
 
 
 def pack_dir(data: Path) -> Path:
@@ -223,6 +254,19 @@ def queue_count(data: Path) -> int:
 
 def pack_built(data: Path) -> bool:
     return (pack_dir(data) / COMPLETE_MARKER).exists()
+
+
+def pack_model(data: Path) -> str:
+    """The model the finished pack was made with (a pack from before the marker knew it is dat2)."""
+    try:
+        return json.loads((pack_dir(data) / COMPLETE_MARKER).read_text()).get("model", "dat2")
+    except (OSError, ValueError, AttributeError):
+        return "dat2"
+
+
+def needs_rebuild(data: Path, cfg: dict) -> bool:
+    """A finished pack made with another model than the chosen one: it is replaced, never mixed."""
+    return pack_built(data) and pack_model(data) != wanted_model(cfg)
 
 
 def pack_env(data: Path, cfg: dict) -> Dict[str, str]:
@@ -295,12 +339,12 @@ def unpack(zip_path: Path, dest: Path) -> None:
 
 def ensure_tools(data: Path, progress: Callable[[float], None] = lambda f: None,
                  cancelled: Callable[[], bool] = lambda: False,
-                 log: Callable[[str], None] = lambda s: None) -> Dict[str, Path]:
-    """-> {'waifu2x': exe path, 'realesrgan': exe path}, downloading what is missing."""
+                 log: Callable[[str], None] = lambda s: None, model: str = "dat2") -> Dict[str, Path]:
+    """-> {'waifu2x' or 'realesrgan': exe path}, downloading what is missing."""
     key = platform_key()
     if not key:
         raise TexPackError("unsupported platform")
-    tools = TOOLS[key]
+    tools = tools_for(key, model)
     base = data / "tools"
     out: Dict[str, Path] = {}
     for i, t in enumerate(tools):
@@ -538,35 +582,39 @@ def load_builder():
     return mod
 
 
-def build_pack(data: Path, src: Path, tools: Dict[str, Path], model: Path,
+def build_pack(data: Path, src: Path, tools: Dict[str, Path], model: Optional[Path],
                progress: Callable[[int, int], None] = lambda i, n: None,
-               cancelled: Callable[[], bool] = lambda: False) -> int:
+               cancelled: Callable[[], bool] = lambda: False, which: str = "dat2") -> int:
     """Upscale every PNG of `src` that the pack does not have yet into <data>/textures; -> how many
-    textures `src` holds. TextureDAT2 runs through ONNX Runtime (import it first: ensure_ort)."""
+    textures `src` holds. `which` is the pack model: avideo4 (realesrgan-ncnn-vulkan, `model` unused) or dat2
+    (TextureDAT2 through ONNX Runtime: import it first, ensure_ort)."""
     mk = load_builder()
     out = pack_dir(data)
     out.mkdir(parents=True, exist_ok=True)
     (out / COMPLETE_MARKER).unlink(missing_ok=True)
 
-    class A:                                         # what profile_pack reads from argparse
+    class A:                                         # what the builder reads from argparse
         pass
     a = A()
     a.dump, a.out, a.tmp = str(src), str(out), str(data / "tmp")
     a.classes = mk.CLASSES_FILE
-    a.w2x_tool, a.w2x_models = str(tools["waifu2x"]), mk.W2X_MODELS
-    a.tool, a.ncnn_model = "", mk.NCNN_MODEL
+    a.w2x_tool, a.w2x_models = str(tools.get("waifu2x", "")), mk.W2X_MODELS
+    a.tool, a.ncnn_model = str(tools.get("realesrgan", "")), mk.AVIDEO4_MODEL
     a.fast_ncnn = False
     a.model, a.weights, a.providers, a.tile_max, a.fp16, a.device = "texturedat2-onnx", str(model), None, 512, "off", None
     a.progress, a.cancelled = progress, cancelled
     Path(a.tmp).mkdir(parents=True, exist_ok=True)
     names = sorted(n for n in os.listdir(a.dump) if n.endswith(".png"))
     todo = [n for n in names if not (out / n).exists()]
-    st = mk.profile_pack(a, todo) if todo else {"done": 0, "failed": []}
+    if todo:
+        st = mk.avideo4_pack(a, todo) if which == "avideo4" else mk.profile_pack(a, todo)
+    else:
+        st = {"done": 0, "failed": []}
     if cancelled():
         raise Cancelled("cancelled")
     if st["failed"]:
         raise TexPackError("failed: " + ", ".join(st["failed"][:5]))
-    (out / COMPLETE_MARKER).write_text(json.dumps({"textures": len(list(out.glob("*.png")))}) + "\n")
+    (out / COMPLETE_MARKER).write_text(json.dumps({"textures": len(list(out.glob("*.png"))), "model": which}) + "\n")
     return len(names)
 
 
@@ -581,6 +629,9 @@ class Job:
                  log: Callable[[str], None] = lambda s: None):
         self.data, self.game_exe, self.cfg = data, game_exe, cfg
         self.progress, self.step, self.cancelled, self.log = progress, step, cancelled, log
+        self.model = wanted_model(cfg)
+        if self.model == "avideo4":
+            self.WEIGHT = {"tools": 0.05, "dump": 0.85, "build": 0.10}
 
     def _frac(self, name: str, f: float) -> None:
         base = 0.0
@@ -591,7 +642,10 @@ class Job:
         self.progress(base + self.WEIGHT[name] * max(0.0, min(1.0, f)))
 
     def _prepare(self):
-        tools = ensure_tools(self.data, lambda f: self._frac("tools", f * 0.3), self.cancelled, self.log)
+        if self.model == "avideo4":
+            tools = ensure_tools(self.data, lambda f: self._frac("tools", f), self.cancelled, self.log, "avideo4")
+            return tools, None
+        tools = ensure_tools(self.data, lambda f: self._frac("tools", f * 0.3), self.cancelled, self.log, "dat2")
         ensure_ort(self.data, lambda f: self._frac("tools", 0.3 + f * 0.3), self.cancelled, self.log)
         if cuda_hint():
             self.log(CUDA_HINT)
@@ -599,6 +653,9 @@ class Job:
         return tools, model
 
     def run(self) -> int:
+        if needs_rebuild(self.data, self.cfg):            # another model made the pack: start it over
+            self.log(f"the pack was made with {pack_model(self.data)}: rebuilding with {self.model}")
+            shutil.rmtree(pack_dir(self.data), ignore_errors=True)
         self.step("tools")
         tools, model = self._prepare()
         self.step("dump")
@@ -610,21 +667,23 @@ class Job:
         self.log(f"{n} textures collected")
         self.step("build")
         count = build_pack(self.data, dump_root / "all", tools, model,
-                           lambda i, t: self._frac("build", i / max(t, 1)), self.cancelled)
+                           lambda i, t: self._frac("build", i / max(t, 1)), self.cancelled, self.model)
         self.progress(1.0)
         return count
 
     def run_queue(self) -> int:
-        """Upscale the textures the game queued (<data>/texqueue) into the pack, then empty the queue."""
+        """Upscale the textures the game queued (<data>/texqueue) into the pack (with the model the pack was
+        made with), then empty the queue."""
         q = queue_dir(self.data)
         if not queue_count(self.data):
             return 0
+        self.model = pack_model(self.data)
         self.WEIGHT = {"tools": 0.05, "dump": 0.0, "build": 0.95}
         self.step("tools")
         tools, model = self._prepare()
         self.step("build")
         n = build_pack(self.data, q, tools, model,
-                       lambda i, t: self._frac("build", i / max(t, 1)), self.cancelled)
+                       lambda i, t: self._frac("build", i / max(t, 1)), self.cancelled, self.model)
         for f in q.glob("*.png"):                      # everything in the queue is in the pack now
             if (pack_dir(self.data) / f.name).exists():
                 f.unlink()

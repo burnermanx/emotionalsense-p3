@@ -15,10 +15,49 @@ import es_texpack as T  # noqa: E402
 class TexPackTest(unittest.TestCase):
     def test_every_tool_is_pinned_by_sha256_and_https(self):
         for key, tools in T.TOOLS.items():
-            self.assertEqual({t.name for t in tools}, {"waifu2x"}, key)
+            self.assertEqual({t.name for t in tools}, {"waifu2x", "realesrgan"}, key)
             for t in tools:
                 self.assertTrue(t.url.startswith("https://github.com/"), t.url)
                 self.assertRegex(t.sha256, r"^[0-9a-f]{64}$")
+
+    def test_model_choice_and_tools(self):
+        self.assertEqual(T.wanted_model({}), "avideo4")                  # the default pack
+        self.assertEqual(T.wanted_model({"texpack_model": "dat2"}), "dat2")
+        self.assertEqual(T.wanted_model({"texpack_model": "nonsense"}), "avideo4")
+        for key in T.TOOLS:
+            self.assertEqual([t.name for t in T.tools_for(key, "avideo4")], ["realesrgan"])
+            self.assertEqual([t.name for t in T.tools_for(key, "dat2")], ["waifu2x"])
+        for t in T.TOOLS["linux-x86_64"] + T.TOOLS["windows-x86_64"]:
+            if t.name == "realesrgan":                                     # official release of the model's author
+                self.assertIn("/xinntao/Real-ESRGAN/releases/", t.url)
+                self.assertEqual(t.dest, "realesrgan")
+        self.assertTrue(T.uses_gpu("avideo4"))
+        with mock.patch.object(T, "platform_key", return_value="linux-x86_64"):
+            self.assertEqual(T.download_size_mb("avideo4"), 45)        # no ONNX Runtime, no 48 MB model
+
+    def test_pack_model_and_rebuild(self):
+        with tempfile.TemporaryDirectory() as td:
+            data = Path(td)
+            self.assertFalse(T.needs_rebuild(data, {}))                 # nothing built yet
+            (data / "textures").mkdir()
+            (data / "textures" / T.COMPLETE_MARKER).write_text('{"textures": 3}')   # a pack from before the model was recorded
+            self.assertEqual(T.pack_model(data), "dat2")
+            self.assertTrue(T.needs_rebuild(data, {}))                  # default is avideo4: replaced, never mixed
+            self.assertFalse(T.needs_rebuild(data, {"texpack_model": "dat2"}))
+            (data / "textures" / T.COMPLETE_MARKER).write_text('{"textures": 3, "model": "avideo4"}')
+            self.assertFalse(T.needs_rebuild(data, {}))
+
+    def test_job_rebuild_removes_the_old_pack(self):
+        with tempfile.TemporaryDirectory() as td:
+            data = Path(td)
+            (data / "textures").mkdir()
+            (data / "textures" / T.COMPLETE_MARKER).write_text('{"model": "dat2"}')
+            (data / "textures" / "a.png").write_bytes(b"x")
+            job = T.Job(data, Path("x"), {"texpack_model": "avideo4"})
+            with mock.patch.object(T, "ensure_tools", side_effect=T.Cancelled("stop")):
+                with self.assertRaises(T.Cancelled):
+                    job.run()
+            self.assertFalse((data / "textures").exists())
 
     def test_unsupported_platform_has_no_key(self):
         with mock.patch("platform.machine", return_value="aarch64"):

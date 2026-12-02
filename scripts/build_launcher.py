@@ -71,6 +71,11 @@ def main() -> int:
                     "GitHub release, gh-releases-zsync); an empty string leaves it out")
     ap.add_argument("--cache", type=Path, default=L / "assets" / ".cache")
     a = ap.parse_args()
+    try:                    # the window is Tk: a package built by a Python without it opens to a traceback (round 41, local build)
+        import tkinter, tkinter.filedialog  # noqa: F401,E401
+    except ImportError as e:
+        sys.exit(f"build_launcher: this Python has no working tkinter ({e}); the launcher window needs it "
+                 "(Arch: pacman -S tk; Debian/Ubuntu: apt install python3-tk; the python.org installer includes it)")
     out = a.out.resolve()
     work = out.parent / (out.name + "-work")
     shutil.rmtree(out, ignore_errors=True)
