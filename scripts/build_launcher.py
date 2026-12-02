@@ -84,11 +84,16 @@ def main() -> int:
     es_icon.write_all(icons)
     gen = L / "assets" / "generated"
     sep = ";" if os.name == "nt" else ":"
+    # the texture-pack builder and the routes that dump textures are our own code (es_texpack.py finds them in the bundle)
+    tp = work / "texpack-src"
+    for src, name in ((ROOT / "texpack", "texpack"), (ROOT / "scripts" / "dump", "dump-routes")):
+        shutil.copytree(src, tp / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     sh(sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--name", NAME,
        "--distpath", work / "dist", "--workpath", work / "build", "--specpath", work,
        "--paths", L, "--add-data", f"{L / 'locales'}{sep}locales",
        "--add-data", f"{gen}{sep}assets/generated",
        "--add-data", f"{icons / 'icon-256.png'}{sep}.",
+       "--add-data", f"{tp / 'texpack'}{sep}texpack", "--add-data", f"{tp / 'dump-routes'}{sep}dump-routes",
        "--hidden-import", "es_gui", "--hidden-import", "es_prepare", "--hidden-import", "es_build",
        "--hidden-import", "es_portable", "--hidden-import", "es_texpack",
        "--hidden-import", "tkinter.filedialog", "--hidden-import", "es_icon", "--hidden-import", "es_pad", "--hidden-import", "es_chd", "--hidden-import", "es_cso", "--hidden-import", "es_env",

@@ -1,5 +1,6 @@
 """Run: python3 -m unittest discover launcher/tests"""
 import importlib.util
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -100,3 +101,18 @@ class Guard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TexpackBundle(unittest.TestCase):
+    """The texture-pack builder and the dump routes ship in the launcher (round 41): our code, nothing from the game."""
+
+    def test_sources_pass_the_guard_and_are_found_by_the_launcher(self):
+        root = Path(__file__).resolve().parents[2]
+        sys.path.insert(0, str(root / "launcher"))
+        import es_texpack
+        for d in (es_texpack.texpack_dir(), es_texpack.routes_dir()):
+            names = [str(p.relative_to(root)) for p in d.rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+            self.assertTrue(names, d)
+            self.assertEqual(guard.violations(names), [], d)
+        self.assertTrue(es_texpack.read_routes())
+        self.assertIn("--add-data", (root / "scripts" / "build_launcher.py").read_text())
