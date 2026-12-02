@@ -438,6 +438,8 @@ class Ui:
                     else t("texpack.body", size=tp.download_size_mb(), minutes=tp.estimate_minutes()))
             if not tp.uses_gpu():
                 body += " " + t("texpack.cpu_warn")
+                if tp.cuda_hint():
+                    body += " " + t("texpack.cuda_hint")
             lines = [(ln, th.WHITE) for ln in self.wrap(body, 19, 800)]
             lines += [(ln, th.DIM) for ln in self.wrap(t("texpack.credits"), 16, 800)]
             self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines, size=19)

@@ -1,5 +1,6 @@
 """AI textures: pinned downloads, safe unpacking, which pack the game gets."""
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -85,6 +86,17 @@ class TexPackTest(unittest.TestCase):
         with mock.patch.object(sys, "platform", "linux"), mock.patch.object(T, "cuda_present", return_value=True), \
                 mock.patch.object(T, "py_tag", return_value="cp313"):
             self.assertEqual(T.ort_variant(), "cuda")
+
+    def test_cuda_hint(self):
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.object(T, "cuda_present", return_value=False), \
+                mock.patch("os.path.exists", return_value=True), mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ES_ORT_PATH", None)
+            self.assertTrue(T.cuda_hint())
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.object(T, "cuda_present", return_value=True), \
+                mock.patch("os.path.exists", return_value=True):
+            self.assertFalse(T.cuda_hint())
+        with mock.patch.object(sys, "platform", "win32"):
+            self.assertFalse(T.cuda_hint())
 
     def test_ensure_ort_unpacks_the_pinned_wheel(self):
         with tempfile.TemporaryDirectory() as td:

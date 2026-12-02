@@ -94,7 +94,7 @@ ORT: Dict[str, Dict[Tuple[str, str], Tuple[str, str, int]]] = {
         ("windows", "cp313"): (_PH + "60/53/2bd2696fac19cf8ca55496a0bcfe431f3aff9579eabbb0e231dc238acf6f/onnxruntime_directml-1.24.4-cp313-cp313-win_amd64.whl", "2f1031cb2281e5b27cca9efe0b9399317c7286e4d226f7a79d4ab79bbd94d19e", 24),
         ("windows", "cp314"): (_PH + "b7/04/816932a3ade867a687e406716ca76e0774c6b921545b45818e3ebfcc54ce/onnxruntime_directml-1.24.4-cp314-cp314-win_amd64.whl", "51d86bb949488e572b00422f344990a4a81d982416d73b6c0e4ced2bcd423d19", 25),
     },
-    "cuda": {  # onnxruntime-gpu 1.32.0; needs CUDA 12 and cuDNN 9 on the system (not downloaded: ~2 GB)
+    "cuda": {  # onnxruntime-gpu 1.32.0 (the PyPI build is CUDA 13.0); needs CUDA 13 and cuDNN 9 on the system (not downloaded: ~2 GB)
         ("linux", "cp313"): (_PH + "a9/b6/759cc7838e5640d30e365e3b8466987172526faabf1779f0bf776f566b1e/onnxruntime_gpu-1.32.0-cp313-cp313-manylinux_2_28_x86_64.whl", "d3cec70e7a7dcfb085e0e6458210211541a33ffbf89c6a6e4e3d6adf7262cd6d", 240),
         ("linux", "cp314"): (_PH + "3f/dd/96aa2326c63667e65282733ce6fa1206389f9f62a62d19187ffb4523b311/onnxruntime_gpu-1.32.0-cp314-cp314-manylinux_2_28_x86_64.whl", "98a4ec16dd3c39cff09f1fcbc11fe7cd8074d9953ee6ca3827d5c2847c2a92db", 240),
     },
@@ -151,16 +151,27 @@ def py_tag() -> str:
 
 
 def cuda_present() -> bool:
-    """Linux: are CUDA 12 and cuDNN 9 installed on the system (onnxruntime-gpu does not carry them)?"""
+    """Linux: are CUDA 13 and cuDNN 9 installed on the system (onnxruntime-gpu does not carry them)?
+    The PyPI wheel pinned above (1.27 and later) is built with CUDA 13.0; CUDA 12 does not work with it."""
     import ctypes
     if system_name() != "linux":
         return False
     try:
-        for n in ("libcudart.so.12", "libcublas.so.12", "libcudnn.so.9"):
+        for n in ("libcudart.so.13", "libcublasLt.so.13", "libcublas.so.13", "libcurand.so.10", "libcudnn.so.9"):
             ctypes.CDLL(n)
         return True
     except OSError:
         return False
+
+
+def cuda_hint() -> bool:
+    """An NVIDIA driver is loaded but CUDA 13 + cuDNN 9 are not found: the job falls to the CPU, and says why."""
+    return (system_name() == "linux" and not os.environ.get("ES_ORT_PATH")
+            and os.path.exists("/proc/driver/nvidia/version") and not cuda_present())
+
+
+CUDA_HINT = ("an NVIDIA graphics card was found, but CUDA 13 and cuDNN 9 are not installed (CUDA 12 does not work "
+             "with the ONNX Runtime used here): TextureDAT2 runs on the processor")
 
 
 def ort_variant() -> str:
@@ -582,6 +593,8 @@ class Job:
     def _prepare(self):
         tools = ensure_tools(self.data, lambda f: self._frac("tools", f * 0.3), self.cancelled, self.log)
         ensure_ort(self.data, lambda f: self._frac("tools", 0.3 + f * 0.3), self.cancelled, self.log)
+        if cuda_hint():
+            self.log(CUDA_HINT)
         model = ensure_model(self.data, lambda f: self._frac("tools", 0.6 + f * 0.4), self.cancelled)
         return tools, model
 

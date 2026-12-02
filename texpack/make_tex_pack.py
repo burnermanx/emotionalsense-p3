@@ -302,6 +302,9 @@ class OnnxBackend(DatBackend):
         want.append("CPUExecutionProvider")
         self.sess = ort.InferenceSession(weights, providers=want)
         self.provider = self.sess.get_providers()[0]
+        if want[0] != "CPUExecutionProvider" and self.provider == "CPUExecutionProvider":
+            print("warning: %s did not load (CUDA 13 + cuDNN 9 needed for onnxruntime-gpu 1.27+): "
+                  "running on the CPU, much slower" % want[0], file=sys.stderr, flush=True)
         self.tile_max = tile_max
         self.half = False
         self.fp16_note = "fp32 (onnx, %s)" % self.provider

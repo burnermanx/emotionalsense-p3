@@ -192,5 +192,6 @@
  "options.hint_confirm_letter": "{east} confirma nas versões asiáticas e {south} nas ocidentais. No jogo vale só para menus, nunca para as teclas da pista.",
  "options.texpack.new": "{state} ({count} novas, aperte para processar)",
  "texpack.body_queue": "O jogo encontrou {count} texturas novas que o pacote não tem. Isto as amplia e as acrescenta ao pacote; na próxima vez que jogar elas carregam do disco. Nada é enviado para a internet.",
- "texpack.cpu_warn": "Nenhuma aceleração gráfica compatível foi encontrada, então isto roda no processador: pode levar mais de uma hora. Dá para cancelar e recomeçar depois; continua de onde parou."
+ "texpack.cpu_warn": "Nenhuma aceleração gráfica compatível foi encontrada, então isto roda no processador: pode levar mais de uma hora. Dá para cancelar e recomeçar depois; continua de onde parou.",
+ "texpack.cuda_hint": "Foi encontrada uma placa NVIDIA, mas CUDA 13 e cuDNN 9 não estão instalados (o CUDA 12 não funciona com o ONNX Runtime usado aqui). Instale-os para usar a placa."
 }

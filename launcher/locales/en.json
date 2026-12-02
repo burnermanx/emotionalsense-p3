@@ -192,5 +192,6 @@
  "options.hint_confirm_letter": "{east} confirms in the Asian versions, {south} in the Western ones. In-game it only applies to menus, never to the lanes.",
  "options.texpack.new": "{state} ({count} new, press to process)",
  "texpack.body_queue": "The game found {count} new textures that the pack does not have. This upscales them and adds them to the pack; the next time you play they load from disk. Nothing is uploaded.",
- "texpack.cpu_warn": "No supported graphics acceleration was found, so this runs on the processor: it can take more than an hour. You can cancel and start again later; it continues where it stopped."
+ "texpack.cpu_warn": "No supported graphics acceleration was found, so this runs on the processor: it can take more than an hour. You can cancel and start again later; it continues where it stopped.",
+ "texpack.cuda_hint": "An NVIDIA graphics card was found, but CUDA 13 and cuDNN 9 are not installed (CUDA 12 does not work with the ONNX Runtime used here). Install them to use the card."
 }

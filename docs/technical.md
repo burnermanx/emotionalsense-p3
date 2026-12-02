@@ -426,8 +426,8 @@ and says so once.
 `launcher/es_texpack.py`). On first use it downloads, with pinned URLs and sha256, waifu2x-ncnn-vulkan
 (illustrations), the ONNX Runtime wheel (unpacked into `<data>/tools/ort`; `ES_ORT_PATH` points at your own
 onnxruntime instead) and the TextureDAT2 ONNX model from its author's release (CC BY 4.0, used unmodified).
-ONNX Runtime uses CUDA when Linux has CUDA 12 and cuDNN 9 installed (the `onnxruntime-gpu` wheel does not carry
-them), DirectML on Windows (pinned, **not measured**: it needs a Windows machine with a GPU), else the processor;
+ONNX Runtime uses CUDA when Linux has CUDA 13 and cuDNN 9 installed (the `onnxruntime-gpu` wheel does not carry
+them; since 1.27 the PyPI wheel is built for CUDA 13.0, CUDA 12 does not work with it; with an NVIDIA driver but no CUDA 13 the log and the confirmation screen say so), DirectML on Windows (pinned, **not measured**: it needs a Windows machine with a GPU), else the processor;
 the screen warns that the processor takes about an hour (58 minutes measured on 16 threads). The packages contain only the code
 (`texpack/`, `scripts/dump/`); the pack is always built on the player's machine and `release_guard` refuses
 `textures/`, `textures-dump/` and `texqueue/`. Packs made by hand (`<data>/textures/` or `texture_pack` in

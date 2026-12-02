@@ -15,7 +15,7 @@ build the rest from your own disc.
 - AI texture pack in the launcher, no longer hidden (`ES_TEXPACK_PROTO` is gone; Options row "AI high-res textures", `--build-textures`).
   Interface and track textures go through TextureDAT2 (CC BY 4.0) with ONNX Runtime, illustrations through waifu2x. Everything is
   downloaded on demand with a pinned sha256 (waifu2x, the ONNX Runtime wheel, the model from its author's release) and built on your
-  machine from your disc. ONNX Runtime uses CUDA when the system has CUDA 12 and cuDNN 9 (Linux), DirectML on Windows (not measured
+  machine from your disc. ONNX Runtime uses CUDA when the system has CUDA 13 and cuDNN 9 (Linux; the pinned PyPI wheel is a CUDA 13 build, and with an NVIDIA card but no CUDA 13 the screen says why it runs on the processor), DirectML on Windows (not measured
   yet), else the processor, which takes about an hour: the screen says so. `ES_ORT_PATH` points at your own onnxruntime.
 - The pack grows by itself: with it on, the game saves the textures it used that the pack does not have to `<data>/texqueue`
   (`EMOTIONALSENSE_TEX_QUEUE`); the Options row then offers to upscale them into the pack. `release_guard` refuses `textures/`,

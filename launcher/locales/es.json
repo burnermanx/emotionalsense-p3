@@ -192,5 +192,6 @@
  "options.hint_confirm_letter": "{east} confirma en las versiones asiáticas y {south} en las occidentales. En el juego solo afecta a los menús, nunca a las teclas del carril.",
  "options.texpack.new": "{state} ({count} nuevas, pulsa para procesar)",
  "texpack.body_queue": "El juego encontró {count} texturas nuevas que el paquete no tiene. Esto las amplía y las añade al paquete; la próxima vez que juegues se cargan desde el disco. No se sube nada a internet.",
- "texpack.cpu_warn": "No se encontró aceleración gráfica compatible, así que esto se ejecuta en el procesador: puede tardar más de una hora. Puedes cancelar y volver a empezar luego; continúa donde se quedó."
+ "texpack.cpu_warn": "No se encontró aceleración gráfica compatible, así que esto se ejecuta en el procesador: puede tardar más de una hora. Puedes cancelar y volver a empezar luego; continúa donde se quedó.",
+ "texpack.cuda_hint": "Se encontró una tarjeta NVIDIA, pero CUDA 13 y cuDNN 9 no están instalados (CUDA 12 no funciona con el ONNX Runtime usado aquí). Instálalos para usar la tarjeta."
 }
