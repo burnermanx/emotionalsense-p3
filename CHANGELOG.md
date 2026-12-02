@@ -8,21 +8,20 @@ Nothing derived from the game is ever published: no executable, no generated C,
 no extracted data, no textures. Releases carry the launcher and the source; you
 build the rest from your own disc.
 
+Each version opens with a few plain lines for players (no flags, variables or numbers): they become the
+release notes on GitHub. The technical list under `###` headings stays here.
+
 ## [Unreleased]
 
 ## [0.3.0] - 2026-12-02
 
-Highlights for players:
-
-- **High frame rate** by extrapolation, automatic (on for a fixed refresh screen above 62 Hz, off on 60 Hz or VRR screens), with the notes
-  and lanes drawn where they will be when the frame reaches the screen.
-- **Sharper picture**: final filter `sharp` by default, anti-aliasing by supersampling (SSAA 2x/4x), internal scale up to 8x on PC, and a
-  real-time Lanczos texture upscale.
-- **AI texture pack**: made on your machine from your own disc (also on the phone), `avideo4` by default and the "Maximum" profile
-  (TextureDAT2); stored compressed (BC7 on PC, ASTC on Android), loaded in the background so the game starts in seconds.
-- **Launcher and Android app with options in tabs**, usable with the gamepad (LB/RB or LT/RT).
-- **RecompLauncher**: the AI texture pack settings (on/off, quality) and an optional "Build the AI texture pack" tick at setup.
-- **Fix**: the song list panel and PLAY MODE SELECT dim no longer turn red, green or grey with Xbox letters.
+- **Smoother than 60 fps.** On a 75, 90, 120, 144 Hz or faster screen (Steam Deck OLED included), notes and lanes now glide between the game's frames. Timing and score are exactly the same. It turns on by itself when your screen benefits from it.
+- **A crisper picture.** Clean scaling to any screen size, optional anti-aliasing for smoother edges, and up to 8x resolution on PC.
+- **High-resolution textures made by AI, on your own machine.** Optional: the launcher can build an AI-upscaled texture pack from your disc, on PC and on Android. The game still starts in seconds and uses little memory. Without the pack, textures can also be sharpened in real time.
+- **Options that are easier to find.** The launcher and the Android app now group options in tabs (Video, Textures, Controls, Game rules, General). Switch tabs with LB/RB or LT/RT on a controller.
+- **RecompLauncher:** settings for the AI texture pack, and a box to build it during setup.
+- **Fixed:** with Xbox, Switch or Steam Deck button symbols, the middle panel of the song list and the PLAY MODE SELECT screen no longer turn red, green or grey.
+- Includes 0.2.2: starting the game from a frontend such as Quiver Launcher before it is set up now opens the launcher instead of an error.
 
 ### Added
 
