@@ -41,6 +41,16 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_MIN_DELAY = "min_delay"
         const val EXTRA_TOUCH_MODE = "touch_mode"
 
+        // Texture dump of the AI pack (TexPack.kt): the game runs one scripted route headless on a scratch data
+        // folder (a copy of the save, the disc and module linked), writes the textures it draws to EXTRA_DUMP_OUT,
+        // and the process ends. Not a way to play.
+        const val EXTRA_DUMP_DATA = "dump_data"
+        const val EXTRA_DUMP_OUT = "dump_out"
+        const val EXTRA_DUMP_SCRIPT = "dump_script"
+        const val EXTRA_DUMP_POKE = "dump_poke"
+        const val EXTRA_DUMP_FRAMES = "dump_frames"
+        const val DUMP_FINISHED = ".finished"
+
         @JvmStatic
         external fun nativeSetTouchState(buttons: Int, lx: Int, ly: Int, triggers: Int)
 
@@ -51,6 +61,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             }
         }
     }
+
+    private val dumpOut: String? get() = intent?.getStringExtra(EXTRA_DUMP_OUT)
 
     private var touchOverlay: TouchControlsOverlay? = null
     private var touchMode: String = "auto"
@@ -81,8 +93,9 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         touchMode = intent?.getStringExtra(EXTRA_TOUCH_MODE) ?: "auto"
         if (!mBrokenLibraries) {
             applyLaunchEnvironment()
+            if (dumpOut != null) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-            if (mLayout != null) {
+            if (mLayout != null && dumpOut == null) {
                 val overlay = TouchControlsOverlay(this).apply {
                     onStateChanged = { buttons, lx, ly, triggers ->
                         safeSetTouchState(buttons, lx, ly, triggers)
@@ -122,7 +135,20 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    private fun applyDumpEnvironment(out: String) {
+        val data = java.io.File(filesDir, "textures-disabled").absolutePath         // dump the originals, never a pack
+        mapOf(
+            "EMOTIONALSENSE_CONFIRM" to "circle", "EMOTIONALSENSE_POLL" to "scene", "EMOTIONALSENSE_CLOCK" to "virtual",
+            "EMOTIONALSENSE_TEX_PACK" to data, "EMOTIONALSENSE_UPDATE" to "1", "EMOTIONALSENSE_CRASH" to "0",
+            "SDL_AUDIODRIVER" to "dummy", "SDL_VIDEODRIVER" to "dummy",
+            "EMOTIONALSENSE_TEX_DUMP" to out,
+            "EMOTIONALSENSE_SCRIPT" to "@" + (intent?.getStringExtra(EXTRA_DUMP_SCRIPT) ?: ""),
+            "EMOTIONALSENSE_POKE" to (intent?.getStringExtra(EXTRA_DUMP_POKE) ?: "")
+        ).forEach { (k, v) -> nativeSetenv(k, v) }
+    }
+
     private fun applyLaunchEnvironment() {
+        dumpOut?.let { applyDumpEnvironment(it); return }
         val internalScale = intent?.getStringExtra(EXTRA_INTERNAL_SCALE) ?: "auto"
         nativeSetenv("EMOTIONALSENSE_INTERNAL_SCALE", internalScale)
 
@@ -233,6 +259,12 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         inputManager?.unregisterInputDeviceListener(this)
         inputManager = null
         super.onDestroy()
+        // A dump route ended (the game ran its frames and exited, or it was cancelled): say so, and end this
+        // process so that the next route starts the game from nothing.
+        dumpOut?.let {
+            java.io.File(it, DUMP_FINISHED).writeText("ok\n")
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
     }
 
     override fun onInputDeviceAdded(deviceId: Int) {
@@ -278,6 +310,11 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
     }
 
     override fun getArguments(): Array<String> {
+        if (dumpOut != null) {
+            return arrayOf("--data", intent?.getStringExtra(EXTRA_DUMP_DATA) ?: filesDir.absolutePath,
+                "--renderer", "vulkan", "--internal-scale", "1",
+                "--frames", (intent?.getIntExtra(EXTRA_DUMP_FRAMES, 600) ?: 600).toString())
+        }
         val renderer = intent?.getStringExtra(EXTRA_RENDERER) ?: "vulkan"
         val internalScale = intent?.getStringExtra(EXTRA_INTERNAL_SCALE) ?: "auto"
         val texFilter = intent?.getStringExtra(EXTRA_TEX_FILTER) ?: "auto"

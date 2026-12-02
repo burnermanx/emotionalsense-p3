@@ -25,6 +25,7 @@ val supportedAbis = (requestedAbis ?: availableAbis).ifEmpty { listOf("x86_64") 
 
 val generatedKitAssetsDir = layout.buildDirectory.dir("generated/assets/kit")
 val generatedModuleAssetsDir = layout.buildDirectory.dir("generated/assets/gamemodule")
+val generatedTexupAssetsDir = layout.buildDirectory.dir("generated/assets/texup")
 
 val kitFormatStamp = "clang21-lld21-v3"
 
@@ -197,6 +198,7 @@ android {
             jniLibs.directories.addAll(supportedAbis.map { File(stageRoot, "$it/jniLibs").absolutePath })
             assets.directories.add(generatedKitAssetsDir.get().asFile.absolutePath)
             assets.directories.add(generatedModuleAssetsDir.get().asFile.absolutePath)
+            assets.directories.add(generatedTexupAssetsDir.get().asFile.absolutePath)
         }
     }
 
@@ -443,6 +445,16 @@ val buildGameModuleManifest = tasks.register<BuildGameModuleManifestTask>("build
     outputDir.set(generatedModuleAssetsDir)
 }
 
+// The AI texture pack (TexPack.kt): the scripted routes that dump the game's textures (our own scripts) and the
+// small upscaling model staged by scripts/android_build_texup.sh (the official Real-ESRGAN release, BSD-3-Clause).
+// Nothing here comes from the game.
+val stageTexupAssets = tasks.register<Copy>("stageTexupAssets") {
+    from(File(repoRoot, "scripts/dump")) { into("dump-routes") }
+    from(File(stageRoot, "texup-assets/texup")) { into("texup") }
+    from(File(repoRoot, "licenses")) { include("Real-ESRGAN-LICENSE.txt", "ncnn-LICENSE.txt"); into("licenses") }
+    into(generatedTexupAssetsDir)
+}
+
 tasks.named("preBuild") {
-    dependsOn(packageAndroidKit, buildGameModuleManifest)
+    dependsOn(packageAndroidKit, buildGameModuleManifest, stageTexupAssets)
 }

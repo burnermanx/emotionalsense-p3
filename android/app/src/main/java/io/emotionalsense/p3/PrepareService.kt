@@ -55,7 +55,11 @@ class PrepareService : Service() {
                 .putExtra(LauncherActivity.EXTRA_OPEN_SETTINGS, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val pi = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val title = if (PrepareJob.kind == PrepareJob.Kind.INSTALL) "Instalando o módulo do jogo" else "Preparando o jogo"
+            val title = when (PrepareJob.kind) {
+                PrepareJob.Kind.INSTALL -> "Instalando o módulo do jogo"
+                PrepareJob.Kind.TEXPACK -> "Texturas de IA"
+                else -> "Preparando o jogo"
+            }
             return Notification.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle(title)
                 .setContentText(label)

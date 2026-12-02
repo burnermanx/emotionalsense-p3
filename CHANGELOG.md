@@ -12,6 +12,19 @@ build the rest from your own disc.
 
 ### Added
 
+- The AI texture pack defaults to **avideo4** (Real-ESRGAN `realesr-animevideov3`, the small SRVGGNet Compact model, BSD-3-Clause) through
+  the official `realesrgan-ncnn-vulkan` (pinned URL and sha256, downloaded on demand): any Vulkan GPU (NVIDIA, AMD, Intel, Steam Deck),
+  every texture with one model, 286 textures upscaled in about 100 s on an RTX 3060 and 203 MiB on disk. TextureDAT2 through ONNX Runtime
+  (CUDA 13 on Linux, DirectML on Windows, else the processor with the warning) stays as the Options row "AI texture quality": Maximum
+  (`texpack_model` in `launcher.json`). A pack is made with one model (the marker records it); changing the model rebuilds the pack, and the
+  growing-cache queue is upscaled with the pack's own model. Both launcher paths pad every texture with a reflected border: the Real-ESRGAN
+  tool alone turns textures a few pixels high (the 1x1, 4x4 and 64x8 plain fills) into black.
+- **Android: the pack is made on the phone** (card "Texturas de IA"): the game runs the dump routes headless on a scratch copy of the save
+  (a foreground service with a progress notification; keep the app open and the screen on, each route is a fresh game process), then
+  `libes_texup.so` (our `android/texup/es_texup.cpp` with ncnn 20261020, CPU, BSD-3-Clause) writes the 4x textures into `files/textures`;
+  the textures the game queues afterwards are processed the same way. Measured on a Zenfone Max Pro M1: 263 textures, dump 2553 s + upscale 593 s = 52 min, 251 MiB. Resumable and cancellable. The APK carries the 1.2 MB model, never
+  anything from the game. `scripts/android_build_texup.sh` builds it (run after `android_build_deps.sh`).
+- `scripts/build_launcher.py` stops when `import tkinter` fails: a package built by a Python without Tk opened to a traceback.
 - AI texture pack in the launcher, no longer hidden (`ES_TEXPACK_PROTO` is gone; Options row "AI high-res textures", `--build-textures`).
   Interface and track textures go through TextureDAT2 (CC BY 4.0) with ONNX Runtime, illustrations through waifu2x. Everything is
   downloaded on demand with a pinned sha256 (waifu2x, the ONNX Runtime wheel, the model from its author's release) and built on your

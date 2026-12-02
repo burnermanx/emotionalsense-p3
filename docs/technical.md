@@ -423,27 +423,43 @@ in use until the replacement is ready. `EMOTIONALSENSE_TEX_PACK_MAX=<MiB>`
 and says so once.
 
 **Built by the launcher (v0.3).** Options row "AI high-res textures" (and `--build-textures`;
-`launcher/es_texpack.py`). On first use it downloads, with pinned URLs and sha256, waifu2x-ncnn-vulkan
-(illustrations), the ONNX Runtime wheel (unpacked into `<data>/tools/ort`; `ES_ORT_PATH` points at your own
-onnxruntime instead) and the TextureDAT2 ONNX model from its author's release (CC BY 4.0, used unmodified).
-ONNX Runtime uses CUDA when Linux has CUDA 13 and cuDNN 9 installed (the `onnxruntime-gpu` wheel does not carry
-them; since 1.27 the PyPI wheel is built for CUDA 13.0, CUDA 12 does not work with it; with an NVIDIA driver but no CUDA 13 the log and the confirmation screen say so), DirectML on Windows (pinned, **not measured**: it needs a Windows machine with a GPU), else the processor;
-the screen warns that the processor takes about an hour (58 minutes measured on 16 threads). The packages contain only the code
+`launcher/es_texpack.py`), with the row "AI texture quality" choosing the model (`texpack_model` in `launcher.json`):
+
+- **Standard, `avideo4` (default, any Vulkan GPU).** Real-ESRGAN's `realesr-animevideov3` (the small SRVGGNet "Compact" model,
+  BSD-3-Clause) through the official `realesrgan-ncnn-vulkan` release (`v0.2.5.0`, `realesrgan-ncnn-vulkan-20220424-<ubuntu|windows>.zip`,
+  45 MB, pinned URL and sha256, unpacked into `<data>/tools/realesrgan`). Every texture goes through the one model
+  (`texpack/make_tex_pack.py --profile avideo4`): 286 textures in about 100 s on an RTX 3060, 203 MiB. No ONNX Runtime, no 48 MB model.
+- **Maximum, `dat2`.** What this section described before: waifu2x-ncnn-vulkan (illustrations), the ONNX Runtime wheel (unpacked into
+  `<data>/tools/ort`; `ES_ORT_PATH` points at your own onnxruntime instead) and the TextureDAT2 ONNX model from its author's release
+  (CC BY 4.0, used unmodified), in the per-class profile below. ONNX Runtime uses CUDA when Linux has CUDA 13 and cuDNN 9 installed (the
+  `onnxruntime-gpu` wheel does not carry them; since 1.27 the PyPI wheel is built for CUDA 13.0, CUDA 12 does not work with it; with an
+  NVIDIA driver but no CUDA 13 the log and the confirmation screen say so), DirectML on Windows (pinned, **not measured**: it needs a
+  Windows machine with a GPU), else the processor; the screen warns that the processor takes about an hour (58 minutes measured on 16 threads).
+
+TextureDAT2 cannot go through ncnn (its window attention needs 5-6 dimensional tensors, ncnn has 4), which is why it keeps its own
+runtime. A pack is made with one model: the `.es-complete` marker records `"model"`, a different choice in Options rebuilds the pack
+(the dump is kept, only the upscaling is redone), and the queue below is upscaled with the pack's own model. The reflected 8 px
+border around every texture (cropped after) is in the avideo4 profile too: `realesrgan-ncnn-vulkan` alone turns a texture of 8 px or less
+in one side (the plain 1x1, 4x4, 64x8 fills) into black. Study and numbers: [`tex-upscale.md`](tex-upscale.md).
+
+The packages contain only the code
 (`texpack/`, `scripts/dump/`); the pack is always built on the player's machine and `release_guard` refuses
 `textures/`, `textures-dump/` and `texqueue/`. Packs made by hand (`<data>/textures/` or `texture_pack` in
 `launcher.json`) work normally. What it does: it walks the game along the routes in
 `scripts/dump/` (menus, option, lounge, all five FreeStyle lists, studio, gameplay in each style, the
 result screens) on a scratch copy of the data -- with a throwaway profile registered in the scratch when
 the player has no save yet (`scripts/dump/profile.script`) -- merges the dumps and runs
-`texpack/make_tex_pack.py` in the **default profile**, which treats each texture class with its own
-method (`texpack/tex_classes.txt`, made by `texpack/classify_textures.py`):
+`texpack/make_tex_pack.py` (profile `avideo4`, or for Maximum the **default profile**, which treats each texture class with its own
+method (`texpack/tex_classes.txt`, made by `texpack/classify_textures.py`)):
 
 **Growing cache.** With the pack on, the game runs with `EMOTIONALSENSE_TEX_QUEUE=<data>/texqueue`: every
 texture it uses that has no file in the pack (and none in the queue yet) is written there once, by the same
 rule as the dump (seen in three batches, outside VRAM video, so text and counters stay out). The Options row
 then reads "On (N new, press to process)"; processing (`--build-textures` does the same when the pack exists)
-upscales the queue with the same classes and methods into the pack and empties it, and the next run loads
+upscales the queue with the pack's own model (the same classes and methods for Maximum) into the pack and empties it, and the next run loads
 them from disk. Until then the game uses `--tex-upscale` (Lanczos) or the original. Nothing leaves the machine.
+
+Maximum (`dat2`) per class:
 
 | Class | Textures | Method |
 |---|---|---|
@@ -461,12 +477,16 @@ default profile is deterministic (two runs, byte-identical files). `--fast-ncnn`
 deterministic: ncnn needs `-j 1:1:1` and one batch per image size, 18 of 23 images of 512x256 differed
 between two runs with `-j 1:2:2`) is still in `make_tex_pack.py` but the launcher no longer uses it.
 
-**Android.** The pack is built on a PC and copied to the phone (`files/textures`, the same file names). With a
-`files/textures` folder present the app sets `EMOTIONALSENSE_TEX_QUEUE=files/texqueue`; to complete the pack, copy
-`files/texqueue/*.png` into the PC's `<data>/texqueue`, run `--build-textures` (it processes the queue when the pack
-exists) and copy the new files from `<data>/textures` back. Upscaling on the phone itself was measured in round 41b and
-is not viable: a 128x128 texture takes 22 s with Real-ESRGAN on the Adreno (ncnn Vulkan) and 50 s with TextureDAT2 on
-the six CPU cores (ONNX Runtime), about 7 to 8 hours for the whole pack.
+**Android.** The app makes the pack on the phone (card "Texturas de IA", `TexPack.kt`): the game runs the dump routes headless
+(`GameActivity` with the dump extras, SDL dummy video, one fresh `:game` process per route) on a scratch data folder whose `disc` and
+`module` are links and whose `ms` is a copy of the save (the real save is never written; the save md5 was unchanged), then
+`libes_texup.so` (`android/texup/es_texup.cpp`, ncnn 20261020 on the CPU, 4 threads: the Adreno 512 Vulkan was slower) writes the 4x PNGs
+into `files/textures`. It runs in the foreground service of the prepare job, cancellable and resumable (a finished route has `.done`, a
+finished texture is skipped); the app has to stay open with the screen on, because each route is an activity started from it. Measured on
+the Zenfone Max Pro M1: 263 textures, dump 2553 s, upscale 593 s, **whole pack 3147 s (52 min)**, 251 MiB in `files/textures`. With the pack
+present the game queues new textures in `files/texqueue` and the card offers "Processar N novas". A pack copied from a PC (same file
+names) still works. Build: `scripts/android_build_texup.sh` after `android_build_deps.sh`; the APK carries the 1.2 MB model, never
+anything from the game.
 
 `texpack/make_tex_pack.py <dump> <pack> --profile dat2` keeps the older single-model
 mode. The software renderer ignores packs; the pack's decoded size is capped by

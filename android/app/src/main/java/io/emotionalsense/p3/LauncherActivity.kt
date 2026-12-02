@@ -145,6 +145,11 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private lateinit var cbSubpixel: CheckBox
     private lateinit var etLatency: EditText
 
+    // Texturas de IA
+    private lateinit var tvTexPack: TextView
+    private lateinit var btnTexBuild: Button
+    private lateinit var btnTexRemove: Button
+
     // Controles & Avançado
     private lateinit var spTouchMode: Spinner
     private lateinit var spAudioDriver: Spinner
@@ -763,6 +768,23 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         latRow.addView(etLatency, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         gfxCard.addView(latRow)
 
+        // 3b. Texturas de IA (round 41d): the pack is made on the phone from the player's own disc
+        val texCard = addSectionCard(root, "Texturas de IA", COLOR_MAGENTA)
+        tvTexPack = TextView(this).apply {
+            textSize = 12.5f
+            setTextColor(COLOR_TEXT_SECONDARY)
+            setPadding(0, 0, 0, dp(8))
+        }
+        texCard.addView(tvTexPack)
+        val texRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        btnTexBuild = Button(this).apply { setOnClickListener { onTexBuildClicked() } }
+        btnTexRemove = Button(this).apply { setOnClickListener { removeTexPack() } }
+        styleActionButton(btnTexBuild, "Montar pacote", COLOR_MAGENTA)
+        styleActionButton(btnTexRemove, "Remover pacote", COLOR_PANEL_BORDER)
+        texRow.addView(btnTexBuild, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
+        texRow.addView(btnTexRemove, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) })
+        texCard.addView(texRow)
+
         // 4. Controles & Avançado
         val advCard = addSectionCard(root, "Controles & Avançado", COLOR_CYAN)
         spTouchMode = addSpinnerRow(advCard, "Controles na tela", TOUCH_MODE_LABELS) { pos ->
@@ -1144,6 +1166,41 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         refreshUiState()
     }
 
+    /** Builds the pack (dump + upscale), or processes the textures the game queued once a pack exists. */
+    private fun onTexBuildClicked() {
+        if (PrepareJob.busy) {
+            if (PrepareJob.kind == PrepareJob.Kind.TEXPACK) {
+                PrepareJob.cancelRequested.set(true)
+                appendLog("Cancelamento solicitado...")
+            }
+            return
+        }
+        if (ModuleState.evaluate(this).readiness != ReadinessState.READY) {
+            appendLog("Prepare e instale o jogo antes de montar o pacote de texturas.")
+            setLogExpanded(true)
+            return
+        }
+        requestNotificationPermission()
+        val queue = TexPack.isBuilt(this) && TexPack.queueCount(this) > 0
+        val started = PrepareJob.start(this, PrepareJob.Kind.TEXPACK) { ctx ->
+            val progress = { f: Float, label: String -> PrepareJob.progress(ctx, f, label) }
+            val cancelled = { PrepareJob.cancelRequested.get() }
+            val n = if (queue) TexPack.processQueue(ctx, progress, cancelled) { PrepareJob.log(it) }
+            else TexPack.build(ctx, progress, cancelled) { PrepareJob.log(it) }
+            PrepareJob.log("Texturas de IA: $n texturas.")
+        }
+        if (!started) return
+        setLogExpanded(true)
+        refreshUiState()
+    }
+
+    private fun removeTexPack() {
+        if (PrepareJob.busy) return
+        TexPack.remove(this)
+        appendLog("Pacote de texturas removido.")
+        refreshUiState()
+    }
+
     private fun launchGame() {
         val status = ModuleState.evaluate(this)
         if (status.readiness != ReadinessState.READY) {
@@ -1280,6 +1337,31 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         if (highlightInstall) {
             btnInstallModule.setTextColor(COLOR_CYAN)
         }
+
+        val texBusy = busy && PrepareJob.kind == PrepareJob.Kind.TEXPACK
+        val texAvail = TexPack.available(this)
+        val texBuilt = TexPack.isBuilt(this)
+        val texQueue = TexPack.queueCount(this)
+        tvTexPack.text = when {
+            !texAvail -> "Esta versão não traz o ampliador de texturas."
+            texBusy -> "Montando o pacote: o jogo roda em segundo plano, uma rota por vez. Mantenha o app aberto e a tela ligada."
+            texBuilt -> "Pacote pronto (${TexPack.packCount(this)} texturas, modelo realesr-animevideov3, 4x)." +
+                if (texQueue > 0) " O jogo achou $texQueue texturas novas." else ""
+            else -> "Cria texturas 4x com IA a partir do seu próprio disco, no aparelho (BSD-3: realesr-animevideov3 / ncnn). " +
+                "Leva dezenas de minutos; pode cancelar e continuar depois. Nada é enviado para a internet."
+        }
+        styleActionButton(
+            btnTexBuild,
+            when {
+                texBusy -> "Cancelar"
+                texBuilt && texQueue > 0 -> "Processar $texQueue novas"
+                texBuilt -> "Pacote pronto"
+                else -> "Montar pacote"
+            },
+            if (texBusy) COLOR_MAGENTA else COLOR_CYAN,
+            enabled = texAvail && (texBusy || (!busy && (!texBuilt || texQueue > 0) && status.readiness == ReadinessState.READY))
+        )
+        styleActionButton(btnTexRemove, "Remover pacote", COLOR_PANEL_BORDER, enabled = !busy && (texBuilt || TexPack.packCount(this) > 0))
 
         btnPlay.text = "JOGAR"
         btnPlay.isAllCaps = true
