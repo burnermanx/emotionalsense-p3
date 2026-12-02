@@ -463,6 +463,13 @@ of PNG files keep working; they are converted by the next build/queue run or by 
 Android: the Textures tab button), never behind the player's back. A pack made for one GPU family does not carry over to the other (BC7 to a phone,
 ASTC to a desktop): the game says so in the log and uses the original; make the pack again there, or keep PNG.
 
+**RecompLauncher.** `recomplauncher.json` has the Video settings "AI texture pack" (`texpack`) and "AI pack quality" (`texpack_model`: `avideo4`
+or `dat2`) and an optional, off-by-default tick on the setup screen, "Build the AI texture pack" (`prepare.options`, `args: ["--build-textures"]`,
+with the Real-ESRGAN licence link). The manifest cannot run a program after setup, so the pack is built by the same `--prepare` call:
+`--prepare --build-textures` prepares first and then builds the pack (with `--progress-lines` the preparation fills the first half of the bar
+and the pack the second); the pack is not part of `done`, so a failed or skipped pack never blocks play. The quality chosen in Settings
+is the one built. `launcher/tests/test_recomplauncher.py` checks the values, the tick and its arguments against the launcher.
+
 **Built by the launcher (v0.3).** Options row "AI high-res textures" (and `--build-textures`;
 `launcher/es_texpack.py`), with the row "AI texture quality" choosing the model (`texpack_model` in `launcher.json`):
 
@@ -646,7 +653,7 @@ byte-identical when it runs on x86-64 and on aarch64 (checked by running an aarc
 
 ## Releasing
 
-`scripts/release.sh 0.2.0` checks the tree is clean, sets `project(VERSION)` in `CMakeLists.txt`,
+`scripts/release.sh 0.3.0` checks the tree is clean, sets `project(VERSION)` in `CMakeLists.txt`,
 moves the `Unreleased` section of `CHANGELOG.md` into a dated release section, and runs the tests.
 It does not tag or push; it prints the commands. Pushing a `v*` tag runs `release.yml`, which checks
 the tag against `CMakeLists.txt` and `CHANGELOG.md`, builds the source tarball and the six packages

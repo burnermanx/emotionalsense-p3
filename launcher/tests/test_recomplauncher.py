@@ -17,7 +17,7 @@ VALUES = {"fever": es_main.FEVER_VALUES, "score": es_main.SCORE_VALUES, "speed":
           "button_style": es_main.BUTTON_STYLE_VALUES, "triggers_2t": es_main.TRIGGERS_2T_VALUES,
           "start_mode": es_main.START_MODE_VALUES, "bga_smooth": es_main.BGA_VALUES,
           "present_filter": es_main.PRESENT_FILTER_VALUES, "aa": es_main.AA_VALUES, "tex_upscale": es_main.TEX_UPSCALE_VALUES, "high_fps": es_main.HIGH_FPS_MODES,
-          "high_fps_effects": es_main.HIGH_FPS_VALUES, "vrr": es_main.VRR_VALUES}
+          "high_fps_effects": es_main.HIGH_FPS_VALUES, "texpack": ("off", "on"), "texpack_model": es_main.TEXPACK_MODEL_VALUES, "vrr": es_main.VRR_VALUES}
 
 
 class Manifest(unittest.TestCase):
@@ -42,6 +42,38 @@ class Manifest(unittest.TestCase):
         for sid in ("button_style", "triggers_2t"):
             got = {json.loads(c["set"][sid]) for c in self.by_id[sid]["choices"]}
             self.assertEqual(got, set(VALUES[sid]))
+
+
+    def test_ai_pack_settings_and_setup_tick(self):
+        for sid in ("texpack", "texpack_model"):
+            got = {json.loads(c["set"][sid]) for c in self.by_id[sid]["choices"]}
+            self.assertEqual(got, set(VALUES[sid]), sid)
+            self.assertEqual(self.by_id[sid]["group"], "Video")
+        self.assertEqual(self.by_id["texpack_model"]["when"], {"texpack": '"on"'})
+        opts = self.m["prepare"]["options"]
+        self.assertEqual([o["id"] for o in opts], ["ai_pack"])
+        self.assertRegex(opts[0]["id"], r"^[a-z0-9_]+$")
+        self.assertTrue(opts[0]["license"]["url"].startswith("https://"))
+        # the tick's args must parse together with the prepare args, and the pack must not gate "done"
+        import argparse
+        with mock.patch.object(argparse.ArgumentParser, "error", side_effect=SystemExit(2)), \
+             mock.patch.object(es_main, "_build_textures", return_value=0) as bt, \
+             mock.patch.object(es_prepare, "Preparer") as P, mock.patch.dict(os.environ), mock.patch.object(tempfile, "tempdir", None), tempfile.TemporaryDirectory() as td:
+            P.return_value.is_prepared.return_value = True
+            argv = [a.replace("{input:game}", "x.iso").replace("{data}", td) for a in self.m["prepare"]["args"]]
+            rc = es_main.main(argv + opts[0]["args"] + ["--kit", td])
+        self.assertEqual(rc, 0)
+        bt.assert_called_once()
+        self.assertTrue(all("texpack" not in d and "tex" not in d for d in self.m["prepare"]["done"]))
+
+
+class ProgressScale(unittest.TestCase):
+    def test_the_pack_takes_the_second_half_of_the_bar(self):
+        import io
+        out = io.StringIO()
+        es_main.ProgressLines(out, lo=0.0, hi=0.5).emit(1.0, "prep")
+        es_main.ProgressLines(out, lo=0.5).emit(0.5, "pack")
+        self.assertEqual(out.getvalue().split("\n")[:2], ["progress 0.500 prep", "progress 0.750 pack"])
 
 
 class BigPicture(unittest.TestCase):

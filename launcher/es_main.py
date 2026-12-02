@@ -342,10 +342,12 @@ class ProgressLines:
     RecompLauncher's window-less setup step. A line is printed when the step changes or the fraction
     moves by half a percent, so a long compile still prints now and then without flooding."""
 
-    def __init__(self, out=None):
+    def __init__(self, out=None, lo: float = 0.0, hi: float = 1.0):
         self.out = out or sys.stdout
         self.name = ""
         self.last = -1.0
+        self.lo, self.hi = lo, hi       # the share of the bar this phase takes (preparing, then the AI pack)
+        self.text = ""
 
     def step(self, name: str) -> None:
         if name != self.name:
@@ -359,7 +361,7 @@ class ProgressLines:
 
     def emit(self, f: float, text: str) -> None:
         self.last = f
-        print(f"progress {f:.3f} {text}".rstrip(), file=self.out, flush=True)
+        print(f"progress {self.lo + f * (self.hi - self.lo):.3f} {text}".rstrip(), file=self.out, flush=True)
 
 
 def _open_window(data: Path, kit: Path, jobs: int) -> bool:
@@ -373,6 +375,43 @@ def _open_window(data: Path, kit: Path, jobs: int) -> bool:
         return False
     es_gui.run_gui(data, kit, jobs)
     return True
+
+
+def _build_textures(data: Path, kit: Path, cfg: dict, a, lines=None) -> int:
+    """`--build-textures`: the AI pack from the player's disc (or the textures the game queued). With
+    `lines` (a ProgressLines) the progress goes to stdout as RecompLauncher's `progress` lines."""
+    import es_texpack
+    prep = es_prepare.Preparer(es_prepare.PrepareOptions(iso=Path("."), data_dir=data, kit_dir=kit))
+    if not prep.is_prepared():
+        print(t("texpack.not_ready"), file=sys.stderr)
+        return 2
+    if not es_texpack.platform_key():
+        print(t("texpack.unsupported", arch=es_texpack.arch_name()), file=sys.stderr)
+        return 1
+    queue = es_texpack.pack_built(data) and not es_texpack.needs_rebuild(data, cfg)
+    if not queue and not es_texpack.vulkan_present():
+        print(t("texpack.no_vulkan"), file=sys.stderr)
+        return 1
+    if lines:
+        progress = lambda f: lines.emit(f, lines.text)                      # noqa: E731
+        step = lambda s: setattr(lines, "text", t("texpack.step." + s))     # noqa: E731
+    else:
+        progress = lambda f: print(f"\r{f * 100:5.1f}%", end="", file=sys.stderr, flush=True)   # noqa: E731
+        step = lambda s: print("\n" + t("texpack.step." + s), file=sys.stderr)                  # noqa: E731
+    job = es_texpack.Job(data, prep.game_exe(), cfg, progress=progress, step=step,
+                         log=lambda s: print(s, file=sys.stderr))
+    try:
+        n = job.run_queue() if queue else job.run()
+    except es_texpack.Cancelled:
+        print("\n" + t("texpack.cancelled"), file=sys.stderr)
+        return 1
+    except Exception as e:                        # noqa: BLE001
+        print("\n" + t("texpack.failed", error=str(e)), file=sys.stderr)
+        return 1
+    cfg["texpack"] = "on"
+    save_config(data, cfg)
+    print("\n" + t("texpack.done", count=n), file=sys.stderr if lines else sys.stdout)
+    return 0
 
 
 def main(argv=None) -> int:
@@ -462,35 +501,8 @@ def main(argv=None) -> int:
         except OSError as e:
             print(t("main.backup_failed", error=str(e)), file=sys.stderr)
             return 1
-    if a.build_textures:
-        import es_texpack
-        prep = es_prepare.Preparer(es_prepare.PrepareOptions(iso=Path("."), data_dir=data, kit_dir=kit))
-        if not prep.is_prepared():
-            print(t("texpack.not_ready"), file=sys.stderr)
-            return 2
-        if not es_texpack.platform_key():
-            print(t("texpack.unsupported", arch=es_texpack.arch_name()), file=sys.stderr)
-            return 1
-        queue = es_texpack.pack_built(data) and not es_texpack.needs_rebuild(data, cfg)
-        if not queue and not es_texpack.vulkan_present():
-            print(t("texpack.no_vulkan"), file=sys.stderr)
-            return 1
-        job = es_texpack.Job(data, prep.game_exe(), cfg,
-                             progress=lambda f: print(f"\r{f * 100:5.1f}%", end="", file=sys.stderr, flush=True),
-                             step=lambda s: print("\n" + t("texpack.step." + s), file=sys.stderr),
-                             log=lambda s: print(s, file=sys.stderr))
-        try:
-            n = job.run_queue() if queue else job.run()
-        except es_texpack.Cancelled:
-            print("\n" + t("texpack.cancelled"), file=sys.stderr)
-            return 1
-        except Exception as e:                        # noqa: BLE001
-            print("\n" + t("texpack.failed", error=str(e)), file=sys.stderr)
-            return 1
-        cfg["texpack"] = "on"
-        save_config(data, cfg)
-        print("\n" + t("texpack.done", count=n))
-        return 0
+    if a.build_textures and not a.prepare:      # with --prepare it runs after the preparation, below
+        return _build_textures(data, kit, cfg, a)
     if a.update or a.remove_update:
         from es_pipeline import PipelineError
         if a.remove_update:
@@ -505,7 +517,8 @@ def main(argv=None) -> int:
         print(t("update.installed", count=n))
         return 0
     if a.prepare or a.run:
-        lines = ProgressLines() if a.progress_lines and a.prepare else None
+        both = a.prepare and a.build_textures
+        lines = ProgressLines(lo=0.0, hi=0.5 if both else 1.0) if a.progress_lines and a.prepare else None
         prep = es_prepare.Preparer(es_prepare.PrepareOptions(
             iso=a.iso or Path("."), data_dir=data, kit_dir=kit, jobs=a.jobs, force=a.force),
             log=vlog,
@@ -513,14 +526,16 @@ def main(argv=None) -> int:
             (lambda f, s: print(f"\r{f * 100:5.1f}%", end="", file=sys.stderr, flush=True)) if a.verbose
             else (lambda f, s: None),
             step=lines.step if lines else (lambda s: None))
+        def textures() -> int:      # `--prepare --build-textures`: the pack follows the preparation (second half of the bar)
+            return _build_textures(data, kit, cfg, a, ProgressLines(lo=0.5) if lines else None) if both else 0
         if a.prepare:
             if lines and prep.is_prepared():
                 lines.emit(1.0, t("prepare.step.done"))
-                return 0
+                return textures()
             if not a.iso:
                 if prep.is_prepared():
                     vlog(t("cli.prepared", path=prep.game_exe()))
-                    return 0
+                    return textures()
                 if es_prepare.data_ready(data):          # the disc is already extracted here: no image needed
                     prep.o.iso = None
                 else:
@@ -539,6 +554,10 @@ def main(argv=None) -> int:
                 print(("\n" if a.verbose else "") + t("prepare.failed", error=str(e)), file=sys.stderr)
                 return 1
             vlog(f"\n{t('cli.prepared', path=exe)} ({time.time() - t0:.0f} s)")
+            if both:
+                rc = textures()
+                if rc:
+                    return rc
         if a.run:
             if not prep.is_prepared():
                 if _open_window(data, kit, a.jobs):   # not prepared yet: the window prepares and plays

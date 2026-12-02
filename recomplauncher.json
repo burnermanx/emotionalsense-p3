@@ -25,7 +25,16 @@
     "args": ["--prepare", "--progress-lines", "--iso={input:game}", "--data", "{data}"],
     "label": "Recompiling the game for this computer from your disc",
     "done": ["{data}/prepared.json"],
-    "keeps_copy": true
+    "keeps_copy": true,
+    "options": [
+      {
+        "id": "ai_pack",
+        "label": "Build the AI texture pack (downloads about 120 MB of tools, takes about 15 minutes)",
+        "note": "Made on this computer from your disc with the quality chosen in Settings (Standard by default). It is optional and not needed to play; you can also build it later with --build-textures.",
+        "args": ["--build-textures"],
+        "license": { "name": "Real-ESRGAN, BSD-3-Clause", "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE" }
+      }
+    ]
   },
   "saves": [
     "{data}/ms/PSP/SAVEDATA",
@@ -177,6 +186,25 @@
         { "label": "Lanczos 4x", "set": { "tex_upscale": "\"lanczos\"" } }
       ],
       "defaults": { "tex_upscale": "\"off\"" }
+    },
+    {
+      "id": "texpack", "label": "AI texture pack", "group": "Video",
+      "help": "Draws the game's textures at 4x from a pack the AI model makes on your computer from your own disc; nothing is downloaded ready-made. Make it with the 'Build the AI texture pack' tick when you set the game up, or later by running EmotionalSense-P3 --build-textures --data <the game's data folder>. Needs Vulkan.",
+      "choices": [
+        { "label": "Off", "set": { "texpack": "\"off\"" } },
+        { "label": "On", "set": { "texpack": "\"on\"" } }
+      ],
+      "defaults": { "texpack": "\"off\"" }
+    },
+    {
+      "id": "texpack_model", "label": "AI pack quality", "group": "Video",
+      "when": { "texpack": "\"on\"" },
+      "help": "Standard (avideo4): small model, any Vulkan graphics card, about 15 minutes. Maximum (TextureDAT2): sharper, needs an NVIDIA or Windows DirectML GPU to be bearable. Applies the next time the pack is built (the tick at setup, or --build-textures).",
+      "choices": [
+        { "label": "Standard (avideo4)", "set": { "texpack_model": "\"avideo4\"" } },
+        { "label": "Maximum (TextureDAT2)", "set": { "texpack_model": "\"dat2\"" } }
+      ],
+      "defaults": { "texpack_model": "\"avideo4\"" }
     },
     {
       "id": "high_fps", "label": "High frame rate", "group": "Video",

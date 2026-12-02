@@ -21,6 +21,7 @@ Highlights for players:
 - **AI texture pack**: made on your machine from your own disc (also on the phone), `avideo4` by default and the "Maximum" profile
   (TextureDAT2); stored compressed (BC7 on PC, ASTC on Android), loaded in the background so the game starts in seconds.
 - **Launcher and Android app with options in tabs**, usable with the gamepad (LB/RB or LT/RT).
+- **RecompLauncher**: the AI texture pack settings (on/off, quality) and an optional "Build the AI texture pack" tick at setup.
 - **Fix**: the song list panel and PLAY MODE SELECT dim no longer turn red, green or grey with Xbox letters.
 
 ### Added
@@ -113,6 +114,10 @@ Highlights for players:
   Android; off by default): textures that come back and have no file in the texture pack are enlarged 4x with a Lanczos filter on a
   helper thread and swapped in a moment after they first show; the pack always wins. Chosen over MMPX and Anime4K-lite by a
   measurement against an AI pack (docs/tex-upscale.md).
+
+- RecompLauncher (`recomplauncher.json`): Video settings "AI texture pack" and "AI pack quality", and a setup tick (off by default, with the
+  Real-ESRGAN licence) that makes `--prepare` also build the pack. `--prepare --build-textures` now works together: it prepares, then builds the pack
+  (`--progress-lines`: preparation 0 to 0.5, pack 0.5 to 1).
 
 ### Changed
 
