@@ -20,6 +20,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_TEX_FILTER = "tex_filter"
         const val EXTRA_PRESENT_FILTER = "present_filter"
         const val EXTRA_AA = "aa"
+        const val EXTRA_TEX_UPSCALE = "tex_upscale"
         const val EXTRA_HIGH_FPS = "high_fps"
         const val EXTRA_HIGH_FPS_EFFECTS = "high_fps_effects"
         const val EXTRA_HIGH_FPS_RATE = "high_fps_rate"   // a test aid (adb am start --es high_fps_rate 120): pretend the screen has this rate
@@ -274,6 +275,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val texFilter = intent?.getStringExtra(EXTRA_TEX_FILTER) ?: "auto"
         val presentFilter = intent?.getStringExtra(EXTRA_PRESENT_FILTER) ?: "sharp"
         val aa = intent?.getStringExtra(EXTRA_AA) ?: "off"
+        val texUpscale = intent?.getStringExtra(EXTRA_TEX_UPSCALE) ?: "off"
         val highFps = intent?.getStringExtra(EXTRA_HIGH_FPS) ?: "auto"
         val highFpsEffects = intent?.getStringExtra(EXTRA_HIGH_FPS_EFFECTS) ?: "on"
         val confirm = intent?.getStringExtra(EXTRA_CONFIRM) ?: "auto"
@@ -289,6 +291,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "--tex-filter", texFilter,
             "--present-filter", presentFilter,
             "--aa", aa,
+            "--tex-upscale", texUpscale,
             "--high-fps", highFps,
             "--high-fps-effects", highFpsEffects,
             "--confirm", confirm,

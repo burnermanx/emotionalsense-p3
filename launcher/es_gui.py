@@ -327,6 +327,7 @@ class Ui:
             ("scale", t("options.scale"), t("options.auto") if c["scale"] == "auto" else c["scale"] if c["scale"] == "native" else f"{c['scale']}x"),
             ("present_filter", t("options.present"), t("options.present." + str(c.get("present_filter", "sharp")))),
             ("aa", t("options.aa"), t("options.aa." + str(c.get("aa", "off")))),
+            ("tex_upscale", t("options.tex_upscale"), t("options.tex_upscale." + str(c.get("tex_upscale", "off")))),
             ("high_fps", t("options.high_fps"), t("options." + str(c.get("high_fps", "auto")))),
             ("high_fps_effects", t("options.high_fps_effects"), on(c.get("high_fps_effects", "on") == "on")),
             ("vrr", t("options.vrr"), t("options." + str(c.get("vrr", "auto")))),
@@ -412,6 +413,7 @@ class Ui:
                 else t("options.hint_bga") if key == "bga_smooth"
                 else t("options.hint_present") if key == "present_filter"
                 else t("options.hint_aa") if key == "aa"
+                else t("options.hint_tex_upscale") if key == "tex_upscale"
                 else t("options.hint_high_fps") if key == "high_fps"
                 else t("options.hint_high_fps_effects") if key == "high_fps_effects"
                 else t("options.hint_vrr") if key == "vrr"
@@ -606,6 +608,8 @@ class Ui:
             c[key] = cyc(list(self.es_main.PRESENT_FILTER_VALUES), str(c.get(key, "sharp")))
         elif key == "aa":
             c[key] = cyc(list(self.es_main.AA_VALUES), str(c.get(key, "off")))
+        elif key == "tex_upscale":
+            c[key] = cyc(list(self.es_main.TEX_UPSCALE_VALUES), str(c.get(key, "off")))
         elif key == "high_fps":
             c[key] = cyc(list(self.es_main.HIGH_FPS_MODES), str(c.get(key, "auto")))
         elif key == "high_fps_effects":

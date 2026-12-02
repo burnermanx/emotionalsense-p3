@@ -62,6 +62,10 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(test_hfps PRIVATE psprecomp m)
     add_test(NAME hfps COMMAND test_hfps)
 
+    add_executable(test_tex_upscale ${PSPRECOMP_DIR}/tests/test_tex_upscale.c)
+    target_link_libraries(test_tex_upscale PRIVATE psprecomp m)
+    add_test(NAME tex_upscale COMMAND test_tex_upscale)
+
     add_executable(test_emit ${PSPRECOMP_DIR}/tests/test_emit.c)
     target_link_libraries(test_emit PRIVATE allegrex_core)
     add_test(NAME emit COMMAND test_emit)

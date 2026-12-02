@@ -76,6 +76,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         private val PRESENT_VALUES = listOf("sharp", "nearest", "linear")
         private val PRESENT_LABELS = listOf("Nítido (padrão)", "Nearest", "Linear")
 
+        private val TEX_UPSCALE_VALUES = listOf("off", "lanczos")
+        private val TEX_UPSCALE_LABELS = listOf("Desligado (padrão)", "Lanczos 4x (usa memória)")
         private val AA_VALUES = listOf("off", "ssaa2", "ssaa4")
         private val AA_LABELS = listOf("Desligado (padrão)", "SSAA 2x", "SSAA 4x")
 
@@ -136,6 +138,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private lateinit var spTexFilter: Spinner
     private lateinit var spPresentFilter: Spinner
     private lateinit var spAa: Spinner
+    private lateinit var spTexUpscale: Spinner
     private lateinit var spHighFps: Spinner
     private lateinit var spHighFpsFx: Spinner
     private lateinit var spBgaSmooth: Spinner
@@ -710,6 +713,9 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             visibility = View.GONE
         }
         gfxCard.addView(tvDrawWarn)
+        spTexUpscale = addSpinnerRow(gfxCard, "Texturas: ampliar em tempo real", TEX_UPSCALE_LABELS) { pos ->
+            savePref { putString("tex_upscale", TEX_UPSCALE_VALUES.getOrElse(pos) { "off" }) }
+        }
         spHighFps = addSpinnerRow(gfxCard, "Taxa de quadros alta (telas de 90 Hz ou mais)", HIGH_FPS_LABELS) { pos ->
             savePref { putString("high_fps", HIGH_FPS_VALUES.getOrElse(pos) { "auto" }) }
         }
@@ -895,6 +901,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectValue(spTexFilter, TEX_FILTER_VALUES, prefs.getString("tex_filter", "auto") ?: "auto")
             selectValue(spPresentFilter, PRESENT_VALUES, prefs.getString("present_filter", "sharp") ?: "sharp")
             selectValue(spAa, AA_VALUES, prefs.getString("aa", "off") ?: "off")
+            selectValue(spTexUpscale, TEX_UPSCALE_VALUES, prefs.getString("tex_upscale", "off") ?: "off")
             selectValue(spHighFps, HIGH_FPS_VALUES, prefs.getString("high_fps", "auto") ?: "auto")
             selectValue(spHighFpsFx, HIGH_FPS_FX_VALUES, prefs.getString("high_fps_effects", "on") ?: "on")
             updateDrawWarn()
@@ -935,6 +942,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             .putString("tex_filter", TEX_FILTER_VALUES.getOrElse(spTexFilter.selectedItemPosition) { "auto" })
             .putString("present_filter", PRESENT_VALUES.getOrElse(spPresentFilter.selectedItemPosition) { "sharp" })
             .putString("aa", AA_VALUES.getOrElse(spAa.selectedItemPosition) { "off" })
+            .putString("tex_upscale", TEX_UPSCALE_VALUES.getOrElse(spTexUpscale.selectedItemPosition) { "off" })
             .putString("high_fps", HIGH_FPS_VALUES.getOrElse(spHighFps.selectedItemPosition) { "auto" })
             .putString("high_fps_effects", HIGH_FPS_FX_VALUES.getOrElse(spHighFpsFx.selectedItemPosition) { "on" })
             .putString("bga_smooth", BGA_VALUES.getOrElse(spBgaSmooth.selectedItemPosition) { "0" })
@@ -964,7 +972,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             putExtra(GameActivity.EXTRA_TEX_FILTER, prefs.getString("tex_filter", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_PRESENT_FILTER, prefs.getString("present_filter", "sharp") ?: "sharp")
             putExtra(GameActivity.EXTRA_AA, prefs.getString("aa", "off") ?: "off")
-            putExtra(GameActivity.EXTRA_HIGH_FPS, prefs.getString("high_fps", "off") ?: "off")
+            putExtra(GameActivity.EXTRA_HIGH_FPS, prefs.getString("high_fps", "auto") ?: "auto")
+            putExtra(GameActivity.EXTRA_TEX_UPSCALE, prefs.getString("tex_upscale", "off") ?: "off")
             putExtra(GameActivity.EXTRA_HIGH_FPS_EFFECTS, prefs.getString("high_fps_effects", "on") ?: "on")
             putExtra(GameActivity.EXTRA_BGA_SMOOTH, prefs.getString("bga_smooth", "0") ?: "0")
             putExtra(GameActivity.EXTRA_SUBPIXEL, prefs.getBoolean("subpixel", true))

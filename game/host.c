@@ -399,6 +399,7 @@ int main(int argc, char **argv) {
     int native = 0;       /* --internal-scale native: the frame is the size of the output's picture (round 42b) */
     if (internal_env && *internal_env) { internal_scale = atoi(internal_env); native = !strcmp(internal_env, "native"); }  /* "auto" -> 0 */
     const char *tex_filter = getenv("EMOTIONALSENSE_TEX_FILTER");
+    const char *tex_upscale = getenv("EMOTIONALSENSE_TEX_UPSCALE");
     const char *present_filter = getenv("EMOTIONALSENSE_PRESENT_FILTER");
     const char *aa_opt = getenv("EMOTIONALSENSE_AA");
     const char *high_fps = getenv("EMOTIONALSENSE_HIGH_FPS");
@@ -439,6 +440,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--fps") && i + 1 < argc)      target_fps = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--internal-scale") && i + 1 < argc) { internal_scale = atoi(argv[++i]); native = !strcmp(argv[i], "native"); }
         else if (!strcmp(argv[i], "--tex-filter") && i + 1 < argc) tex_filter = argv[++i];
+        else if (!strcmp(argv[i], "--tex-upscale") && i + 1 < argc) tex_upscale = argv[++i];
         else if (!strcmp(argv[i], "--present-filter") && i + 1 < argc) present_filter = argv[++i];
         else if (!strcmp(argv[i], "--aa") && i + 1 < argc) aa_opt = argv[++i];
         else if (!strcmp(argv[i], "--high-fps") && i + 1 < argc) high_fps = argv[++i];
@@ -458,7 +460,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
@@ -662,6 +664,11 @@ int main(int argc, char **argv) {
                 psp_log("emotionalsense: unknown EMOTIONALSENSE_BGA_SMOOTH '%s', using 0\n", bs);
         }
     }
+    /* Real-time upscale of the textures the pack has no file for (round 41); off by default, the pack always comes first */
+    if (tex_upscale && *tex_upscale) {
+        if (!strcmp(tex_upscale, "lanczos")) psp_render_tex_upscale = 1;
+        else if (strcmp(tex_upscale, "off")) psp_log("emotionalsense: unknown --tex-upscale '%s', using off\n", tex_upscale);
+    }
     if (tex_filter && *tex_filter) {
         if (!strcmp(tex_filter, "nearest"))    psp_render_tex_filter = 0;
         else if (!strcmp(tex_filter, "linear")) psp_render_tex_filter = 1;
@@ -740,6 +747,10 @@ int main(int argc, char **argv) {
                    psp_present_filter == 0 ? "nearest" : psp_present_filter == 2 ? "linear" : "sharp",
                    psp_render_aa == 4 ? "ssaa4" : psp_render_aa == 2 ? "ssaa2" : "off",
                    psp_render_scale, psp_render_scale / psp_render_aa);
+        if (psp_render_tex_upscale && strcmp(psp_render_current()->name, "vulkan")) {
+            psp_report("tex upscale: off (the %s renderer does not use it)\n", psp_render_current()->name);
+            psp_render_tex_upscale = 0;
+        } else if (psp_render_tex_upscale) psp_report("tex upscale: lanczos 4x on a helper thread for textures that return and have no pack file\n");
         psp_window_report_modes();      /* vrr and the --high-fps auto decision, resolved when the window started */
         psp_ge_set_async(1);   /* the GE runs beside the game, as on the PSP (EMOTIONALSENSE_GE_ASYNC=0: synchronous) */
         if (psp_render_current()->init(480, 272) != 0) {
@@ -962,6 +973,7 @@ int main(int argc, char **argv) {
     psp_ge_dump_stats(psp_log_stream());
     psp_tex_dump_report(psp_log_stream());
     psp_tex_pack_report(psp_log_stream());
+    psp_tex_upscale_report(psp_log_stream());
     psp_hle_dump_counts(psp_log_stream(), 40);
     {
         const char *vram = getenv("EMOTIONALSENSE_DUMP_VRAM");

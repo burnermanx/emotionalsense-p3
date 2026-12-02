@@ -170,6 +170,15 @@
       "defaults": { "aa": "\"off\"" }
     },
     {
+      "id": "tex_upscale", "label": "Texture upscale", "group": "Video",
+      "help": "Enlarges textures 4x with a Lanczos filter on a helper thread, for the ones that have no file in the texture pack. Sharper edges at the price of memory (about 2.5 MB of graphics memory per texture). A texture pack, when there is one, always wins. Needs Vulkan.",
+      "choices": [
+        { "label": "Off", "set": { "tex_upscale": "\"off\"" } },
+        { "label": "Lanczos 4x", "set": { "tex_upscale": "\"lanczos\"" } }
+      ],
+      "defaults": { "tex_upscale": "\"off\"" }
+    },
+    {
       "id": "high_fps", "label": "High frame rate", "group": "Video",
       "help": "Draws extra frames between the game's own 60 per second so notes and menus move smoothly on a 75 to 240 Hz screen. Timing and score do not change. Needs Vulkan. Automatic turns it on for a fixed refresh screen above 62 Hz and leaves it off on a 60 Hz or VRR screen.",
       "choices": [

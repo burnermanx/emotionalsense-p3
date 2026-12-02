@@ -54,6 +54,11 @@ build the rest from your own disc.
 - `EMOTIONALSENSE_HFPS_SHOT_EXTRA=both` captures three consecutive presents of one run with the guest's own frame beside each, and
   `scripts/measure_hfps_shots.py` measures where the lane's objects sit in them (no game data in the script).
 
+- Texture upscale, `--tex-upscale off|lanczos` (`EMOTIONALSENSE_TEX_UPSCALE`; launcher "Texture upscale" on PC, in the RecompLauncher and on
+  Android; off by default): textures that come back and have no file in the texture pack are enlarged 4x with a Lanczos filter on a
+  helper thread and swapped in a moment after they first show; the pack always wins. Chosen over MMPX and Anime4K-lite by a
+  measurement against an AI pack (docs/tex-upscale.md).
+
 ### Changed
 
 - High frame rate is `--high-fps auto` by default: on for a fixed refresh screen above 62 Hz, off on a 60 Hz or VRR screen; the decision and
