@@ -101,7 +101,16 @@ jobs:
           if version != tag:
               print(f"**Release candidate for {version}, for testing.** It is not the latest release: "
                     "the AppImages and the launcher keep following the last final release.\n")
-          print(m.group(1).strip())
+          body = m.group(1).strip()
+          # the release page shows only the lines for players above the first "###"; the technical list stays in CHANGELOG.md
+          intro = re.split(r"^### ", body, maxsplit=1, flags=re.M)[0].strip()
+          repo = "https://github.com/burnermanx/emotionalsense-p3"
+          if intro:
+              print("## What's new\n\n" + intro + "\n\nAs always, nothing from the game is included: you build it from your own disc.\n\n"
+                    f"**Which file do I download?** See the table in the [README]({repo}#download).\n"
+                    f"**The full technical list** of changes is in [CHANGELOG.md]({repo}/blob/v{tag}/CHANGELOG.md).")
+          else:
+              print(body)
           PY
 
       - uses: actions/upload-artifact@v4
