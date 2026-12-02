@@ -24,7 +24,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 if [ ! -f "$deps/sdl2/cmake/sdl2-config.cmake" ]; then
     echo "fetching SDL2 $sdl_ver"
-    curl -fsSL -o "$tmp/sdl2.tar.gz" "https://libsdl.org/release/SDL2-devel-$sdl_ver-mingw.tar.gz"
+    curl -fsSL --retry 3 --connect-timeout 20 --max-time 300 -o "$tmp/sdl2.tar.gz" "https://github.com/libsdl-org/SDL/releases/download/release-$sdl_ver/SDL2-devel-$sdl_ver-mingw.tar.gz"
     tar -xzf "$tmp/sdl2.tar.gz" -C "$tmp"
     rm -rf "$deps/sdl2"
     mv "$tmp/SDL2-$sdl_ver" "$deps/sdl2"
@@ -32,7 +32,7 @@ fi
 
 if [ ! -f "$deps/ffmpeg/lib/pkgconfig/libavcodec.pc" ]; then
     echo "fetching FFmpeg"
-    curl -fsSL -o "$tmp/ffmpeg.zip" "$ffmpeg_url"
+    curl -fsSL --retry 3 --connect-timeout 20 --max-time 600 -o "$tmp/ffmpeg.zip" "$ffmpeg_url"
     unzip -q "$tmp/ffmpeg.zip" -d "$tmp"
     rm -rf "$deps/ffmpeg"
     mv "$tmp"/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1 "$deps/ffmpeg"

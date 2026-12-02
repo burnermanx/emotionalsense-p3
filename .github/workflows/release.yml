@@ -186,7 +186,7 @@ jobs:
           set -eu
           mkdir -p dl
           cd dl
-          get() { curl -fsSL -o "$1" "$2"; echo "$3  $1" | sha256sum -c -; }
+          get() { curl -fsSL --retry 3 --connect-timeout 20 --max-time 600 -o "$1" "$2"; echo "$3  $1" | sha256sum -c -; }
           # zig: ziglang.org can stall for many minutes (it asks automated downloads to use the community
           # mirrors, https://ziglang.org/download/community-mirrors.txt). Each source has a time limit; the
           # pinned SHA-256 decides, so a mirror cannot change the file.
@@ -307,15 +307,15 @@ jobs:
           set -eu
           mkdir -p dl
           cd dl
-          get() { curl -fsSL -o "$1" "$2"; echo "$3  $1" | sha256sum -c -; }
+          get() { curl -fsSL --retry 3 --connect-timeout 20 --max-time 600 -o "$1" "$2"; echo "$3  $1" | sha256sum -c -; }
           get llvm-mingw.zip "https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_MINGW}/llvm-mingw-${LLVM_MINGW}-ucrt-$([ '${{ matrix.target }}' = windows-x86_64 ] && echo x86_64 || echo aarch64).zip" "$MINGW_SHA"
           get ffmpeg-win.zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/${FFMPEG_TAG}/ffmpeg-${FFMPEG_BUILD}-${{ matrix.ffmpeg_asset }}-lgpl-shared-8.1.zip" "$FFMPEG_SHA"
           7z x -y llvm-mingw.zip > /dev/null; 7z x -y ffmpeg-win.zip > /dev/null
           if [ '${{ matrix.target }}' = windows-x86_64 ]; then
-            get sdl2-mingw.tar.gz "https://libsdl.org/release/SDL2-devel-${SDL2_MINGW}-mingw.tar.gz" "$SDL2_MINGW_SHA256"
+            get sdl2-mingw.tar.gz "https://github.com/libsdl-org/SDL/releases/download/release-${SDL2_MINGW}/SDL2-devel-${SDL2_MINGW}-mingw.tar.gz" "$SDL2_MINGW_SHA256"
             tar xf sdl2-mingw.tar.gz
           else
-            get sdl2-src.tar.gz "https://libsdl.org/release/SDL2-${SDL2_MINGW}.tar.gz" "$SDL2_SRC_SHA256"
+            get sdl2-src.tar.gz "https://github.com/libsdl-org/SDL/releases/download/release-${SDL2_MINGW}/SDL2-${SDL2_MINGW}.tar.gz" "$SDL2_SRC_SHA256"
             tar xf sdl2-src.tar.gz
           fi
 

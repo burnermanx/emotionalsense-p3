@@ -37,11 +37,11 @@ check it against `SHA256SUMS`:
 
 | System | Package |
 |---|---|
-| Windows x86-64 | `EmotionalSense-P3-0.2.1-windows-x86_64.zip` |
-| Windows arm64 | `EmotionalSense-P3-0.2.1-windows-arm64.zip` |
-| Linux x86-64 | `EmotionalSense-P3-0.2.1-linux-x86_64.AppImage` or `...-linux-x86_64.tar.gz` |
-| Linux arm64 (aarch64) | `EmotionalSense-P3-0.2.1-linux-aarch64.AppImage` or `...-linux-aarch64.tar.gz` |
-| Android arm64 (8.0 or later) | `EmotionalSense-P3-0.2.1-android-arm64.apk` |
+| Windows x86-64 | `EmotionalSense-P3-0.3.0-windows-x86_64.zip` |
+| Windows arm64 | `EmotionalSense-P3-0.3.0-windows-arm64.zip` |
+| Linux x86-64 | `EmotionalSense-P3-0.3.0-linux-x86_64.AppImage` or `...-linux-x86_64.tar.gz` |
+| Linux arm64 (aarch64) | `EmotionalSense-P3-0.3.0-linux-aarch64.AppImage` or `...-linux-aarch64.tar.gz` |
+| Android arm64 (8.0 or later) | `EmotionalSense-P3-0.3.0-android-arm64.apk` |
 
 A release also carries the source tarball and the source of the third-party GPL
 tool the launcher runs (see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).

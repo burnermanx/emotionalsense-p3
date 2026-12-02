@@ -10,6 +10,19 @@ build the rest from your own disc.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+Highlights for players:
+
+- **High frame rate** by extrapolation, automatic (on for a fixed refresh screen above 62 Hz, off on 60 Hz or VRR screens), with the notes
+  and lanes drawn where they will be when the frame reaches the screen.
+- **Sharper picture**: final filter `sharp` by default, anti-aliasing by supersampling (SSAA 2x/4x), internal scale up to 8x on PC, and a
+  real-time Lanczos texture upscale.
+- **AI texture pack**: made on your machine from your own disc (also on the phone), `avideo4` by default and the "Maximum" profile
+  (TextureDAT2); stored compressed (BC7 on PC, ASTC on Android), loaded in the background so the game starts in seconds.
+- **Launcher and Android app with options in tabs**, usable with the gamepad (LB/RB or LT/RT).
+- **Fix**: the song list panel and PLAY MODE SELECT dim no longer turn red, green or grey with Xbox letters.
+
 ### Added
 
 - `scripts/measure_opening_ppsspp.py` (round 44): frame cadence of the opening in PPSSPP, in a throw-away profile, to compare with `EMOTIONALSENSE_TRACE_VBDT`. It showed that PPSSPP has the same long frames in the opening's stream change as we do (the game's own waits), so the scheduler was not changed.
@@ -46,7 +59,6 @@ build the rest from your own disc.
   `libes_texup.so` (our `android/texup/es_texup.cpp` with ncnn 20261020, CPU, BSD-3-Clause) writes the 4x textures into `files/textures`;
   the textures the game queues afterwards are processed the same way. Measured on a Zenfone Max Pro M1: 263 textures, dump 2553 s + upscale 593 s = 52 min, 251 MiB. Resumable and cancellable. The APK carries the 1.2 MB model, never
   anything from the game. `scripts/android_build_texup.sh` builds it (run after `android_build_deps.sh`).
-- `scripts/build_launcher.py` stops when `import tkinter` fails: a package built by a Python without Tk opened to a traceback.
 - AI texture pack in the launcher, no longer hidden (`ES_TEXPACK_PROTO` is gone; Options row "AI high-res textures", `--build-textures`).
   Interface and track textures go through TextureDAT2 (CC BY 4.0) with ONNX Runtime, illustrations through waifu2x. Everything is
   downloaded on demand with a pinned sha256 (waifu2x, the ONNX Runtime wheel, the model from its author's release) and built on your
@@ -115,6 +127,24 @@ build the rest from your own disc.
   (phase from the acquire plus one refresh on FIFO, up to 2 vblanks), not the raw guest frame with extras between. The raw frame is
   at least a refresh old when it appears on a FIFO screen, and the extra drawn right before the next real frame stalled the lane for a
   refresh. An extra is no longer drawn from a journal that was published while the present waited for its image.
+
+### Fixed
+
+- **Song list panel and PLAY MODE SELECT no longer tinted by the button symbols** (round 41f). The dark translucent centre panel of the song list
+  (and the full-screen dim of PLAY MODE SELECT) is a few texels from the middle of the OK disc stretched over the screen; with Xbox letters
+  (or a cross on PlayStation with the confirm swap) the new symbol covered that middle and the panel came out red, green or light grey. The
+  Vulkan renderer now draws such a fill from the texture as the game made it. Present since the symbols (round 36), so 0.2.x is affected.
+- `scripts/build_launcher.py` stops when `import tkinter` fails: a package built by a Python without Tk opened to a traceback.
+
+## [0.2.2] - 2026-12-02
+
+A fix for frontends that start the game directly, such as Quiver Launcher.
+
+### Fixed
+
+- Started with `--run` before the game is prepared, or with `--prepare` and no disc, the program now opens the launcher window (pick
+  the disc, prepare, play) instead of stopping with "--iso is required the first time". Without a display or without Tk the old
+  message and exit code 2 stay, for scripts and CI.
 
 ## [0.2.1] - 2026-12-01
 
@@ -360,10 +390,6 @@ ISO, on Linux and Windows, x86-64 and arm64.
 
 ### Fixed
 
-- **Song list panel and PLAY MODE SELECT no longer tinted by the button symbols** (round 41f). The dark translucent centre panel of the song list
-  (and the full-screen dim of PLAY MODE SELECT) is a few texels from the middle of the OK disc stretched over the screen; with Xbox letters
-  (or a cross on PlayStation with the confirm swap) the new symbol covered that middle and the panel came out red, green or light grey. The
-  Vulkan renderer now draws such a fill from the texture as the game made it. Present since the symbols (round 36), so 0.2.x is affected.
 - **Steam Deck (Game Mode) crash of the AppImage**: the launcher started the game and every other
   program with PyInstaller's `_internal` folder first in `LD_LIBRARY_PATH`, so the build machine's
   libstdc++, libz, libzstd, libexpat... shadowed the system's inside the game; a graphics driver
