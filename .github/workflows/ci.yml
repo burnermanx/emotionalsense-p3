@@ -57,7 +57,7 @@ jobs:
       # gcc-mingw's headers declare usleep and strcasestr; llvm-mingw's (the Windows kit's compiler) do not, and 0.3.0 broke there.
       # Same compiler as release.yml (pinned there, sha256 checked), -fsyntax-only over everything the kit builds, x86_64 and aarch64.
       - name: llvm-mingw cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/es-llvm-mingw
           key: llvm-mingw-${{ hashFiles('.github/workflows/release.yml') }}
