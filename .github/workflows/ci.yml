@@ -54,3 +54,12 @@ jobs:
             -DEMOTIONALSENSE_GEN_DIR=$PWD/build/gen
       - name: Build
         run: ninja -C build-win
+      # gcc-mingw's headers declare usleep and strcasestr; llvm-mingw's (the Windows kit's compiler) do not, and 0.3.0 broke there.
+      # Same compiler as release.yml (pinned there, sha256 checked), -fsyntax-only over everything the kit builds, x86_64 and aarch64.
+      - name: llvm-mingw cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/es-llvm-mingw
+          key: llvm-mingw-${{ hashFiles('.github/workflows/release.yml') }}
+      - name: Sources compile with llvm-mingw (the Windows kit's compiler)
+        run: python3 scripts/check_win_syntax.py

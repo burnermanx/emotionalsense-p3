@@ -18,7 +18,7 @@ def main():
     ap.add_argument("log")
     ap.add_argument("--from", dest="lo", type=int, default=0); ap.add_argument("--to", dest="hi", type=int, default=10**9)
     ap.add_argument("--x0", type=float, default=270.0); ap.add_argument("--tex", default=None)
-    ap.add_argument("--tol", type=float, default=1.0)
+    ap.add_argument("--tol", type=float, default=1.0); ap.add_argument("--top", type=int, default=5); ap.add_argument("--clamp", type=float, default=207.0)
     a = ap.parse_args()
     fr = collections.defaultdict(list)
     motion = {}
@@ -43,6 +43,7 @@ def main():
             if u["lane"] and not u["eff"]:
                 if u["grow"] == 1: ey0 += u["sy"]
                 elif u["grow"] == 2: ey1 += u["sy"]
+                elif u["grow"] == 3: ey0 += u["sy"]; ey1 = min(ey1 + u["sy"], a.clamp)
                 else: ey0 += u["sy"]; ey1 += u["sy"]
             best = None
             for w in fr[v + 1]:
@@ -53,13 +54,13 @@ def main():
                     best = (d, w)
             if best is None or best[0] > 12.0:
                 continue
-            errs.append((best[0], v, u["y0"], u["y1"], u["lane"], u["grow"], u["eff"]))
+            errs.append((best[0], v, u["y0"], u["y1"], u["lane"], u["grow"], u["eff"], best[1]["y0"], best[1]["y1"]))
             still += best[0] > a.tol and not u["lane"]
     n = len(errs)
     bad = [e for e in errs if e[0] > a.tol]
     print(f"units {n}, off by more than {a.tol} px: {len(bad)} ({100.0 * len(bad) / max(n, 1):.2f} %), of those not moved by the lane model: {still}, worst {max((e[0] for e in errs), default=0):.2f} px")
-    for e in sorted(errs, reverse=True)[:5]:
-        print(f"   {e[0]:6.2f} px  vblank {e[1]}  y {e[2]:.1f}..{e[3]:.1f}  lane {e[4]} grow {e[5]} eff {e[6]}")
+    for e in sorted(errs, reverse=True)[:a.top]:
+        print(f"   {e[0]:6.2f} px  vblank {e[1]}  y {e[2]:.1f}..{e[3]:.1f}  next frame y {e[7]:.1f}..{e[8]:.1f}  lane {e[4]} grow {e[5]} eff {e[6]}")
 
 
 if __name__ == "__main__":

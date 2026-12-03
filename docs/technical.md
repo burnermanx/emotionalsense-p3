@@ -633,7 +633,8 @@ ninja -C build-win
 `libwinpthread-1.dll` next to it. The generated C is shared with the Linux build, so run the
 Linux pipeline once first. This is for development: the released Windows packages are built by
 `release.yml` with the kit (llvm-mingw), and the launcher's data folder is
-`EmotionalSense-P3-data` next to the program. The save directory is `ULKS46236<>` on the PSP;
+`EmotionalSense-P3-data` next to the program. The distro's gcc-mingw accepts things llvm-mingw does not (`usleep`, `strcasestr`), so CI also runs
+`scripts/check_win_syntax.py`, a `-fsyntax-only` pass of every kit source with the release's pinned llvm-mingw (`docs/high-fps.md`, round 0.3.1). The save directory is `ULKS46236<>` on the PSP;
 `<` and `>` cannot appear in a Windows file name, so it is stored as `ULKS46236%3C%3E`. The two
 are the same save: copy `SD.BIN` between them to move a save across platforms.
 

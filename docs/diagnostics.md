@@ -67,7 +67,7 @@ keeps them).
 # Steam Deck, Game Mode: launch options of the shortcut
 EMOTIONALSENSE_SYNC_LOG=1 %command%
 # Desktop Mode (Konsole), in the folder of the AppImage
-EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.3.0-linux-x86_64.AppImage --run
+EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.3.1-linux-x86_64.AppImage --run
 ```
 
 ## Variables
@@ -121,6 +121,8 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.3.0-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_HFPS_PHASE=acquire` | high fps: the phase of the lane from the acquire plus one refresh (before round 42e), without the display clock and without the slew limit | comparison only |
 | `EMOTIONALSENSE_HFPS_HOLD=0` | high fps: the 42e behaviour of the lane (no second matching pass, no skipped-frame movers, no hold of the last extrapolated image instead of a raw frame, no cap on the catch-up) | comparison only (round 42e2) |
 | `EMOTIONALSENSE_HFPS_GROW=0` | high fps: without the long-note body rule of round 42e3 (a quad clamped at the lane's edge moves only its free edge; a new unit entering at the top moves with the lane), the 42e2 planner, for comparison | `scripts/measure_hfps_units.py`, `scripts/measure_longnote.py` (`docs/high-fps.md`, round 42e3) |
+| `EMOTIONALSENSE_HFPS_V031=0` | high fps: without the round 0.3.1 rules of the planner (matcher sweeps gated by the expected step so a new cap does not take another unit's match; a long note's body at the lane's bottom clamp moves only its top edge, and stops there), the 0.3.0 planner, for comparison | `scripts/measure_hfps_units.py` (`docs/high-fps.md`, round 0.3.1) |
+| `EMOTIONALSENSE_HFPS_V031B=0` | high fps: without the remembered lane signatures (round 0.3.1-b: a new unit at the top with the texture, columns and height of a short lane unit seen in the last ~10 s, such as the bar line, moves with the lane from its first frame), for comparison | `scripts/measure_hfps_units.py --tex <bar line texture> --x0 176` (`docs/high-fps.md`, round 0.3.1-b) |
 | `EMOTIONALSENSE_PRESENT_WAIT=1\|0` | Vulkan direct present: on by itself with high fps (not on Android), `0` turns it off; `1` turns it on without high fps. Enables `VK_KHR_present_id` and `VK_KHR_present_wait` (when the driver has them) and times when the screen showed each present | with `EMOTIONALSENSE_PERF=1`, `perf-shown[n]: <ms>:<count> ...` after each second: the intervals between two presentations as the compositor reported them, 0.5 ms buckets (`perf-gaps` only sees the present call return, which on a 60 fps game over a 75 Hz screen follows the game, not the screen) |
 | `EMOTIONALSENSE_HFPS_MENUS=1` | with high fps on, also extrapolate what moves steadily outside the lane (menus); off by default, see docs/high-fps.md | |
 | `EMOTIONALSENSE_PERF=1` also writes `perf-gaps[n]: <ms>:<count> ...` after each second's line | the intervals between two returns of the present call, 1 ms buckets (the last one is 47 and more): on a 75 Hz FIFO screen all of it should sit in 13 | `perf.log` |
