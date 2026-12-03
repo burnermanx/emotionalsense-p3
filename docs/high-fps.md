@@ -283,7 +283,20 @@ and the extras interleave unevenly (a try at 66 Hz gave 13 and 16.5 ms in turn),
 - GNOME (mutter) on Linux: `org.gnome.Mutter.DisplayConfig.GetCurrentState` through `gdbus`: the current mode of a monitor has
   `'refresh-rate-mode': <'variable'>`. Any monitor counts (a multi-monitor setup with VRR on one of them reads as on).
 - `/sys/class/drm/*/vrr_capable` says only that a monitor can; it is not there on NVIDIA at all, and says nothing of the setting. Not used.
-- KDE, X11 and the others: nothing readable without privilege in this build. Windows: no call tells that a screen is in
+- Round 42f: more sources, picked by the environment (`XDG_CURRENT_DESKTOP`, `SWAYSOCK`, `HYPRLAND_INSTANCE_SIGNATURE`, gamescope variables), run once, 2 s at most each, no privilege. `renderer.log` has `vrr source: <source>, raw: <what was read>`.
+
+  | Source | What is read | Status |
+  |---|---|---|
+  | GNOME mutter | as above | **measured** here (GNOME 51, VRR on: answer on) |
+  | gamescope (Deck game mode, Bazzite, ChimeraOS) | root properties of its X server, read with the libX11 SDL loads (dlopen): `GAMESCOPE_VRR_ENABLED` and `GAMESCOPE_VRR_CAPABLE` (on needs both), `GAMESCOPE_VRR_FEEDBACK` only logged | **measured** with gamescope 3.17 headless: `-r 90` gives 0/0/0, with `--adaptive-sync` 1/0/0 (headless is never capable, so off); on a real VRR panel CAPABLE=1 is not confirmed |
+  | KDE Plasma | `kscreen-doctor -j`: `outputs[].vrrPolicy` 1 or 2 is on (2 = automatic, on while a window asks), 0 off | parser from the documented JSON; tool absent here, **not tested** on KDE |
+  | sway | `swaymsg -t get_outputs -r`: `adaptive_sync_status` enabled/disabled | parser from the documented JSON, **not tested** |
+  | Hyprland | `hyprctl monitors -j`: `vrr` true/false | parser from the documented JSON, **not tested** |
+  | COSMIC | `cosmic-randr list`: line `Adaptive sync: <value>` | wording **not confirmed**, parser tolerant, **not tested** |
+  | X11 (any) | `vrr_capable` only says capable | not used, reason in the log |
+
+  The parsers are in `src/vrr_probe.h`, tested in `tests/test_vrr_probe.c` (the samples say which are real). A missing tool, or a field an older version does not have, gives "cannot tell" with the reason in the log.
+- Other compositors and X11: nothing readable without privilege. Windows: no call tells that a screen is in
   G-Sync / FreeSync mode (DXGI's `PRESENT_ALLOW_TEARING` says only that it can); nothing is detected. Android: ignored, the system handles it.
 - If it cannot tell, `auto` is the 42b/42c behaviour and `renderer.log` has the line `vrr: off (auto: cannot tell, <why>; --vrr on says it is)`.
   Because the pacing is the same either way, a wrong answer costs nothing but the line in the log.
@@ -317,3 +330,141 @@ the Vulkan window, the direct present, which is asked for when the window is mad
 VRR on gives `high fps: off (auto: the screen is in variable refresh mode, which already follows the guest's rate, mode 75 Hz)`; with the
 mode set to fixed (`ApplyMonitorsConfig`, method 1, temporary) it gives `high fps: on (auto: fixed refresh screen at 75 Hz)`. Android
 cannot tell VRR, so it decides by the mode's rate (a 60 Hz phone: off). `on` and `off` are as before.
+
+## Round 42e: the Steam Deck (game mode, gamescope): the phase comes from the display, and the lane never goes back
+
+**Report.** Steam Deck OLED, game mode (gamescope), high fps on (VRR off), 90 fps shown by the Steam counter: the notes "flash" going down. In
+a 30 fps video the lane position stops, goes back 3 to 5 px and jumps 18 to 19 px against normal steps of 6 to 8. A still capture is right.
+
+**What it is.** The position of the lane at a present is `pos(journal) + step x phase`, `phase` in guest vblanks. Two things were wrong:
+- *Where the picture shows.* The old phase took "the acquire returned, plus one refresh". Under gamescope the swapchain has **3 images**
+  (the layer's minimum) and the acquire returns when the compositor hands one back, not on the refresh: measured here (gamescope 3.17, headless, 90 Hz) the
+  image is on the screen **2 refreshes** after the acquire (`present_wait`: shown id N at the same instant as the acquire of N+2), so phases ran 0.67 vblank
+  short, and the phase went past the cap of 2.0 at the third present of each guest frame (a stall, then a jump).
+- *A late guest frame.* A phase is counted from the publish of the newest journal. When the next frame is published later than predicted, the
+  extrapolation has run past where the frame is; the frame comes, the phase restarts near 0 and the lane goes **back**; when late frames
+  come in a bunch it jumps.
+
+**Fix.** (1) With `VK_KHR_present_wait` (now on by itself with high fps, except on Android: `EMOTIONALSENSE_PRESENT_WAIT=0` turns it off) the
+time the screen shows a present is predicted from the display itself: the last present known to be shown plus one measured screen period per
+present since (`g_pw_period`, a running mean of the gaps between shown presents), moved on by whole periods if that is already past. Without
+`present_wait` (Android, a driver without it) the old estimate stays. (2) The lane's place `T = journal vblank + phase` is **slew limited**: each
+present moves it from the last one by 0.5 to 1.5 times the time that passed, so a miss is absorbed over a few presents; a difference above 3
+vblanks (a scene change, a stall) starts over. The phase cap went from 2.0 to 4.0 (the queue is 2 refreshes deep). The effects' `t` follows the new phase.
+
+**Measure** (`scripts/measure_phase.py`, `EMOTIONALSENSE_PHASE_LOG=<file>`: one `P` line per present with the journal vblank and the phase,
+one `S` line per `present_wait` with the time the screen showed it). T must never go back, its step must be the time between two shown presents
+over the guest period, in px of 480x272 at 3.6 px per vblank. `gameplay_fast`, native 3x, `gamescope --backend headless -r N -W 1280 -H 800`,
+the first song, presents after the 1500th:
+
+| | going back | T step minus screen step, stdev | pairs off by more than 1 px |
+|---|---|---|---|
+| 90 Hz, clean, before (acquire + 1 refresh) | 0 of 1916 | 0.05 px | 0 |
+| 90 Hz, clean, after | 0 of 1907 | 0.01 px | 0 |
+| 120 Hz, clean, before / after | 0 of 2716 / 0 of 2709 | 0.05 / 0.05 px | 0 / 0 |
+| 75 Hz, clean, before / after | 0 of 1443 / 0 of 1454 | 0.05 / 0.06 px | 0 / 0 |
+| **90 Hz, game and compositor loaded, before** | **81 of 413 (19.6 %), 62 of 346 (17.9 %) in a second run** | 5.5 px | 75 %, 87 % |
+| 90 Hz, loaded, after | 0 of 1471 | 0.06 px | 1 (0.1 %) |
+| **120 Hz, loaded, before** | **65 of 391 (16.6 %)** | 7.0 px | 87 % |
+| 120 Hz, loaded, after | 0 of 1953 | 0.05 px | 0 |
+
+"Loaded": six busy loops and the game on the same six cores, internal scale 3; the guest then misses its 60 Hz often (frames of 20 to 340 ms)
+and the song may be at a different point in the two runs, so the counts of presents differ; the lines to read are the percentages. A
+clean headless gamescope paces regularly, so the error of the old estimate is not seen there, only a constant offset (the picture shows
+two refreshes after the acquire, not one). The first version of the display clock, with the cap still at 2.0, was worse than the old
+estimate (0.54 px stdev, 8 % of the pairs off by more than 1 px): the phase went to the cap at the third present of every frame. Not
+measured: the Deck itself (its compositor, a DRM backend, a slow APU, Steam's overlay and frame limiter); here the loaded runs stand for
+"the guest and the compositor are late", not for what the Deck does. `EMOTIONALSENSE_HFPS_PHASE=acquire` brings the old estimate back
+(for comparing; the slew limit is off with it, the cap of 4.0 stays).
+
+**Log.** `renderer.log` now has `display: <Hz> (<source: SDL display mode, size, video driver, or EMOTIONALSENSE_HIGH_FPS_RATE>); gamescope: yes|no (<how it
+was told: GAMESCOPE_WAYLAND_DISPLAY, XDG_CURRENT_DESKTOP, ENABLE_GAMESCOPE_WSI>)` and, a few seconds after the start (the swapchain is made
+later; the host writes the file again at frame 300), `vulkan: direct present: present mode <asked> asked, <got> got (supported: ...), N images
+asked, extent WxH, present_wait/present_id on|available|not offered`. Under gamescope `--vrr auto` no longer asks the GNOME service (it answers
+for another session): `vrr: off (auto: cannot tell, gamescope does not say ...)`.
+
+**Not done.** `VK_GOOGLE_display_timing` (gamescope's layer offers it, with the refresh cycle and the actual present time of each image): `present_wait` gave the
+same information with code that already existed. Turning high fps off under gamescope: not needed, not done.
+
+## Round 42e2: raw frames in the middle of the motion (the Deck still shook)
+
+**Report.** After 42e the Deck (game mode, 90 Hz, `present_wait` on, 3 images) still showed the notes shaking. The phase of the extrapolated presents
+was perfect, but 157 of 1148 presents of the gameplay (14 %) were **raw** (phase -1), between extrapolated ones: the raw frame is the guest's
+frame without extrapolation, 1.5 to 2 frames behind its neighbours; the lane steps back and jumps. `measure_phase.py` of 42e ignored the raw
+ones, so it measured "0 going back".
+
+**Reason, measured.** `EMOTIONALSENSE_PHASE_LOG` has, per present, `<why raw, or ->` and the guest vblank shown, and `measure_phase.py` counts the raw presents
+inside the run of extrapolated ones (short runs, 8 or fewer, are "in motion") and the lane's place T over all presents (a raw one has T = the guest vblank it shows).
+Reproduced locally (gamescope headless 90, `gameplay_fast`, scale 3, no load; the Deck's 14 % is of the same size as the 3.6 % + the idle gaps here):
+- every 6th or 7th guest frame the planner (`hfps_plan`) found **no mover**: the lane's one note had a different `key` from the frame before (the key has the drawn
+  size and the texture coordinates of the first vertex; the log shows the same texture, the same size within 0.25 px), so it was matched to nothing and
+  counted as a new sprite. That journal has `nmov = 0`, `g_xj_ready` is 0, and the presenter draws **raw** for the 2 presents until the next frame ("not-ready", then "repeat"
+  from the idle path of `window.c`). A present that started before the publish and found the journal gone also drew raw ("no-journal").
+- the overlay of the host (`psp_window_overlay_needs_frame`) as a reason: 0 raw presents in motion in the runs here (44 in the whole menu part, outside the motion).
+
+**Fix.** (1) `hfps_plan`, a second pass for the units the first did not match (few of them, a linear scan): same texture and state (`skey`) and a drawn size within
+0.6 px, same hypotheses as before (still, the lane, the last step). The lane note is then a mover in every frame. (2) A lane that moved 2 to 4 vblanks since the journal
+before (the guest skipped frames on a loaded machine) is a mover too. (3) When the journal is still not ready while the lane was moving (the new frame has no mover:
+the end of a row of notes, a scene), the present **holds the last extrapolated image** (`g_xf_color`, kept as it was) instead of the raw frame, for at most 4 presents in a row and while
+the frame is at most 3 guest vblanks past the journal that image came from, in the same scene; a hold never steps back, and the lane's slewed place is not advanced while holding (the next present catches up,
+by 1.5 times a present's step at most). No hold with an overlay that reads the frame back (the raw frame stays there: its overlay is of that frame).
+`EMOTIONALSENSE_HFPS_HOLD=0` brings back the 42e behaviour (no second pass, no hold, no cap on the catch-up) for comparing.
+
+**Measure** (`scripts/measure_phase.py ... --skip 1500`, presents between the first and last extrapolated one):
+
+| | raw in motion | T going back, counting the raw ones | pairs off by more than 1 px |
+|---|---|---|---|
+| 90 Hz, no load, 42e (`HFPS_HOLD=0`) | 124 of 3436 (3.6 %) | 98, worst 1.96 vblank = 7.1 px | 0 (0.0 %) |
+| 90 Hz, no load, 42e2 | **0** | **0** | 96 (4.4 %) |
+| 120 Hz, no load, 42e / 42e2 | 158 (3.2 %) / 5 (0.1 %) of ~5000 | 101 (5.3 px) / **0** | 1 / 109 (3.6 %) |
+| 90 Hz, loaded, 42e | 128 of 551 (23 %) | 65, worst 4 vblanks = 14 px | 151 of 203 |
+| 90 Hz, loaded, 42e2 | 10 of 481 (2.1 %) | 2 (6.9 px) | 278 of 334 (the guest is slow) |
+| 120 Hz, loaded, 42e / 42e2 | 146 of 717 (20 %) / 20 of 798 (2.5 %) | 76 (14 px) / 4 (5.4 px) | 224 of 308 / 457 of 601 |
+
+The pairs off by more than 1 px that remain are the holds at the idle gaps between rows of notes (nothing moves; a hold of 4 presents, then the raw frame).
+Not measured: the Deck itself, a real compositor; the "loaded" rows (six busy loops on the game's six cores, with another job running on the machine) have the guest at a fraction of 60 Hz, so the picture is jumpy anyway and a few raw presents in motion remain (frames in bunches, beyond the hold's limits).
+
+## Round 42e3: long notes (the body is cut by the lane's edge)
+
+**Symptom** (Deck, 42e + 42e2 + 42f): the notes glide, but long notes look wrong, mostly the head (the bottom end) and the tail (the top end).
+
+**Cause, measured.** Route `scripts/freestyle_4b_long.script` (FreeStyle, CLASSIC 4T, "Leave me Alone", 31/41, which starts on long notes; `_hold` holds every
+lane key from vblank 2495), gamescope headless 90 Hz, scale 3, `EMOTIONALSENSE_HFPS_LOG_ALL=1`. A long note is three units of the note texture: a cap at each end and a body quad between them.
+The game **clamps the body quad at the edge of the lane**: while the note enters, its top stays at y = 0 and only the bottom edge moves
+(`0..17`, `0..21.75`, `0..26.5` in 480x272 pixels, a lane step of 4.67 per vblank); when the head is held or goes past the line, its bottom stays at 207
+and only the top edge moves. So the quad's size changes every vblank, its `key` (size included) never matches the frame before, and the second pass of 42e2 (size within 0.6 px) does not either.
+The body then has no step: it repeats (the edge that moves is up to 2 vblanks behind its own cap, which does move), or, as an "effect" (size changed), it is drawn between the frame before and
+the journal, one vblank late. Hypothesis 1 of the plan (a head paired with a tail) did not happen: the sizes of the pieces of one note are different enough; hypothesis 2 is this one, with the correction that
+the clamped edge does not go past the line, it stays where it was; hypothesis 3 (a texture change) did not show in the journal. Capture of three presents (`EMOTIONALSENSE_HFPS_SHOT_EXTRA=both`, vblank 2512) before:
+the body's moving edge sat 5.25, 3.66 and 2.57 px (480x272) off the position of the real frames, the cap beside it at 0.5 to 1 px.
+
+**Fix** (`psprecomp/src/hfps.c`, `hfps_plan` and `hfps_vtx_dy`; `vk_present_impl.h`):
+
+- A unit left without a match after the two passes, of the same texture and state and the same columns as a unit of the frame before, with one edge exactly where it was (0.05 px) and the other a lane step on, is a **grower** (`grow` 1: the top edge
+  moves, 2: the bottom edge moves). It is a lane unit (`sy` = the step) and only the vertices of its moving edge are shifted at a present; the top edge never goes past the bottom one. Its texture coordinates stay, so the quad stretches by at most one step.
+- A unit that is **new in this frame**, enters at the top (y0 up to 12 px) and has the texture and state of a unit that moved with the lane in the same frame, moves with the lane too (it sat still in its first frame while the rest moved).
+- `EMOTIONALSENSE_HFPS_GROW=0` brings back the 42e2 planner for comparing. The log `U` lines got a last field, `grow`.
+
+**Measure.** `scripts/measure_hfps_units.py <hfps.log>` draws every unit in the lane columns at phase 1 as the presenter does and compares it with the same unit of the next real frame (edges within 12 px of each other; vblanks 2380..3120, which holds the long notes):
+
+| route | | units of the note texture | off by more than 1 px | of those, not moved by the lane model | all units in the lane columns off by more than 1 px |
+|---|---|---|---|---|---|
+| no key held | 42e2 (`HFPS_GROW=0`) | 689 | 156 (22.6 %) | 152 | 219 of 9029 (2.43 %) |
+| no key held | 42e3 | 690 | **19 (2.75 %)** | **6** | 81 of 9045 (0.90 %) |
+| every lane key held | 42e2 | 689 | 157 (22.8 %) | 154 | 270 of 9192 (2.94 %) |
+| every lane key held | 42e3 | 689 | **21 (3.05 %)** | **7** | 132 of 9212 (1.43 %) |
+
+What is left in the note texture is the first one or two frames of a body that enters at the top (a unit 1.5 px tall at y 0, whose first step is not the lane's: `0..1.4`, then `0..1.6`, then `0..6.1`), 5 px for one frame at the very top of the picture.
+Capture of the swapchain (`scripts/measure_longnote.py`: the edges of the 4th lane's strip in each shown image against the edge the two real frames put there, the real step per edge): 29 edges without a key held, 1 above 1 px (5.12 px before, 1.29 px after;
+the 1.29 is a cap's lower edge, the game's own jitter of 0.7 px rms is the same size), 21 with the keys held (7 above 1 px, worst 4.06 before; **none after, worst 0.96**, edges above 180 px left out: the held head's glow rises above the line).
+The lane of the other route (`gameplay_fast`, no long notes) is the same to the unit (28660 units, 3 off by more than 1 px before, 2 after: the planner there is not touched).
+Phase (`scripts/measure_phase.py --skip 1500`) on all four long-note runs: **0 raw presents in the motion, 0 steps back of T**, as in 42e2 (the raw presents in `reason not-ready` / `repeat` are the pauses between rows, 17.6 % in both).
+
+**Not measured / limits.** The Deck itself; hand-played long notes (the keys are held all at once, so the "released early" case, where the body vanishes before its end, was not tried); a long note under the speed steps; other songs (only "Leave me Alone"); a long note whose body is clamped at the bottom while it is *not* held (the 207 clamp
+is read from the previous frame, not known: the first frame of it is a lane step off, then it holds). In the combo digits (x >= 270, y 49..81), a unit matched by the lane model and off by 8.7 px in a handful of frames, in 42e2 and 42e3 alike: not touched.
+
+**VRR under gamescope when Steam starts the game (small extra).** The Deck's `renderer.log` said `GAMESCOPE_VRR_ENABLED=-1 (absent)`. gamescope 3.17 with `--xwayland-count 2` (the Steam layout: the client on the primary Xwayland,
+the games on the second, `STEAM_GAME_DISPLAY_0`): with no client window on the second server, `xprop` shows the `GAMESCOPE_VRR_*` properties on the primary's root (`DISPLAY`) and **none** on the second's.
+The game launched on the second server by hand did read them there (`1/0/0` with `--adaptive-sync`, headless), so they appear on it once a client is connected; whether the Deck's log was taken before that, or the Deck's gamescope puts them
+on the primary only, is not known from here. `probe_gamescope()` (`window.c`) now looks at the other X displays of the session (`:0` to `:9`, only sockets in `/tmp/.X11-unix`) when the game's own root has none, and the log line says
+`from :N`. That fallback was only compiled and run on the path where it is not needed; no Steam session was available. On the Deck OLED (no VRR in the internal screen) the answer is the same either way.

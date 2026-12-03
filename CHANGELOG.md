@@ -15,11 +15,13 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [0.3.0] - 2026-12-02
 
+- **VRR detected on more Linux desktops.** `--vrr auto` now also reads KDE Plasma, gamescope (Steam Deck game mode), sway, Hyprland and COSMIC, besides GNOME; the log says which source answered.
 - **Smoother than 60 fps.** On a 75, 90, 120, 144 Hz or faster screen (Steam Deck OLED included), notes and lanes now glide between the game's frames. Timing and score are exactly the same. It turns on by itself when your screen benefits from it.
 - **A crisper picture.** Clean scaling to any screen size, optional anti-aliasing for smoother edges, and up to 8x resolution on PC.
 - **High-resolution textures made by AI, on your own machine.** Optional: the launcher can build an AI-upscaled texture pack from your disc, on PC and on Android. The game still starts in seconds and uses little memory. Without the pack, textures can also be sharpened in real time.
 - **Options that are easier to find.** The launcher and the Android app now group options in tabs (Video, Textures, Controls, Game rules, General). Switch tabs with LB/RB or LT/RT on a controller.
 - **RecompLauncher:** settings for the AI texture pack, and a box to build it during setup.
+- **Fixed:** long notes are drawn correctly with the smooth high frame rate (head, body and tail move together).
 - **Fixed:** with Xbox, Switch or Steam Deck button symbols, the middle panel of the song list and the PLAY MODE SELECT screen no longer turn red, green or grey.
 - Includes 0.2.2: starting the game from a frontend such as Quiver Launcher before it is set up now opens the launcher instead of an error.
 
@@ -134,6 +136,10 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Fixed
 
+- High frame rate no longer makes the notes shake on a Steam Deck in game mode (gamescope): the lane's place came from "acquire + one refresh", but gamescope's swapchain has 3 images and the picture shows two refreshes after the acquire, so the phase hit its cap and the lane went back and jumped when a guest frame came late. With `VK_KHR_present_wait` (on by itself with high fps, except Android) the phase now comes from the time the screen showed the previous presents, and each present moves the lane by 0.5 to 1.5 times the time that passed (it never goes back). `renderer.log` records the display rate and where it came from, gamescope, the present mode and the image count; `EMOTIONALSENSE_PHASE_LOG` + `scripts/measure_phase.py` measure it.
+- High frame rate no longer shows raw frames in the middle of the motion (second part of the Steam Deck fix): the planner lost the lane's note in one guest frame of 6 or 7 (its drawn size or texture coordinates changed a little), and those frames were shown without extrapolation, 1.5 to 2 frames behind the rest, so the notes stepped back and jumped. The note is now followed through those frames, and when a frame still has nothing to extrapolate the last extrapolated image is held for a refresh or two instead of the raw one. `scripts/measure_phase.py` now counts the raw presents in motion.
+- High frame rate no longer draws long notes wrong (round 42e3): the game clamps a long note's body quad at the edge of the lane (the top while it enters, the bottom while it is held), so its size changed every frame, it never matched the frame before and its moving edge lagged up to two frames behind its caps. Such a body now moves by its free edge only, and a piece of a note that enters at the top moves with the lane in its first frame too. On "Leave me Alone" the units of the note texture off by more than 1 px from the next real frame went from 22.6 % to 2.75 % (22.8 % to 3.05 % holding the keys); the normal notes are untouched (`EMOTIONALSENSE_HFPS_GROW=0` compares). New: `scripts/freestyle_4b_long.script` (and `_cross`, `_hold`), `scripts/measure_longnote.py`, `scripts/measure_hfps_units.py`.
+- VRR detection under gamescope also looks at the session's other X displays when the game's own has no `GAMESCOPE_VRR_*` properties (a game started by Steam runs on the second Xwayland, and the properties may only be on the primary one); the log says which display answered (round 42e3).
 - Building the AI texture pack on a Steam Deck stopped at the end with `failed: <key>.png, ...`: realesrgan-ncnn-vulkan on the
   Deck's GPU (RADV) gives no output for the 1x1 to 4x4 plain-colour fills. A texture the tool returns nothing for is now enlarged 4x
   with Lanczos instead (a plain fill looks the same either way) and named in the log; the pack is finished.

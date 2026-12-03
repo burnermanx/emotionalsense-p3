@@ -1,0 +1,30 @@
+# FreeStyle Classic 4T, "Leave me Alone" (31/41, starts on a long note): the list wraps, so 11 LEFT from the first song.
+# Variant that holds every lane key from vblank 2495 for 70 frames (the first long note of the song is held; the song starts at the same vblank in every run).
+# Used for the long-note round (42e3), not by check_scripts.
+400:2000:5
+460:0008:5
+@1+60:0008:5
+@1+550:0020:5
+@1+610:0020:5
+@1+670:0020:5
+@1+730:0020:5
+@1+790:0020:5
+@1+850:2000:5
+@1+950:0020:5
+@1+1010:0020:5
+@1+1070:0020:5
+@1+1130:0020:5
+@1+1250:2000:5
+@2+150:0080:5
+@2+180:0080:5
+@2+210:0080:5
+@2+240:0080:5
+@2+270:0080:5
+@2+300:0080:5
+@2+330:0080:5
+@2+360:0080:5
+@2+390:0080:5
+@2+420:0080:5
+@2+450:0080:5
+@2+600:2000:5
+2495:f0f0:70

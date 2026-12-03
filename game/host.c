@@ -293,6 +293,8 @@ static int es_overlay_rects(int (*r)[4], int max) {
 
 /* Respect scoring: remember the judge's weight sum and count while a song is
  * played (score.c uses them on the result screen). Read-only. */
+static char g_rr_data[1100], g_rr_req[128], g_rr_res[128];
+static const char *g_rr_env;
 static void score_sample_tick(void) {
     if (psp_scene_now() != 3) return;
     uint32_t j = poke_resolve("*0xC8B30+0*+0xC*");
@@ -367,6 +369,11 @@ static void rep_snapshot_env(char *buf, size_t cap) {
 
 static void write_renderer_report(const char *data, const char *requested, const char *result, const char *env_text) {
     static char buf[40960];
+    if (data != g_rr_data) {    /* kept so the report can be written again once the presenter has made its swapchain */
+        snprintf(g_rr_data, sizeof g_rr_data, "%s", data); snprintf(g_rr_req, sizeof g_rr_req, "%s", requested);
+        snprintf(g_rr_res, sizeof g_rr_res, "%s", result); g_rr_env = env_text;
+        requested = g_rr_req; result = g_rr_res; data = g_rr_data;
+    }
     size_t n = 0;
     char head[512];
     time_t t = time(NULL);
@@ -384,6 +391,11 @@ static void write_renderer_report(const char *data, const char *requested, const
     snprintf(path, sizeof path, "%s/renderer.log", dir);
     FILE *f = fopen(path, "wb");
     if (f) { fwrite(buf, 1, n, f); fclose(f); }
+}
+
+/* One more write of renderer.log some frames after the start, with what the presenter said when it made its swapchain. */
+static void rewrite_renderer_report(void) {
+    if (g_rr_data[0]) write_renderer_report(g_rr_data, g_rr_req, g_rr_res, g_rr_env);
 }
 
 #ifdef __ANDROID__
@@ -940,6 +952,7 @@ int main(int argc, char **argv) {
         djmax_speed_tick();
         djmax_buttons_tick();
         score_sample_tick();
+        { static int rr_ticks; if (++rr_ticks == 300) rewrite_renderer_report(); }
         if (unlock) unlock_content();
         for (int i = 0; i < poll_n; i++) {
             if (poll_expr[i][0]) {

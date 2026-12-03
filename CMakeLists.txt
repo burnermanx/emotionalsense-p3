@@ -67,6 +67,8 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_test(NAME tex_upscale COMMAND test_tex_upscale)
     add_executable(test_tex_compress ${PSPRECOMP_DIR}/tests/test_tex_compress.c)
     target_link_libraries(test_tex_compress PRIVATE psprecomp m)
+    add_executable(test_vrr_probe ${PSPRECOMP_DIR}/tests/test_vrr_probe.c)
+    add_test(NAME vrr_probe COMMAND test_vrr_probe)
     add_test(NAME tex_compress COMMAND test_tex_compress)
 
     add_executable(test_emit ${PSPRECOMP_DIR}/tests/test_emit.c)
