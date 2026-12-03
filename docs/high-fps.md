@@ -385,3 +385,41 @@ for another session): `vrr: off (auto: cannot tell, gamescope does not say ...)`
 
 **Not done.** `VK_GOOGLE_display_timing` (gamescope's layer offers it, with the refresh cycle and the actual present time of each image): `present_wait` gave the
 same information with code that already existed. Turning high fps off under gamescope: not needed, not done.
+
+## Round 42e2: raw frames in the middle of the motion (the Deck still shook)
+
+**Report.** After 42e the Deck (game mode, 90 Hz, `present_wait` on, 3 images) still showed the notes shaking. The phase of the extrapolated presents
+was perfect, but 157 of 1148 presents of the gameplay (14 %) were **raw** (phase -1), between extrapolated ones: the raw frame is the guest's
+frame without extrapolation, 1.5 to 2 frames behind its neighbours; the lane steps back and jumps. `measure_phase.py` of 42e ignored the raw
+ones, so it measured "0 going back".
+
+**Reason, measured.** `EMOTIONALSENSE_PHASE_LOG` has, per present, `<why raw, or ->` and the guest vblank shown, and `measure_phase.py` counts the raw presents
+inside the run of extrapolated ones (short runs, 8 or fewer, are "in motion") and the lane's place T over all presents (a raw one has T = the guest vblank it shows).
+Reproduced locally (gamescope headless 90, `gameplay_fast`, scale 3, no load; the Deck's 14 % is of the same size as the 3.6 % + the idle gaps here):
+- every 6th or 7th guest frame the planner (`hfps_plan`) found **no mover**: the lane's one note had a different `key` from the frame before (the key has the drawn
+  size and the texture coordinates of the first vertex; the log shows the same texture, the same size within 0.25 px), so it was matched to nothing and
+  counted as a new sprite. That journal has `nmov = 0`, `g_xj_ready` is 0, and the presenter draws **raw** for the 2 presents until the next frame ("not-ready", then "repeat"
+  from the idle path of `window.c`). A present that started before the publish and found the journal gone also drew raw ("no-journal").
+- the overlay of the host (`psp_window_overlay_needs_frame`) as a reason: 0 raw presents in motion in the runs here (44 in the whole menu part, outside the motion).
+
+**Fix.** (1) `hfps_plan`, a second pass for the units the first did not match (few of them, a linear scan): same texture and state (`skey`) and a drawn size within
+0.6 px, same hypotheses as before (still, the lane, the last step). The lane note is then a mover in every frame. (2) A lane that moved 2 to 4 vblanks since the journal
+before (the guest skipped frames on a loaded machine) is a mover too. (3) When the journal is still not ready while the lane was moving (the new frame has no mover:
+the end of a row of notes, a scene), the present **holds the last extrapolated image** (`g_xf_color`, kept as it was) instead of the raw frame, for at most 4 presents in a row and while
+the frame is at most 3 guest vblanks past the journal that image came from, in the same scene; a hold never steps back, and the lane's slewed place is not advanced while holding (the next present catches up,
+by 1.5 times a present's step at most). No hold with an overlay that reads the frame back (the raw frame stays there: its overlay is of that frame).
+`EMOTIONALSENSE_HFPS_HOLD=0` brings back the 42e behaviour (no second pass, no hold, no cap on the catch-up) for comparing.
+
+**Measure** (`scripts/measure_phase.py ... --skip 1500`, presents between the first and last extrapolated one):
+
+| | raw in motion | T going back, counting the raw ones | pairs off by more than 1 px |
+|---|---|---|---|
+| 90 Hz, no load, 42e (`HFPS_HOLD=0`) | 124 of 3436 (3.6 %) | 98, worst 1.96 vblank = 7.1 px | 0 (0.0 %) |
+| 90 Hz, no load, 42e2 | **0** | **0** | 96 (4.4 %) |
+| 120 Hz, no load, 42e / 42e2 | 158 (3.2 %) / 5 (0.1 %) of ~5000 | 101 (5.3 px) / **0** | 1 / 109 (3.6 %) |
+| 90 Hz, loaded, 42e | 128 of 551 (23 %) | 65, worst 4 vblanks = 14 px | 151 of 203 |
+| 90 Hz, loaded, 42e2 | 10 of 481 (2.1 %) | 2 (6.9 px) | 278 of 334 (the guest is slow) |
+| 120 Hz, loaded, 42e / 42e2 | 146 of 717 (20 %) / 20 of 798 (2.5 %) | 76 (14 px) / 4 (5.4 px) | 224 of 308 / 457 of 601 |
+
+The pairs off by more than 1 px that remain are the holds at the idle gaps between rows of notes (nothing moves; a hold of 4 presents, then the raw frame).
+Not measured: the Deck itself, a real compositor; the "loaded" rows (six busy loops on the game's six cores, with another job running on the machine) have the guest at a fraction of 60 Hz, so the picture is jumpy anyway and a few raw presents in motion remain (frames in bunches, beyond the hold's limits).

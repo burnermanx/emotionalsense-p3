@@ -11,9 +11,34 @@ ap.add_argument("--skip", type=int, default=0, help="presents to drop at the sta
 P, S = [], {}
 for l in open(a.log):
     f = l.split()
-    if f[0] == "P": P.append((int(f[1]), int(f[2]), int(f[3]), float(f[4]), int(f[5])))
+    if f[0] == "P": P.append((int(f[1]), int(f[2]), int(f[3]), float(f[4]), int(f[5]), f[6] if len(f) > 6 else "?", int(f[7]) if len(f) > 7 else 0))
     elif f[0] == "S": S[int(f[1])] = int(f[2])
-P = [p for p in P[a.skip:] if p[3] >= 0]
+ALL = P[a.skip:]
+# Round 42e2: raw presents (phase -1) inside the run of extrapolated ones. A raw run with an extrapolated present on both sides, at most
+# 8 presents long, is "in motion"; its T is the guest vblank it shows (phase 0). T over ALL presents must not go back either.
+RAW = {}; MID = 0; TB = 0; worst = 0.0; first = last = None
+ext = [i for i, p in enumerate(ALL) if p[3] >= 0]
+if ext:
+    first, last = ext[0], ext[-1]
+    i = first
+    while i <= last:
+        if ALL[i][3] < 0:
+            j = i
+            while ALL[j][3] < 0: j += 1
+            for p in ALL[i:j]: RAW[p[5]] = RAW.get(p[5], 0) + 1
+            if j - i <= 8: MID += j - i
+            i = j
+        else: i += 1
+    prevT = None
+    for p in ALL[first:last + 1]:
+        T = p[2] + p[3] if p[3] >= 0 else float(p[6])
+        if p[6] and p[3] < 0 and prevT is not None and T < prevT - 1e-6: TB += 1; worst = max(worst, prevT - T)
+        if p[3] >= 0 and prevT is not None and T < prevT - 1e-6: TB += 1; worst = max(worst, prevT - T)
+        prevT = T
+    n = last - first + 1; nr = sum(RAW.values())
+    print(f"presents between the first and last extrapolated: {n}, raw: {nr} ({100*nr/n:.1f} %), raw in short runs (in motion): {MID} ({100*MID/n:.1f} %), by reason: {RAW}")
+    print(f"T going back counting the raw ones (T = guest vblank shown): {TB}, worst {worst:.2f} vblank = {worst*a.vy:.1f} px")
+P = [p for p in ALL if p[3] >= 0]
 VB = 16683.0
 back = 0; steps = []; errs = []
 prev = None
