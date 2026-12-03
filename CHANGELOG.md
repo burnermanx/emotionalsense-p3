@@ -13,10 +13,11 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
-- **Fixed:** at a high frame rate, the purple side long notes of 3.2T, 4.2T and 6.2T no longer make their tail jump.
+- **Fixed:** at a high frame rate, the purple side long notes of 3.2T, 4.2T and 6.2T no longer make their tail jump, and the white bar line no longer jumps as it appears at the top.
 
 ### Fixed
 
+- High frame rate and the bar line (round 0.3.1-b): it is alone of its texture on the lane, so the "enters at the top with the texture of a unit that moved" rule never caught it; its first frame sat still and the next was 4.75 px lower (8 of 8 bar lines of a run). `hfps_plan` now remembers the signatures (texture, columns, height) of the short lane units for ~10 s and moves a new unit with one at the top from its first frame (bar line units off by more than 1 px from the next real frame: 8 of 10372 to 0). `EMOTIONALSENSE_HFPS_V031B=0` turns it off. Test in `psprecomp/tests/test_hfps.c`.
 - High frame rate and the lateral long notes of 3.2T, 4.2T and 6.2T (round 0.3.1), two causes in `hfps_plan`: (1) the tail cap entering at the top has the key of the 2 px edge at the bottom of the note already on screen and, first in the list,
   took its only match (59 px away, inside `MAX_STEP`); the edge that really moved stood still for a vblank and jumped 4.5 px. The matcher now sweeps four times (key, then loose), first with candidates whose error against the expected step
   (still, the lane's step, the last step) is at most 16 px, then with any. (2) A body reaching the bottom clamp (`line_y + 8`, 207): the frame it got there nothing matched and its top edge (the tail) stood still, and the frame before both edges

@@ -493,6 +493,29 @@ compares it with the next real frame, as in 42e3. A lateral note is the same thr
 Not moved by the lane model (a unit that stood still while its match moved), per run: 4.2T 15 and 11 before, 6 and 7 after; 6.2T 12 and 12 before, 10 and 9 after. The 4B route ("Leave me Alone", `freestyle_4b_long*`), same measure as 42e3 (x >= 270, vblanks 2380..3120): no key 82 before and 76 after of ~9040 units, keys held 132 and 127 of ~9200; `gameplay_fast` (no long notes): 1 and 2 of ~19760 (the 2 are a tall unit of the gauge, `lane 0`, which the planner does not touch); `measure_phase.py --skip 1500`: 0 raw presents in the motion and 0 steps back of T, in all the routes.
 What is left: the first frame or two of a note that enters at the top (the three units are new, the texture state has never been seen, so there is no lane unit to copy: 4.5 px for one vblank; a rule "anything new at the top moves" would also move HUD pop-ups, so it was not made), the frame the tail leaves the clamp (the top edge goes from 0 to 1..4 px and nothing in the frame before says when), and the 2 px edge of the head that disappears at the clamp (the measure matches it with the next head, an artifact of the measure).
 
+## Round 0.3.1-b: the bar line "jumps" as it enters at the top
+
+Report (Steam Deck, slow-motion video): the white bar line goes down smoothly but "jumps" when it appears. Measured (`gameplay_fast`, gamescope
+headless 90 Hz, scale 3, `HFPS_LOG_ALL`): the bar line is one unit of the texture `08b88bc0` (128 x 1 px across the lane, columns 176..304); the
+lane's cap rule of 42e3 ("a new unit at the top with the texture of a unit that moved with the lane in this frame") finds nothing, because the bar line
+is the only unit of its texture on the lane (the other pieces of that texture, the separators and the side strips, are still). So its first frame
+had `lane 0`, sat still for a whole vblank and the next frame was 4.75 px lower: every one of the 8 bar lines of the run (8 of 8, 4.75 to 4.81 px
+from the next real frame; the first one is often still clipped above the screen, y1 < 0, and then it appeared 4.75 px late).
+
+Fix (`hfps_plan`): the signatures (texture and state, columns, height) of the lane units shorter than 16 px are remembered for 600 plan calls
+(~10 s); a new unit at the top (y0 up to 12 px, or just above it down to -12 px) with a remembered signature moves with the lane from its first
+frame. Narrow in columns and height so a HUD pop-up with the same texture is not moved (the old same-frame rule stays as it was). The bodies
+(tall, of varying height) are not remembered. `EMOTIONALSENSE_HFPS_V031B=0` turns it off. Unit test in `psprecomp/tests/test_hfps.c`.
+
+Before / after (`measure_hfps_units.py --tex 08b88bc0 --x0 176 --from 800 --to 1800`, units more than 1 px from the next real frame): 8 of 10372
+(worst 4.81 px) to **0** (worst 1.00 px, the HUD's own 1 px bobbing; the bar line's worst 0.23). All columns of the same run: 65 to 57 (the eight).
+By capture (`HFPS_SHOT_EXTRA=both`, 3 presents per run, the bar line found in each image of 480x272 by its row, in `~/.cache/r031b`): before, raw frame of the first
+appearance at y 2.83 and the presents after it at 2.81 (still, phase 1.4 and 2.1) and then the next real frame at 7.17 (jump of 4.4); after, a first
+frame at y 1.5 shown at 9.19 at phase 1.645 (1.5 + 1.645 x 4.671 = 9.18), and one invisible in the raw frame (y1 < 0) shown at 8.44 at phase 2.1 that
+the next real frame confirms (3.5 + 1.78 x 4.671 = 11.8 shown 11.81). Side long notes, same routes and the other changes (V031B=0 against 1, one run
+each): 4.2T lateral texture 27 to 20 of ~1000 units, all columns 271 to 235 of ~78700; 6.2T 11 to 8 of ~437, all columns 367 to 254 of ~91000;
+0 steps back of T in both. (The laterals' difference comes from the bar line too: it crosses the lane in every mode.)
+
 ## Checking the Windows build with the kit's compiler (round 0.3.1)
 
 The CI job `mingw` builds with the distro's gcc-mingw, whose headers still declare `usleep` and `strcasestr`; llvm-mingw (the kit's compiler, `release.yml`) does not, and 0.3.0 failed on both Windows jobs. `scripts/check_win_syntax.py`
