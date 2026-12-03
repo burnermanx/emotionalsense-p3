@@ -283,7 +283,20 @@ and the extras interleave unevenly (a try at 66 Hz gave 13 and 16.5 ms in turn),
 - GNOME (mutter) on Linux: `org.gnome.Mutter.DisplayConfig.GetCurrentState` through `gdbus`: the current mode of a monitor has
   `'refresh-rate-mode': <'variable'>`. Any monitor counts (a multi-monitor setup with VRR on one of them reads as on).
 - `/sys/class/drm/*/vrr_capable` says only that a monitor can; it is not there on NVIDIA at all, and says nothing of the setting. Not used.
-- KDE, X11 and the others: nothing readable without privilege in this build. Windows: no call tells that a screen is in
+- Round 42f: more sources, picked by the environment (`XDG_CURRENT_DESKTOP`, `SWAYSOCK`, `HYPRLAND_INSTANCE_SIGNATURE`, gamescope variables), run once, 2 s at most each, no privilege. `renderer.log` has `vrr source: <source>, raw: <what was read>`.
+
+  | Source | What is read | Status |
+  |---|---|---|
+  | GNOME mutter | as above | **measured** here (GNOME 51, VRR on: answer on) |
+  | gamescope (Deck game mode, Bazzite, ChimeraOS) | root properties of its X server, read with the libX11 SDL loads (dlopen): `GAMESCOPE_VRR_ENABLED` and `GAMESCOPE_VRR_CAPABLE` (on needs both), `GAMESCOPE_VRR_FEEDBACK` only logged | **measured** with gamescope 3.17 headless: `-r 90` gives 0/0/0, with `--adaptive-sync` 1/0/0 (headless is never capable, so off); on a real VRR panel CAPABLE=1 is not confirmed |
+  | KDE Plasma | `kscreen-doctor -j`: `outputs[].vrrPolicy` 1 or 2 is on (2 = automatic, on while a window asks), 0 off | parser from the documented JSON; tool absent here, **not tested** on KDE |
+  | sway | `swaymsg -t get_outputs -r`: `adaptive_sync_status` enabled/disabled | parser from the documented JSON, **not tested** |
+  | Hyprland | `hyprctl monitors -j`: `vrr` true/false | parser from the documented JSON, **not tested** |
+  | COSMIC | `cosmic-randr list`: line `Adaptive sync: <value>` | wording **not confirmed**, parser tolerant, **not tested** |
+  | X11 (any) | `vrr_capable` only says capable | not used, reason in the log |
+
+  The parsers are in `src/vrr_probe.h`, tested in `tests/test_vrr_probe.c` (the samples say which are real). A missing tool, or a field an older version does not have, gives "cannot tell" with the reason in the log.
+- Other compositors and X11: nothing readable without privilege. Windows: no call tells that a screen is in
   G-Sync / FreeSync mode (DXGI's `PRESENT_ALLOW_TEARING` says only that it can); nothing is detected. Android: ignored, the system handles it.
 - If it cannot tell, `auto` is the 42b/42c behaviour and `renderer.log` has the line `vrr: off (auto: cannot tell, <why>; --vrr on says it is)`.
   Because the pacing is the same either way, a wrong answer costs nothing but the line in the log.

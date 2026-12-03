@@ -15,6 +15,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [0.3.0] - 2026-12-02
 
+- **VRR detected on more Linux desktops.** `--vrr auto` now also reads KDE Plasma, gamescope (Steam Deck game mode), sway, Hyprland and COSMIC, besides GNOME; the log says which source answered.
 - **Smoother than 60 fps.** On a 75, 90, 120, 144 Hz or faster screen (Steam Deck OLED included), notes and lanes now glide between the game's frames. Timing and score are exactly the same. It turns on by itself when your screen benefits from it.
 - **A crisper picture.** Clean scaling to any screen size, optional anti-aliasing for smoother edges, and up to 8x resolution on PC.
 - **High-resolution textures made by AI, on your own machine.** Optional: the launcher can build an AI-upscaled texture pack from your disc, on PC and on Android. The game still starts in seconds and uses little memory. Without the pack, textures can also be sharpened in real time.
