@@ -13,6 +13,21 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Fixed:** at a high frame rate, the purple side long notes of 3.2T, 4.2T and 6.2T no longer make their tail jump.
+
+### Fixed
+
+- High frame rate and the lateral long notes of 3.2T, 4.2T and 6.2T (round 0.3.1), two causes in `hfps_plan`: (1) the tail cap entering at the top has the key of the 2 px edge at the bottom of the note already on screen and, first in the list,
+  took its only match (59 px away, inside `MAX_STEP`); the edge that really moved stood still for a vblank and jumped 4.5 px. The matcher now sweeps four times (key, then loose), first with candidates whose error against the expected step
+  (still, the lane's step, the last step) is at most 16 px, then with any. (2) A body reaching the bottom clamp (`line_y + 8`, 207): the frame it got there nothing matched and its top edge (the tail) stood still, and the frame before both edges
+  were extrapolated past the clamp. Now a unit at the clamp whose top moved by the lane's step is a top-edge grower, a tall lane unit about to cross it moves with its bottom stopped at the clamp (`grow` 3, `capy`), and a body that spans
+  the lane does not move. Units of the lateral texture more than 1 px from the next real frame, 2 runs per version, gamescope headless 90 Hz, scale 3: 4.2T 70 to 49 of ~2000 (bottom 38 to 20), 6.2T 53 to 45 of ~1680 (bottom 25 to 15);
+  4B "Leave me Alone" 82 to 76 and 132 to 127 of ~9100; `gameplay_fast` unchanged (1 and 2 of ~19760); 0 raw presents in the motion and 0 steps back of T. Left: the first frame or two of a note entering at the top (4.5 px for one vblank).
+  `EMOTIONALSENSE_HFPS_V031=0` brings back the 0.3.0 planner. Test in `psprecomp/tests/test_hfps.c`; routes `scripts/mode_42t_stick.script` and `mode_62t_stick.script`.
+- CI: the `mingw` job also runs `scripts/check_win_syntax.py` (round 0.3.1): `-fsyntax-only` over the 44 kit sources (`psprecomp/src`, `src/hle`, `game/`) with the llvm-mingw pinned in `release.yml` (new `LLVM_MINGW_UBUNTU_SHA256`, the ubuntu
+  build of the same release; cached), for x86_64 and aarch64, because gcc-mingw's headers declare `usleep` and `strcasestr` and the Windows kit's do not (the 0.3.0 release failed on both). With the old `usleep` line back it fails.
+- `scripts/measure_hfps_units.py` prints the next frame's edges and takes `--top` and `--clamp` (grow 3).
+
 ## [0.3.0] - 2026-12-02
 
 - **VRR detected on more Linux desktops.** `--vrr auto` now also reads KDE Plasma, gamescope (Steam Deck game mode), sway, Hyprland and COSMIC, besides GNOME; the log says which source answered.

@@ -1,0 +1,25 @@
+# 4.2T: first song; LT and RT (the analog stick pushed left or right) held in turns from vblank 2300, so the lateral (purple) long notes are held. Round 0.3.1, not used by check_scripts.
+# The item is locked in a save that never unlocked it; the game only sets
+# bit 5 of the u16 at 0x134960 when the mode is earned.
+400:2000:5
+460:0008:5
+@1+60:0008:5
+@1+550:0020:5
+@1+610:0020:5
+@1+670:0020:5
+@1+850:2000:5
+@1+950:0020:5
+@1+1010:0020:5
+@1+1070:0020:5
+@1+1130:0020:5
+@1+1250:2000:5
+2300:10000:120
+2430:20000:120
+2560:10000:120
+2690:20000:120
+2820:10000:120
+2950:20000:120
+3080:10000:120
+3210:20000:120
+3340:10000:120
+3470:20000:120

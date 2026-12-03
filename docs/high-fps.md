@@ -468,3 +468,34 @@ the games on the second, `STEAM_GAME_DISPLAY_0`): with no client window on the s
 The game launched on the second server by hand did read them there (`1/0/0` with `--adaptive-sync`, headless), so they appear on it once a client is connected; whether the Deck's log was taken before that, or the Deck's gamescope puts them
 on the primary only, is not known from here. `probe_gamescope()` (`window.c`) now looks at the other X displays of the session (`:0` to `:9`, only sockets in `/tmp/.X11-unix`) when the game's own root has none, and the log line says
 `from :N`. That fallback was only compiled and run on the path where it is not needed; no Steam session was available. On the Deck OLED (no VRR in the internal screen) the answer is the same either way.
+
+## Round 0.3.1: the lateral (purple) long notes of 3.2T, 4.2T and 6.2T
+
+**Symptom** (Deck, 0.3.0): ordinary long notes are right, but the purple lateral ones (the analog stick left or right) have a tail that sometimes jumps.
+
+**Route and method.** `scripts/mode_42t_stick.script` and `scripts/mode_62t_stick.script` (PLAY MODE SELECT, first song; LT and RT held in turn from vblank 2300, so the lateral long notes are held; the life poked to full so the song is not cut by a game over;
+not used by `check_scripts.sh`). gamescope headless 90 Hz, scale 3, `EMOTIONALSENSE_HFPS_LOG_ALL=1`; `scripts/measure_hfps_units.py <log> --x0 300 --tex 08a4be70` (4.2T; 6.2T: `--x0 0 --tex 08be1fe0`) draws each unit at phase 1 and
+compares it with the next real frame, as in 42e3. A lateral note is the same three-unit shape as a lane note (a 2 px cap at the top, a body quad, a 2 px edge and a 9 px head at the bottom) in its own texture, at x 311..378 (and 101..168 in 6.2T).
+3.2T was not measured: its route (`speed_play_32t.script`) did not reach a song within the frames I ran with the stick script.
+
+**Two causes, measured in the planner (`hfps_plan`):**
+1. **A new cap took another note's match.** The tail cap that enters at the top has the same `key` as the 2 px edge at the bottom of the note already on screen, and it comes first in the list; its only candidate was that edge, 59 px away (inside `MAX_STEP`), so it took it. The edge that really moved then had no match, stood still for a vblank and jumped 4.5 px (`vblank 3330` of the log: `3.0..5.0` and `66.6..68.6`, both `lane 0`). In a lane with many notes there is always a nearer unit of the same key, so this only shows with the lateral notes, which are few. Now the matcher sweeps four times, key then loose, each first with candidates whose error against the three hypotheses (still, the lane's step, the unit's last step) is at most 16 px, then with any; the entering cap is left without a match and becomes a newborn lane unit (it enters at the top with the texture of a unit that moved).
+2. **The body reaching the bottom clamp.** The game clamps the body at y = 207 (`line_y + 8`, or the `y1` the held bodies of the frame before sit on). In the frame the body gets there its size changes by 1 or 2 px (not 0.6), nothing matches, and its top edge (the tail) stood still for a vblank (5 px at the end of it); in the frame before, it was extrapolated by both edges past the clamp (the bottom drawn up to 3.9 px under the lane's edge). Now: a unit at the clamp whose top moved by the lane's step is a `grow` 1 (the top moves, the bottom stays) even if its bottom came a full step; a tall lane unit that would cross the clamp within the vblank is `grow` 3 (both edges move, the bottom stops at `capy`, `hfps_vtx_dy`); a body that has just grown to span the lane (top at 0, bottom on the clamp) does not move until its tail comes in.
+`EMOTIONALSENSE_HFPS_V031=0` turns both off (the 42e3 planner). Unit tests in `psprecomp/tests/test_hfps.c`.
+
+**Measured** (units of the lateral texture drawn by the plan against the next real frame, 2 runs per version and mode; "bottom" = within 8 px of the lane's bottom edge, "top" = entering within 8 px of the top):
+| mode | version | units | off by more than 1 px | bottom | top (entering) |
+|---|---|---|---|---|---|
+| 4.2T | 0.3.0 (`V031=0`) | 2003 | 70 (3.5 %) | 38 | 31 |
+| 4.2T | 0.3.1 | 2006 | **49 (2.4 %)** | **20** | 29 |
+| 6.2T | 0.3.0 | 1685 | 53 (3.1 %) | 25 | 28 |
+| 6.2T | 0.3.1 | 1680 | **45 (2.7 %)** | **15** | 30 |
+Not moved by the lane model (a unit that stood still while its match moved), per run: 4.2T 15 and 11 before, 6 and 7 after; 6.2T 12 and 12 before, 10 and 9 after. The 4B route ("Leave me Alone", `freestyle_4b_long*`), same measure as 42e3 (x >= 270, vblanks 2380..3120): no key 82 before and 76 after of ~9040 units, keys held 132 and 127 of ~9200; `gameplay_fast` (no long notes): 1 and 2 of ~19760 (the 2 are a tall unit of the gauge, `lane 0`, which the planner does not touch); `measure_phase.py --skip 1500`: 0 raw presents in the motion and 0 steps back of T, in all the routes.
+What is left: the first frame or two of a note that enters at the top (the three units are new, the texture state has never been seen, so there is no lane unit to copy: 4.5 px for one vblank; a rule "anything new at the top moves" would also move HUD pop-ups, so it was not made), the frame the tail leaves the clamp (the top edge goes from 0 to 1..4 px and nothing in the frame before says when), and the 2 px edge of the head that disappears at the clamp (the measure matches it with the next head, an artifact of the measure).
+
+## Checking the Windows build with the kit's compiler (round 0.3.1)
+
+The CI job `mingw` builds with the distro's gcc-mingw, whose headers still declare `usleep` and `strcasestr`; llvm-mingw (the kit's compiler, `release.yml`) does not, and 0.3.0 failed on both Windows jobs. `scripts/check_win_syntax.py`
+downloads the llvm-mingw of `release.yml` (`LLVM_MINGW` and `LLVM_MINGW_UBUNTU_SHA256`, the ubuntu-22.04 x86_64 build of the same release, sha256 checked, cached in `~/.cache/es-llvm-mingw`) and runs `-fsyntax-only` over the 44 sources the kit builds
+(`runtime_sources` + `game_sources` of the manifest: `psprecomp/src`, `psprecomp/src/hle`, `game/`) with the kit's defines and flags, for `x86_64-w64-mingw32` and `aarch64-w64-mingw32`; SDL2 and FFmpeg headers are the ones `install-deps-mingw.sh` fetches. Both triples: 44 of 44 compile, 20 s with the download cached.
+With the old `usleep` line put back in a copy (`--root <copy>`) it fails: `call to undeclared function 'usleep'` in `vk_present_impl.h`, exit status 1.
