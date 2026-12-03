@@ -423,3 +423,48 @@ by 1.5 times a present's step at most). No hold with an overlay that reads the f
 
 The pairs off by more than 1 px that remain are the holds at the idle gaps between rows of notes (nothing moves; a hold of 4 presents, then the raw frame).
 Not measured: the Deck itself, a real compositor; the "loaded" rows (six busy loops on the game's six cores, with another job running on the machine) have the guest at a fraction of 60 Hz, so the picture is jumpy anyway and a few raw presents in motion remain (frames in bunches, beyond the hold's limits).
+
+## Round 42e3: long notes (the body is cut by the lane's edge)
+
+**Symptom** (Deck, 42e + 42e2 + 42f): the notes glide, but long notes look wrong, mostly the head (the bottom end) and the tail (the top end).
+
+**Cause, measured.** Route `scripts/freestyle_4b_long.script` (FreeStyle, CLASSIC 4T, "Leave me Alone", 31/41, which starts on long notes; `_hold` holds every
+lane key from vblank 2495), gamescope headless 90 Hz, scale 3, `EMOTIONALSENSE_HFPS_LOG_ALL=1`. A long note is three units of the note texture: a cap at each end and a body quad between them.
+The game **clamps the body quad at the edge of the lane**: while the note enters, its top stays at y = 0 and only the bottom edge moves
+(`0..17`, `0..21.75`, `0..26.5` in 480x272 pixels, a lane step of 4.67 per vblank); when the head is held or goes past the line, its bottom stays at 207
+and only the top edge moves. So the quad's size changes every vblank, its `key` (size included) never matches the frame before, and the second pass of 42e2 (size within 0.6 px) does not either.
+The body then has no step: it repeats (the edge that moves is up to 2 vblanks behind its own cap, which does move), or, as an "effect" (size changed), it is drawn between the frame before and
+the journal, one vblank late. Hypothesis 1 of the plan (a head paired with a tail) did not happen: the sizes of the pieces of one note are different enough; hypothesis 2 is this one, with the correction that
+the clamped edge does not go past the line, it stays where it was; hypothesis 3 (a texture change) did not show in the journal. Capture of three presents (`EMOTIONALSENSE_HFPS_SHOT_EXTRA=both`, vblank 2512) before:
+the body's moving edge sat 5.25, 3.66 and 2.57 px (480x272) off the position of the real frames, the cap beside it at 0.5 to 1 px.
+
+**Fix** (`psprecomp/src/hfps.c`, `hfps_plan` and `hfps_vtx_dy`; `vk_present_impl.h`):
+
+- A unit left without a match after the two passes, of the same texture and state and the same columns as a unit of the frame before, with one edge exactly where it was (0.05 px) and the other a lane step on, is a **grower** (`grow` 1: the top edge
+  moves, 2: the bottom edge moves). It is a lane unit (`sy` = the step) and only the vertices of its moving edge are shifted at a present; the top edge never goes past the bottom one. Its texture coordinates stay, so the quad stretches by at most one step.
+- A unit that is **new in this frame**, enters at the top (y0 up to 12 px) and has the texture and state of a unit that moved with the lane in the same frame, moves with the lane too (it sat still in its first frame while the rest moved).
+- `EMOTIONALSENSE_HFPS_GROW=0` brings back the 42e2 planner for comparing. The log `U` lines got a last field, `grow`.
+
+**Measure.** `scripts/measure_hfps_units.py <hfps.log>` draws every unit in the lane columns at phase 1 as the presenter does and compares it with the same unit of the next real frame (edges within 12 px of each other; vblanks 2380..3120, which holds the long notes):
+
+| route | | units of the note texture | off by more than 1 px | of those, not moved by the lane model | all units in the lane columns off by more than 1 px |
+|---|---|---|---|---|---|
+| no key held | 42e2 (`HFPS_GROW=0`) | 689 | 156 (22.6 %) | 152 | 219 of 9029 (2.43 %) |
+| no key held | 42e3 | 690 | **19 (2.75 %)** | **6** | 81 of 9045 (0.90 %) |
+| every lane key held | 42e2 | 689 | 157 (22.8 %) | 154 | 270 of 9192 (2.94 %) |
+| every lane key held | 42e3 | 689 | **21 (3.05 %)** | **7** | 132 of 9212 (1.43 %) |
+
+What is left in the note texture is the first one or two frames of a body that enters at the top (a unit 1.5 px tall at y 0, whose first step is not the lane's: `0..1.4`, then `0..1.6`, then `0..6.1`), 5 px for one frame at the very top of the picture.
+Capture of the swapchain (`scripts/measure_longnote.py`: the edges of the 4th lane's strip in each shown image against the edge the two real frames put there, the real step per edge): 29 edges without a key held, 1 above 1 px (5.12 px before, 1.29 px after;
+the 1.29 is a cap's lower edge, the game's own jitter of 0.7 px rms is the same size), 21 with the keys held (7 above 1 px, worst 4.06 before; **none after, worst 0.96**, edges above 180 px left out: the held head's glow rises above the line).
+The lane of the other route (`gameplay_fast`, no long notes) is the same to the unit (28660 units, 3 off by more than 1 px before, 2 after: the planner there is not touched).
+Phase (`scripts/measure_phase.py --skip 1500`) on all four long-note runs: **0 raw presents in the motion, 0 steps back of T**, as in 42e2 (the raw presents in `reason not-ready` / `repeat` are the pauses between rows, 17.6 % in both).
+
+**Not measured / limits.** The Deck itself; hand-played long notes (the keys are held all at once, so the "released early" case, where the body vanishes before its end, was not tried); a long note under the speed steps; other songs (only "Leave me Alone"); a long note whose body is clamped at the bottom while it is *not* held (the 207 clamp
+is read from the previous frame, not known: the first frame of it is a lane step off, then it holds). In the combo digits (x >= 270, y 49..81), a unit matched by the lane model and off by 8.7 px in a handful of frames, in 42e2 and 42e3 alike: not touched.
+
+**VRR under gamescope when Steam starts the game (small extra).** The Deck's `renderer.log` said `GAMESCOPE_VRR_ENABLED=-1 (absent)`. gamescope 3.17 with `--xwayland-count 2` (the Steam layout: the client on the primary Xwayland,
+the games on the second, `STEAM_GAME_DISPLAY_0`): with no client window on the second server, `xprop` shows the `GAMESCOPE_VRR_*` properties on the primary's root (`DISPLAY`) and **none** on the second's.
+The game launched on the second server by hand did read them there (`1/0/0` with `--adaptive-sync`, headless), so they appear on it once a client is connected; whether the Deck's log was taken before that, or the Deck's gamescope puts them
+on the primary only, is not known from here. `probe_gamescope()` (`window.c`) now looks at the other X displays of the session (`:0` to `:9`, only sockets in `/tmp/.X11-unix`) when the game's own root has none, and the log line says
+`from :N`. That fallback was only compiled and run on the path where it is not needed; no Steam session was available. On the Deck OLED (no VRR in the internal screen) the answer is the same either way.
