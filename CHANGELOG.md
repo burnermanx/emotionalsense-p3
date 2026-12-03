@@ -13,6 +13,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-03
+
 - **Fixed:** at a high frame rate, the purple side long notes of 3.2T, 4.2T and 6.2T no longer make their tail jump, and the white bar line no longer jumps as it appears at the top.
 
 ### Fixed
