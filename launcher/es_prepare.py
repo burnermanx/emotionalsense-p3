@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 import es_build
+import es_edition
 import es_i18n
 import es_prxreloc
 from es_pipeline import GAME_ID, GAME_TITLE, Iso9660, PipelineError, parse_sfo
@@ -178,6 +179,10 @@ def check_disc_tree(root: Path) -> Optional[str]:
         return "unreadable PARAM.SFO"
     if sfo.get("DISC_ID") != GAME_ID:
         return f"another game: {sfo.get('DISC_ID', '?')}"
+    try:
+        es_edition.require_supported(sfo)
+    except es_edition.EditionError as e:
+        return str(e)
     return None
 
 
@@ -369,6 +374,11 @@ class Preparer:
         if disc_id != GAME_ID and not self.o.force:
             raise PipelineError(es_i18n.t("err.wrong_region", expected=f"{GAME_TITLE} [{GAME_ID}]",
                                           title=title, id=disc_id))
+        if not self.o.force:
+            try:
+                es_edition.require_supported(sfo)
+            except es_edition.EditionError as e:
+                raise PipelineError(str(e))
         h = hashlib.sha256()
         done = 0
         import es_chd
@@ -471,6 +481,11 @@ class Preparer:
         data = raw.read_bytes() if raw.exists() else b""
         if data[:4] != b"\x7fELF":
             raise PipelineError(es_i18n.t("err.decrypt_failed"))
+        if not self.o.force:
+            try:
+                es_edition.check_executable(es_edition.DEFAULT, data)
+            except es_edition.EditionError as e:
+                raise PipelineError(str(e))
         try:
             out, st = es_prxreloc.relocate(data)
         except es_prxreloc.RelocError as e:

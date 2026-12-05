@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
+import es_edition
 import es_prxreloc
 
 REPO = Path(__file__).resolve().parent.parent
@@ -294,6 +295,13 @@ class Pipeline:
             if not self.o.force:
                 raise PipelineError(msg + " (use --force to try anyway)")
             self.log("AVISO: " + msg)
+        else:
+            try:
+                es_edition.require_supported(sfo)
+            except es_edition.EditionError as e:
+                if not self.o.force:
+                    raise PipelineError(str(e))
+                self.log("AVISO: " + str(e))
 
     def step_extract(self):
         disc = self.o.data_dir / "disc"
@@ -361,6 +369,12 @@ class Pipeline:
         data = raw.read_bytes() if raw.exists() else b""
         if data[:4] != b"\x7fELF":
             raise PipelineError("decryption did not produce a valid ELF")
+        try:
+            es_edition.check_executable(es_edition.DEFAULT, data)
+        except es_edition.EditionError as e:
+            if not self.o.force:
+                raise PipelineError(str(e))
+            self.log("AVISO: " + str(e))
         # Apply the segment-relative PRX relocations now: the recompiler bakes
         # addresses into C, so .data references must already be correct.
         try:

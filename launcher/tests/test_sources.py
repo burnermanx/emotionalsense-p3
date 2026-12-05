@@ -16,13 +16,19 @@ import es_prepare  # noqa: E402
 from es_pipeline import PipelineError  # noqa: E402
 
 
-def sfo(disc_id: str, title: str = "TEST DISC") -> bytes:
-    keys = b"DISC_ID\0TITLE\0"
-    vals = [disc_id.encode().ljust(16, b"\0"), title.encode().ljust(16, b"\0")]
-    kt = 20 + 16 * 2
+def sfo(disc_id: str, title: str = "TEST DISC", version: str = "1.08", app_ver: str = "01.00") -> bytes:
+    """A PARAM.SFO with the KR 1.00 identity unless told otherwise (the edition check reads all three fields)."""
+    items = [("DISC_ID", disc_id), ("TITLE", title), ("DISC_VERSION", version), ("APP_VER", app_ver)]
+    keys = b"".join(k.encode() + b"\0" for k, _ in items)
+    kt = 20 + 16 * len(items)
     dt = kt + len(keys)
-    ent = struct.pack("<HHIII", 0, 0x0204, len(disc_id) + 1, 16, 0) + struct.pack("<HHIII", 8, 0x0204, len(title) + 1, 16, 16)
-    return b"\x00PSF" + struct.pack("<IIII", 0x101, kt, dt, 2) + ent + keys + b"".join(vals)
+    ent, ko, do = b"", 0, 0
+    for k, v in items:
+        ent += struct.pack("<HHIII", ko, 0x0204, len(v) + 1, 16, do)
+        ko += len(k) + 1
+        do += 16
+    vals = b"".join(v.encode().ljust(16, b"\0") for _, v in items)
+    return b"\x00PSF" + struct.pack("<IIII", 0x101, kt, dt, len(items)) + ent + keys + vals
 
 
 def make_tree(root: Path, disc_id: str = "ULKS46236", skip: str = "") -> Path:

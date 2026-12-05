@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import es_edition  # noqa: E402
 import es_i18n  # noqa: E402
 from es_i18n import t  # noqa: E402
 
@@ -162,7 +163,8 @@ def finish_game(p) -> None:
             pass
 
 
-def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", verbose: bool = False) -> tuple:
+def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", verbose: bool = False,
+                 edition: str = "kr100") -> tuple:
     """(argv, env) for the prepared game, from the launcher options. `confirm`
     overrides the option (circle, cross or auto). `verbose` turns the game's diagnostic log on
     (it prints nothing by default)."""
@@ -175,6 +177,8 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
     # what the game ships with: its folder (SDL2/FFmpeg of the kit).
     env["LD_LIBRARY_PATH"] = os.pathsep.join(d for d in (str(exe.parent), env.get("LD_LIBRARY_PATH", "")) if d)
     argv = [str(exe), "--data", str(data)]
+    if edition != "kr100":          # the game resolves <data>/editions/<edition> itself
+        argv += ["--edition", edition]
     if cfg.get("scale", "auto") != "auto":
         argv += ["--internal-scale", str(cfg["scale"])]
     pf, aa = str(cfg.get("present_filter", "sharp")), str(cfg.get("aa", "off"))
@@ -424,6 +428,9 @@ def main(argv=None) -> int:
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--gui-smoke", action="store_true", help="open the window briefly, press keys, exit")
     ap.add_argument("--data", type=Path)
+    ap.add_argument("--edition", default=es_edition.DEFAULT, metavar="KEY",
+                    help="which edition's folder to prepare or run (kr100, kr102, jp, us100, us101, us200); "
+                         "kr100 is the data folder itself, the others live in <data>/editions/<key>")
     ap.add_argument("--kit", type=Path)
     ap.add_argument("--lang", default=None)
     ap.add_argument("--confirm", choices=CONFIRM_VALUES, default="",
@@ -457,6 +464,12 @@ def main(argv=None) -> int:
     refuse_real_data(data)
     cfg = load_config(data)
     es_i18n.set_language(a.lang or cfg["language"])
+    try:
+        es_edition.check_key(a.edition)
+    except es_edition.EditionError as e:
+        print(str(e), file=sys.stderr)
+        return 1
+    edata = es_edition.edition_dir(data, a.edition)     # kr100: the data folder itself
     if not a.version:
         try:
             es_portable.check_writable(data)
@@ -520,7 +533,7 @@ def main(argv=None) -> int:
         both = a.prepare and a.build_textures
         lines = ProgressLines(lo=0.0, hi=0.5 if both else 1.0) if a.progress_lines and a.prepare else None
         prep = es_prepare.Preparer(es_prepare.PrepareOptions(
-            iso=a.iso or Path("."), data_dir=data, kit_dir=kit, jobs=a.jobs, force=a.force),
+            iso=a.iso or Path("."), data_dir=edata, kit_dir=kit, jobs=a.jobs, force=a.force),
             log=vlog,
             progress=lines.progress if lines else
             (lambda f, s: print(f"\r{f * 100:5.1f}%", end="", file=sys.stderr, flush=True)) if a.verbose
@@ -536,7 +549,7 @@ def main(argv=None) -> int:
                 if prep.is_prepared():
                     vlog(t("cli.prepared", path=prep.game_exe()))
                     return textures()
-                if es_prepare.data_ready(data):          # the disc is already extracted here: no image needed
+                if es_prepare.data_ready(edata):          # the disc is already extracted here: no image needed
                     prep.o.iso = None
                 else:
                     import es_portable
@@ -564,7 +577,7 @@ def main(argv=None) -> int:
                     return 0
                 print(t("cli.not_prepared"), file=sys.stderr)
                 return 2
-            cmd, env = game_command(prep.game_exe(), data, cfg, a.game_args, a.confirm, a.verbose)
+            cmd, env = game_command(prep.game_exe(), data, cfg, a.game_args, a.confirm, a.verbose, a.edition)
             t_start = time.time()
             p = spawn_game(cmd, env, data, a.sync_log)
             code = p.wait()

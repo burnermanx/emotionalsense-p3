@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import es_edition  # noqa: E402
 import es_i18n  # noqa: E402
 import es_theme as th  # noqa: E402
 from es_i18n import t  # noqa: E402
@@ -771,6 +772,11 @@ class Ui:
         did, title = sfo.get("DISC_ID", "?"), sfo.get("TITLE", "?")
         if did != GAME_ID:
             self.iso_status = ("err", t("welcome.wrong_region", title=title, id=did))
+        elif es_edition.identify(sfo) is None or not es_edition.identify(sfo).supported:
+            try:
+                es_edition.require_supported(sfo)
+            except es_edition.EditionError as e:
+                self.iso_status = ("err", str(e))
         else:
             self.iso_status = ("ok", t("welcome.ok", title=title, id=did) + "  -  " + p.name)
             self.sel["setup"] = 2

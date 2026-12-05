@@ -11,7 +11,8 @@ generated C (djmax_*.c), ELF/PRX dumps, game data (TPA, PBP, ISO, CSO,
 EBOOT, ICON0.PNG, PARAM.SFO, UMD_DATA.BIN), files of texture keys (tex_classes.txt,
 tex_class_overrides.txt, glyph_keys.txt) and compressed pack textures (*.estx), saves (SD.BIN), the prepared
 game binary and its static library, and the data folders the launcher creates
-(disc/, module/, ms/, gen/, textures/, textures-dump/, texqueue/). Exit status 1 on any hit.
+(disc/, module/, ms/, gen/, textures/, textures-dump/, texqueue/) and
+folders named by a DISC_ID (ULKS46236, ULJM05836, ULUS10538). Exit status 1 on any hit.
 
 A packaged .AppImage, .zip, .tar.gz or .apk must also be named
 EmotionalSense-P3-<version>-<system>-<arch>.<ext> with system windows|linux and arch
@@ -43,7 +44,10 @@ FORBIDDEN_NAMES = [
 ]
 # textures/, textures-dump/ and texqueue/ are the launcher's texture pack, its collected dump and the
 # queue of new textures (all of them the game's own art, upscaled or not)
-FORBIDDEN_DIRS = ["disc", "module", "ms", "gen", "savedata", "psp_game", "textures", "textures-dump", "texqueue"]
+# the three folders named by a DISC_ID are the games' own
+# (PSP/GAME/ULKS46236, ULJM05836, ULUS10538: a disc image, an update or a save)
+FORBIDDEN_DIRS = ["disc", "module", "ms", "gen", "savedata", "psp_game", "textures", "textures-dump", "texqueue",
+                  "ulks46236", "uljm05836", "ulus10538"]
 
 
 def appimage_offset(path: Path) -> int:
