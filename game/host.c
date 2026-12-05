@@ -443,7 +443,7 @@ int main(int argc, char **argv) {
     const char *trig_mode = getenv("EMOTIONALSENSE_TRIGGERS_2T");
     const char *confirm = getenv("EMOTIONALSENSE_CONFIRM");   /* NULL/""/"auto" -> follow the system language */
     setvbuf(stdout, NULL, _IOLBF, 0);    /* keep log order intact if the game traps */
-    const char *edition = "kr100";       /* --edition <key>: which edition's folder (the host is built for one: ES_EDITION_KEY) */
+    const char *edition = ES_EDITION_KEY; /* --edition <key>: which edition's folder (the host is built for one: ES_EDITION_KEY) */
     const char *compress_dir = NULL;     /* --compress-textures <dir>: PNG pack files to BC7 .estx, then exit (round 41g) */
     default_data_dir(data, sizeof data);
     /* An explicit data directory (--data or EMOTIONALSENSE_DATA) is never
@@ -839,7 +839,7 @@ int main(int argc, char **argv) {
     if (getenv("EMOTIONALSENSE_POLL")) {
         const char *s = getenv("EMOTIONALSENSE_POLL");
         while (*s && poll_n < 8) {
-            if (!strncmp(s, "scene", 5)) { poll_scene = poll_n; s += 5; poll_addr[poll_n] = 0x0805E874u; }
+            if (!strncmp(s, "scene", 5)) { poll_scene = poll_n; s += 5; poll_addr[poll_n] = ES_SCENE_WORD; }
             else if (*s == '*') {
                 size_t n = strcspn(s, ",");
                 const char *colon = memchr(s, ':', n);

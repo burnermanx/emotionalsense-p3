@@ -521,7 +521,7 @@ jobs:
         run: |
           set -eu
           mkdir -p release
-          cp parts/source/*.tar.gz release/
+          cp parts/source/*.tar.gz parts/source/*.patch release/
           for t in linux-x86_64 linux-aarch64 windows-x86_64 windows-arm64 android-arm64; do
             cp parts/$t/EmotionalSense-P3-* release/
           done
@@ -532,6 +532,7 @@ jobs:
           # the source tarball is named ...-source.tar.gz (never "-src": RecompLauncher must not take it for a game package)
           test "$(ls release/emotionalsense-*-source.tar.gz | wc -l)" = 1
           test "$(ls release/*-src.tar.gz 2>/dev/null | wc -l)" = 0
+          test "$(ls release/*.patch | wc -l)" = 1   # the pspdecrypt patch (GPL corresponding source)
           python3 scripts/release_guard.py release/*
           (cd release && sha256sum * > SHA256SUMS)
           cat release/SHA256SUMS
