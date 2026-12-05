@@ -47,28 +47,29 @@ else()
     # The generated corpus is machine-written; its warnings are noise here.
     set_source_files_properties(${gen_srcs} PROPERTIES COMPILE_OPTIONS "-w")
 endif()
+# The edition: every guest address the host uses is in editions/<ES_EDITION>.h (the wraps below come from its ES_FN_ lines).
+set(ES_EDITION "kr100" CACHE STRING "Which edition of the game the host is built for (game/editions/<key>.h)")
+set(_es_table "${CMAKE_CURRENT_SOURCE_DIR}/editions/${ES_EDITION}.h")
+if(NOT EXISTS "${_es_table}")
+    message(FATAL_ERROR "ES_EDITION=${ES_EDITION}: no table ${_es_table}")
+endif()
+file(STRINGS "${_es_table}" _es_fn_lines REGEX "^#define ES_FN_[A-Z0-9_]+[ \t]+[0-9A-Fa-f]+")
+set(_es_wraps "")
+foreach(_l IN LISTS _es_fn_lines)
+    string(REGEX REPLACE "^#define ES_FN_[A-Z0-9_]+[ \t]+([0-9A-Fa-f]+).*" "-Wl,--wrap=psp_func_\\1" _w "${_l}")
+    list(APPEND _es_wraps "${_w}")
+endforeach()
+if(NOT _es_wraps)
+    message(FATAL_ERROR "ES_EDITION=${ES_EDITION}: the table has no ES_FN_ entries yet (edition not supported)")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_es_table}")
+target_compile_definitions(emotionalsense PRIVATE "ES_EDITION_HEADER=\"editions/${ES_EDITION}.h\"")
+target_include_directories(emotionalsense PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
 # guest_patches.c replaces a recompiled function; the only caller is in another
 # translation unit, so the linker can redirect it and build/gen stays pristine.
 if(NOT MSVC)
-    target_link_options(emotionalsense PRIVATE
-        -Wl,--wrap=psp_func_000547F0
-        -Wl,--wrap=psp_func_0007F438
-        -Wl,--wrap=psp_func_00061270
-        -Wl,--wrap=psp_func_00077124
-        -Wl,--wrap=psp_func_0007718C
-        -Wl,--wrap=psp_func_00017E90
-        -Wl,--wrap=psp_func_00017F04
-        -Wl,--wrap=psp_func_0001B40C
-        -Wl,--wrap=psp_func_0002D320
-        -Wl,--wrap=psp_func_0002D618
-        -Wl,--wrap=psp_func_0006D234
-        -Wl,--wrap=psp_func_00059AC4
-        -Wl,--wrap=psp_func_00042064
-        -Wl,--wrap=psp_func_000552C4
-        -Wl,--wrap=psp_func_0000163C
-        -Wl,--wrap=psp_func_00054EF4
-        -Wl,--wrap=psp_func_00055EF4
-        -Wl,--wrap=psp_func_00081294
+    target_link_options(emotionalsense PRIVATE ${_es_wraps}
         -Wl,--build-id=sha1)
 endif()
 if(ANDROID)

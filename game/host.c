@@ -17,6 +17,7 @@
  * Controls are listed in psprecomp/window.h; Alt+Enter toggles borderless full
  * screen, F11 full screen at the chosen rate. */
 
+#include "edition.h"
 #include <psprecomp/cpu.h>
 #include "psprecomp/log.h"
 #include "psprecomp/perf.h"
@@ -131,11 +132,11 @@ static int is_file(const char *p) {
  * Modes: 4.2T is gated on the player level, which is read through 0x547F0 --
  * see the wrap in guest_patches.c. 6.2T is item 108 of the bitmap below, so
  * it needs nothing extra. */
-#define SONG_TABLE 0x00130EC8u   /* 100 songs x 5 styles x 3 levels x 10 bytes */
+#define SONG_TABLE ES_SONG_TABLE   /* 100 songs x 5 styles x 3 levels x 10 bytes */
 #define SONG_KEY9  0x8Bu         /* byte 9 of the 0x8B1C65AD XOR key */
-#define MODE_TABLE 0x00134960u   /* [5 modes][3 stages] {song id, difficulty} */
-#define ITEM_BITS  0x001349A4u   /* 271 ownership bits, 9 words */
-#define ITEM_KEYS  0x00138E00u   /* per-word XOR key, read from the module */
+#define MODE_TABLE ES_MODE_TABLE   /* [5 modes][3 stages] {song id, difficulty} */
+#define ITEM_BITS  ES_ITEM_BITS    /* 271 ownership bits, 9 words */
+#define ITEM_KEYS  ES_ITEM_KEYS    /* per-word XOR key, read from the module */
 #define ITEM_WORDS 9
 #define ITEM_COUNT 271
 
@@ -271,9 +272,9 @@ static uint32_t poke_resolve(const char *e) {
  * current and every link of the path is a RAM pointer. */
 static void fever_respect_tick(void) {
     if (!djmax_fever_respect || psp_scene_now() != 3 || djmax_mission_active()) return;   /* MISSION: Original */
-    uint32_t a = poke_resolve("*0xC8B30+0*+0xC*+0x564*");
-    if (a >= 0x08000000u && a < 0x0A000000u && psp_mem_ptr(a + 0x14C, 4))
-        psp_write8(a + 0x148, 1);
+    uint32_t a = poke_resolve(ES_PATH_FEVER);
+    if (a >= 0x08000000u && a < 0x0A000000u && psp_mem_ptr(a + ES_O_FEVER_END, 4))
+        psp_write8(a + ES_O_FEVER_AUTO, 1);
 }
 
 /* The window has one overlay slot: the exit dialog (dims the frame) over the speed label. */
@@ -297,9 +298,9 @@ static char g_rr_data[1100], g_rr_req[128], g_rr_res[128];
 static const char *g_rr_env;
 static void score_sample_tick(void) {
     if (psp_scene_now() != 3) return;
-    uint32_t j = poke_resolve("*0xC8B30+0*+0xC*");
-    if (j >= 0x08000000u && j < 0x0A000000u && psp_mem_ptr(j + 0x818, 4))
-        djmax_score_sample(psp_read32(j + 0x814), psp_read16(j + 0x810));
+    uint32_t j = poke_resolve(ES_PATH_JUDGE);
+    if (j >= 0x08000000u && j < 0x0A000000u && psp_mem_ptr(j + ES_O_JUDGE_SCORE_END, 4))
+        djmax_score_sample(psp_read32(j + ES_O_JUDGE_SCORE_SUM), psp_read16(j + ES_O_JUDGE_SCORE_CNT));
 }
 
 
@@ -442,6 +443,7 @@ int main(int argc, char **argv) {
     const char *trig_mode = getenv("EMOTIONALSENSE_TRIGGERS_2T");
     const char *confirm = getenv("EMOTIONALSENSE_CONFIRM");   /* NULL/""/"auto" -> follow the system language */
     setvbuf(stdout, NULL, _IOLBF, 0);    /* keep log order intact if the game traps */
+    const char *edition = "kr100";       /* --edition <key>: which edition's folder (the host is built for one: ES_EDITION_KEY) */
     const char *compress_dir = NULL;     /* --compress-textures <dir>: PNG pack files to BC7 .estx, then exit (round 41g) */
     default_data_dir(data, sizeof data);
     /* An explicit data directory (--data or EMOTIONALSENSE_DATA) is never
@@ -450,6 +452,7 @@ int main(int argc, char **argv) {
     int data_explicit = getenv("EMOTIONALSENSE_DATA") && *getenv("EMOTIONALSENSE_DATA");
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--data") && i + 1 < argc)          { snprintf(data, sizeof data, "%s", argv[++i]); data_explicit = 1; }
+        else if (!strcmp(argv[i], "--edition") && i + 1 < argc)  edition = argv[++i];
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc)    scale = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc)   max_frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--capture") && i + 1 < argc)  capture_path = argv[++i];
@@ -478,7 +481,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
@@ -523,6 +526,15 @@ int main(int argc, char **argv) {
         if (!strcmp(trig_mode, "lr")) djmax_triggers_stick = 0;
         else if (strcmp(trig_mode, "stick"))
             psp_log("emotionalsense: unknown triggers_2t '%s', using stick\n", trig_mode);
+    }
+    if (strcmp(edition, ES_EDITION_KEY)) {
+        psp_fatal("emotionalsense: this build is for the edition %s, not %s\n", ES_EDITION_KEY, edition);
+        return 1;
+    }
+    /* kr100 is the data folder itself (the player's files stay where they are); the others live in <data>/editions/<key> */
+    if (strcmp(edition, "kr100")) {
+        size_t n = strlen(data);
+        snprintf(data + n, sizeof data - n, "/editions/%s", edition);
     }
     snprintf(elf, sizeof elf, "%s/module/eboot.elf", data);
     if (!is_file(elf) && !data_explicit) {
@@ -617,7 +629,7 @@ int main(int argc, char **argv) {
     /* The scene machine is a heap object (id at +4) whose pointer lives at
      * 0xC8B30; 0x0805E874 is where it lands with the 1.00 data, and moves by
      * 0x580 with the 1.02 update's bigger resident package. */
-    psp_set_scene_source_ptr(0x000C8B30u, 4u, 0x0805E874u);
+    psp_set_scene_source_ptr(ES_APP_PTR, 4u, ES_SCENE_WORD);
 
     {   /* EMOTIONALSENSE_WATCH_W=0xADDR logs the first writes to one word. */
         const char *w = getenv("EMOTIONALSENSE_WATCH_W");

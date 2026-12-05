@@ -9,6 +9,7 @@
  * Both are read at the publish, so a tempo change or the easing of the speed shows from that very frame. Not while
  * the song is paused or not running, nor outside the gameplay scene. */
 
+#include "edition.h"
 #include <psprecomp/hle.h>
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
@@ -20,7 +21,7 @@
 
 int djmax_song_paused(void);     /* guest_patches.c */
 
-#define APP_PTR     0x000C8B30u
+#define APP_PTR     ES_APP_PTR
 #define SCENE_PLAY  3
 #define LANE_K      48.0f        /* pixels (480x272) per beat at speed 1 */
 #define VBLANK_HZ   59.94f
@@ -42,11 +43,11 @@ static int motion(psp_hfps_motion *out)
     if (!ram_ptr(app)) return 0;
     uint32_t scene = psp_read32(app + 0);
     if (!ram_ptr(scene)) return 0;
-    uint32_t judge = psp_read32(scene + 0xC);
-    if (!ram_ptr(judge) || !psp_mem_ptr(judge + 0x560, 4)) return 0;
-    uint32_t lane = psp_read32(judge + 0x55C);
-    if (!ram_ptr(lane) || !psp_mem_ptr(lane + 0x1948, 4) || !psp_mem_ptr(lane + 0x12B4, 4)) return 0;
-    const float bpm = load_f(judge + 0x20), speed = load_f(lane + 0x1944), line = load_f(lane + 0x12B0);
+    uint32_t judge = psp_read32(scene + ES_O_SCENE_JUDGE);
+    if (!ram_ptr(judge) || !psp_mem_ptr(judge + ES_O_JUDGE_LANE_END, 4)) return 0;
+    uint32_t lane = psp_read32(judge + ES_O_JUDGE_LANE);
+    if (!ram_ptr(lane) || !psp_mem_ptr(lane + ES_O_LANE_END, 4) || !psp_mem_ptr(lane + ES_O_LANE_LINE_END, 4)) return 0;
+    const float bpm = load_f(judge + ES_O_JUDGE_BPM), speed = load_f(lane + ES_O_LANE_SPEED), line = load_f(lane + ES_O_LANE_LINE);
     if (!(bpm >= 30.f && bpm <= 1000.f) || !(speed > 0.f && speed < 100.f)) return 0;
     {   /* a diagnosis aid: what the formula reads, when it changes (EMOTIONALSENSE_HFPS_LOG) */
         static float lb, ls; static int on = -1;

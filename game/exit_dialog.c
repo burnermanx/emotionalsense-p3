@@ -16,6 +16,7 @@
  * of the game's art, nothing read from the game. While it is open the game reads
  * no buttons at all. */
 
+#include "edition.h"
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/window.h>
@@ -36,9 +37,9 @@
 #define PAD_CONFIRM 0x2000u     /* what the game reads as circle: its menu "OK" */
 #define PAD_CANCEL  0x4000u     /* cross: its menu "Cancel" */
 
-#define SCENE_PTR     0x000C8B30u
+#define SCENE_PTR     ES_APP_PTR
 #define TITLE_SCENE   1u
-#define TITLE_CLASS   0x000CAB7Cu
+#define TITLE_CLASS   ES_TITLE_CLASS
 #define TITLE_SUBSTATE 0x10u    /* 1 title, 3 menus */
 #define ARM_FRAMES    20        /* title steady for this many reads before a press counts */
 

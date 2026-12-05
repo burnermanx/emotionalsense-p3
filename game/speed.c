@@ -23,6 +23,7 @@
  *
  * MISSION always plays Original (djmax_mission_active): the wraps pass through, the byte is the game's. */
 
+#include "edition.h"
 #include <psprecomp/cpu.h>
 #include "psprecomp/log.h"
 #include <psprecomp/dispatch.h>
@@ -46,8 +47,8 @@ int djmax_speed_respect = 1;                 /* host.c: EMOTIONALSENSE_SPEED / -
 int djmax_mission_active(void);              /* guest_patches.c */
 extern int djmax_fever_respect;              /* guest_patches.c */
 
-#define APP_PTR      0x000C8B30u
-#define SPEED_BYTE   0x00130E62u
+#define APP_PTR      ES_APP_PTR
+#define SPEED_BYTE   ES_SPEED_BYTE
 #define MIN_T        10                      /* 1.0 */
 #define MAX_T        70                      /* 7.0 */
 #define IDX_MIN      2
@@ -139,17 +140,17 @@ static uint32_t judge_of(uint32_t lane)
     if (!ram_ptr(app)) return 0;
     uint32_t scene = psp_read32(app + 0);
     if (!ram_ptr(scene)) return 0;
-    uint32_t judge = psp_read32(scene + 0xC);
-    if (!ram_ptr(judge) || !psp_mem_ptr(judge + 0x560, 4)) return 0;
-    return psp_read32(judge + 0x55C) == lane ? judge : 0;
+    uint32_t judge = psp_read32(scene + ES_O_SCENE_JUDGE);
+    if (!ram_ptr(judge) || !psp_mem_ptr(judge + ES_O_JUDGE_LANE_END, 4)) return 0;
+    return psp_read32(judge + ES_O_JUDGE_LANE) == lane ? judge : 0;
 }
 
 /* The chart's first tempo: *(judge+0) is the chart header, +0xC the float the sound player starts at. */
 static float chart_bpm(uint32_t judge)
 {
     uint32_t chart = psp_read32(judge + 0);
-    if (!ram_ptr(chart) || !psp_mem_ptr(chart + 0x14, 4)) return 0.f;
-    uint32_t bits = psp_read32(chart + 0xC);
+    if (!ram_ptr(chart) || !psp_mem_ptr(chart + ES_O_CHART_BPM_END, 4)) return 0.f;
+    uint32_t bits = psp_read32(chart + ES_O_CHART_BPM_BITS);
     float f;
     memcpy(&f, &bits, 4);
     return f >= 30.f && f <= 1000.f ? f : 0.f;
@@ -174,10 +175,10 @@ static void store_f(uint32_t a, float f)
  * caller knows (the song-start call sites hold the judge in $s0); the scene machine is the fallback. */
 static int context_for(uint32_t lane, uint32_t judge_hint)
 {
-    if (g_ctx.lane == lane && g_ctx.judge && g_ctx.bpm > 0.f && psp_read32(g_ctx.judge + 0x55C) == lane)
+    if (g_ctx.lane == lane && g_ctx.judge && g_ctx.bpm > 0.f && psp_read32(g_ctx.judge + ES_O_JUDGE_LANE) == lane)
         return 1;
     uint32_t judge = 0;
-    if (ram_ptr(judge_hint) && psp_mem_ptr(judge_hint + 0x560, 4) && psp_read32(judge_hint + 0x55C) == lane)
+    if (ram_ptr(judge_hint) && psp_mem_ptr(judge_hint + ES_O_JUDGE_LANE_END, 4) && psp_read32(judge_hint + ES_O_JUDGE_LANE) == lane)
         judge = judge_hint;
     if (!judge) judge = judge_of(lane);
     if (!judge) return 0;
@@ -198,8 +199,8 @@ static float target_for(int tenths)
  * 0x1B40C(lane, 0) does with an index). */
 static void retarget(uint32_t lane)
 {
-    store_f(lane + 0x1944, load_f(lane + 0x1940));
-    store_f(lane + 0x1940, target_for(g_v + g_boost));
+    store_f(lane + ES_O_LANE_SPEED, load_f(lane + ES_O_LANE_TARGET));
+    store_f(lane + ES_O_LANE_TARGET, target_for(g_v + g_boost));
 }
 
 static void show_label(void)
@@ -280,15 +281,15 @@ void djmax_speed_flush(void)
 
 /* ---- wraps ------------------------------------------------------------------ */
 
-#define RA_SONG_START_A 0x00020580u          /* 0x20578: judge initialisation */
-#define RA_SONG_START_B 0x000210D4u          /* 0x210CC: judge restart (retry) */
-#define RA_FEVER_UP_A   0x000255C0u          /* 0x255B8 / 0x255E8: Fever x4 / x5 speed the lane up */
-#define RA_FEVER_UP_B   0x000255F0u
+#define RA_SONG_START_A ES_RA_SONG_START_A          /* 0x20578: judge initialisation */
+#define RA_SONG_START_B ES_RA_SONG_START_B          /* 0x210CC: judge restart (retry) */
+#define RA_FEVER_UP_A   ES_RA_FEVER_UP_A          /* 0x255B8 / 0x255E8: Fever x4 / x5 speed the lane up */
+#define RA_FEVER_UP_B   ES_RA_FEVER_UP_B
 
 static int is_fever_down(uint32_t ra)        /* 0x24564 0x24578 0x2517C 0x2519C 0x25314 0x25334 + 8 */
 {
-    return ra == 0x0002456Cu || ra == 0x00024580u || ra == 0x00025184u || ra == 0x000251A4u ||
-           ra == 0x0002531Cu || ra == 0x0002533Cu;
+    return ra == ES_RA_FEVER_DOWN_A || ra == ES_RA_FEVER_DOWN_B || ra == ES_RA_FEVER_DOWN_C || ra == ES_RA_FEVER_DOWN_D ||
+           ra == ES_RA_FEVER_DOWN_E || ra == ES_RA_FEVER_DOWN_F;
 }
 
 /* 0x1B40C(lane, snap): index -> target speed. At the song-start call sites (the judge's initialisation
@@ -296,13 +297,13 @@ static int is_fever_down(uint32_t ra)        /* 0x24564 0x24578 0x2517C 0x2519C 
  * Respect only forgets the last song's Fever steps here; the Auto Velocity value is set when the sound
  * player starts (djmax_speed_song_start, from the wrap of 0x77124), a few vblanks later and before any
  * note moves. */
-void __real_psp_func_0001B40C(void);
+void ES_REAL(ES_FN_JUDGE_INIT)(void);
 
-void __wrap_psp_func_0001B40C(void)
+void ES_WRAP(ES_FN_JUDGE_INIT)(void)
 {
     uint32_t ra = psp_cpu.r[PSP_REG_RA];
     uint32_t snap = psp_cpu.r[PSP_REG_A1] & 0xFFu;
-    __real_psp_func_0001B40C();
+    ES_REAL(ES_FN_JUDGE_INIT)();
     if (snap && (ra == RA_SONG_START_A || ra == RA_SONG_START_B) && djmax_speed_respect) {
         g_boost = 0;
         g_ctx.lane = 0;                      /* a new song: read the tempo again */
@@ -313,9 +314,9 @@ void __wrap_psp_func_0001B40C(void)
  * known. Sets the lane's target and current speed to the Auto Velocity value of the chosen speed. */
 void djmax_speed_song_start(uint32_t judge)
 {
-    if (!active() || !ram_ptr(judge) || !psp_mem_ptr(judge + 0x560, 4)) return;
-    uint32_t lane = psp_read32(judge + 0x55C);
-    if (!ram_ptr(lane) || !psp_mem_ptr(lane + 0x1948, 4)) return;
+    if (!active() || !ram_ptr(judge) || !psp_mem_ptr(judge + ES_O_JUDGE_LANE_END, 4)) return;
+    uint32_t lane = psp_read32(judge + ES_O_JUDGE_LANE);
+    if (!ram_ptr(lane) || !psp_mem_ptr(lane + ES_O_LANE_END, 4)) return;
     lazy_init();
     g_boost = 0;
     g_ctx.lane = 0;
@@ -324,16 +325,16 @@ void djmax_speed_song_start(uint32_t judge)
         return;
     }
     float t = target_for(g_v);
-    store_f(lane + 0x1940, t);
-    store_f(lane + 0x1944, t);
+    store_f(lane + ES_O_LANE_TARGET, t);
+    store_f(lane + ES_O_LANE_SPEED, t);
     psp_log("speed: song start, %d.%d -> lane speed %.4f (chart tempo %.3f, judge tempo %.3f)\n", g_v / 10, g_v % 10,
-            (double)t, (double)g_ctx.bpm, (double)load_f(judge + 0x20));
+            (double)t, (double)g_ctx.bpm, (double)load_f(judge + ES_O_JUDGE_BPM));
 }
 
 /* 0x17E90(lane): one step up. R in play; the Fever's two calls (x4, x5). */
-void __real_psp_func_00017E90(void);
+void ES_REAL(ES_FN_LANE_UP)(void);
 
-void __wrap_psp_func_00017E90(void)
+void ES_WRAP(ES_FN_LANE_UP)(void)
 {
     uint32_t lane = psp_cpu.r[PSP_REG_A0], ra = psp_cpu.r[PSP_REG_RA];
     int fever_up = ra == RA_FEVER_UP_A || ra == RA_FEVER_UP_B;
@@ -342,9 +343,9 @@ void __wrap_psp_func_00017E90(void)
         psp_cpu.r[PSP_REG_V0] = 0;           /* "no step taken": the Fever does not remember one either */
         return;
     }
-    if (!active()) { __real_psp_func_00017E90(); return; }
+    if (!active()) { ES_REAL(ES_FN_LANE_UP)(); return; }
     lazy_init();
-    if (!context_for(lane, 0)) { __real_psp_func_00017E90(); return; }
+    if (!context_for(lane, 0)) { ES_REAL(ES_FN_LANE_UP)(); return; }
     if (fever_up) {                          /* Fever (Original) adds 0.5 on top of the chosen speed */
         if (g_v + g_boost + 5 > MAX_T) { psp_cpu.r[PSP_REG_V0] = 0; return; }
         g_boost += 5;
@@ -357,19 +358,19 @@ void __wrap_psp_func_00017E90(void)
     retarget(lane);
     show_label();
     psp_log("speed: up -> %d.%d (+%d.%d Fever) lane target %.4f\n", g_v / 10, g_v % 10, g_boost / 10, g_boost % 10,
-            (double)load_f(lane + 0x1940));
+            (double)load_f(lane + ES_O_LANE_TARGET));
     psp_cpu.r[PSP_REG_V0] = 1;
 }
 
 /* 0x17F04(lane): one step down. L in play; the end of the Fever scrolls back. */
-void __real_psp_func_00017F04(void);
+void ES_REAL(ES_FN_LANE_DOWN)(void);
 
-void __wrap_psp_func_00017F04(void)
+void ES_WRAP(ES_FN_LANE_DOWN)(void)
 {
     uint32_t lane = psp_cpu.r[PSP_REG_A0], ra = psp_cpu.r[PSP_REG_RA];
-    if (!active()) { __real_psp_func_00017F04(); return; }
+    if (!active()) { ES_REAL(ES_FN_LANE_DOWN)(); return; }
     lazy_init();
-    if (!context_for(lane, 0)) { __real_psp_func_00017F04(); return; }
+    if (!context_for(lane, 0)) { ES_REAL(ES_FN_LANE_DOWN)(); return; }
     if (is_fever_down(ra)) {
         if (g_boost < 5) { psp_cpu.r[PSP_REG_V0] = 0; return; }
         g_boost -= 5;
@@ -382,7 +383,7 @@ void __wrap_psp_func_00017F04(void)
     retarget(lane);
     show_label();
     psp_log("speed: down -> %d.%d (+%d.%d Fever) lane target %.4f\n", g_v / 10, g_v % 10, g_boost / 10, g_boost % 10,
-            (double)load_f(lane + 0x1940));
+            (double)load_f(lane + ES_O_LANE_TARGET));
     psp_cpu.r[PSP_REG_V0] = 1;
 }
 
@@ -401,27 +402,27 @@ static int glyph_index(char c);
 static float glyph_cov(const es_glyph *g, float sx, float sy, float scale);
 static void blend(uint32_t *d, unsigned r, unsigned g, unsigned b, float a);
 
-void __real_psp_func_0002D320(void);
-void __wrap_psp_func_0002D320(void)
+void ES_REAL(ES_FN_LIST_DRAW)(void);
+void ES_WRAP(ES_FN_LIST_DRAW)(void)
 {
     atomic_store(&g_pill_vb, psp_display_vblanks() + 1);
-    __real_psp_func_0002D320();
+    ES_REAL(ES_FN_LIST_DRAW)();
 }
 
-void __real_psp_func_0002D618(void);
-void __wrap_psp_func_0002D618(void)
+void ES_REAL(ES_FN_LIST_BADGE)(void);
+void ES_WRAP(ES_FN_LIST_BADGE)(void)
 {
     atomic_store(&g_badge_vb, psp_display_vblanks() + 1);
-    __real_psp_func_0002D618();
+    ES_REAL(ES_FN_LIST_BADGE)();
 }
 
-#define RA_LIST_L 0x00030DF0u                 /* after the "L pressed?" test of the list (0x30DE8) */
-#define RA_LIST_R 0x00030EA4u                 /* after the "R pressed?" test (0x30E9C) */
-void __real_psp_func_0006D234(void);
-void __wrap_psp_func_0006D234(void)
+#define RA_LIST_L ES_RA_LIST_L                 /* after the "L pressed?" test of the list (0x30DE8) */
+#define RA_LIST_R ES_RA_LIST_R                 /* after the "R pressed?" test (0x30E9C) */
+void ES_REAL(ES_FN_LIST_INPUT)(void);
+void ES_WRAP(ES_FN_LIST_INPUT)(void)
 {
     uint32_t ra = psp_cpu.r[PSP_REG_RA];
-    __real_psp_func_0006D234();
+    ES_REAL(ES_FN_LIST_INPUT)();
     if (psp_cpu.r[PSP_REG_V0] != 0 && (ra == RA_LIST_L || ra == RA_LIST_R))
         atomic_fetch_add(&g_list_press, ra == RA_LIST_R ? 1 : -1);
 }
@@ -431,13 +432,13 @@ void __wrap_psp_func_0006D234(void)
  * into 0x130E62: Up returns to 0x312F0, Down to 0x31188. Like the list's L / R, Respect takes a step of 0.1 there and
  * hands the game the valid index of the new speed instead of its own +-1 (0.5). The slot's badge is the list's badge
  * (0x2D618, redrawn right after the store), so the overlay of the list already labels it "AV x.y". */
-#define RA_EFF_UP   0x000312F0u
-#define RA_EFF_DOWN 0x00031188u
-void __real_psp_func_00059AC4(void);
-void __wrap_psp_func_00059AC4(void)
+#define RA_EFF_UP   ES_RA_EFF_UP
+#define RA_EFF_DOWN ES_RA_EFF_DOWN
+void ES_REAL(ES_FN_EFFECT_STEP)(void);
+void ES_WRAP(ES_FN_EFFECT_STEP)(void)
 {
     uint32_t ra = psp_cpu.r[PSP_REG_RA];
-    __real_psp_func_00059AC4();
+    ES_REAL(ES_FN_EFFECT_STEP)();
     if ((ra != RA_EFF_UP && ra != RA_EFF_DOWN) || !active() || psp_scene_now() != 2) return;
     lazy_init();
     int nv = g_v + (ra == RA_EFF_UP ? 1 : -1);
