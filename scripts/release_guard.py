@@ -9,7 +9,7 @@ needs squashfs-tools). The list of what is inside is
 printed, then checked against names that only exist because of the game:
 generated C (djmax_*.c), ELF/PRX dumps, game data (TPA, PBP, ISO, CSO,
 EBOOT, ICON0.PNG, PARAM.SFO, UMD_DATA.BIN), files of texture keys (tex_classes.txt,
-tex_class_overrides.txt, glyph_keys.txt) and compressed pack textures (*.estx), saves (SD.BIN), the prepared
+tex_class_overrides.txt, glyph_keys.txt, disc_lba.txt) and compressed pack textures (*.estx), saves (SD.BIN), the prepared
 game binary and its static library, and the data folders the launcher creates
 (disc/, module/, ms/, gen/, textures/, textures-dump/, texqueue/) and
 folders named by a DISC_ID (ULKS46236, ULJM05836, ULUS10538). Exit status 1 on any hit.
@@ -40,7 +40,7 @@ FORBIDDEN_NAMES = [
     "emotionalsense", "emotionalsense.exe", "emotionalsense-p3-game", "emotionalsense-p3-game.exe",
     "libemotionalsense_game.so", "libpsprecomp.a", "prepared.json",
     # files of texture keys (hashes of the game's own textures) and the compressed pack files
-    "tex_classes.txt", "tex_class_overrides.txt", "glyph_keys.txt", "*.estx",
+    "tex_classes.txt", "tex_class_overrides.txt", "glyph_keys.txt", "disc_lba.txt", "*.estx",
 ]
 # textures/, textures-dump/ and texqueue/ are the launcher's texture pack, its collected dump and the
 # queue of new textures (all of them the game's own art, upscaled or not)
