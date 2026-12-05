@@ -58,6 +58,23 @@ class Edition(unittest.TestCase):
         argv = es_main.game_command(Path("/x/g"), Path("/d"), cfg, edition="jp")[0]
         self.assertEqual(argv[argv.index("--edition") + 1], "jp")
 
+    def test_disc_lba_file(self):
+        import tempfile
+        from es_pipeline import IsoEntry
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            es_edition.write_disc_lba(td, "kr100")                      # the runtime has KR's: no file
+            self.assertFalse((td / "disc_lba.txt").exists())
+            es_edition.write_disc_lba(td, "us100")                      # no disc at hand: the retail layout
+            self.assertIn("disc0:/PSP_GAME/USRDIR/STREAMV.TPA 465792", (td / "disc_lba.txt").read_text())
+            ents = [IsoEntry("PSP_GAME/" + f, 100 + i, 5, False) for i, f in enumerate(es_edition.DISC_LBA_FILES)]
+            es_edition.write_disc_lba(td, "us100", es_edition.lbas_of(ents))   # the player's own disc wins
+            t = (td / "disc_lba.txt").read_text()
+            self.assertIn("disc0:/PSP_GAME/INSDIR/DATA.TPA 100", t)
+            self.assertIn("disc0:/PSP_GAME/USRDIR/STREAMV.TPA 103", t)
+            es_edition.write_disc_lba(td / "x", "jp")                   # unknown layout and no disc: nothing
+            self.assertFalse((td / "x" / "disc_lba.txt").exists())
+
     def test_the_three_disc_ids(self):
         self.assertEqual(es_edition.DISC_IDS, ("ULJM05836", "ULKS46236", "ULUS10538"))
 

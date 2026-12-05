@@ -411,10 +411,12 @@ class Preparer:
             try:
                 if json.loads(marker.read_text()) == stamp:
                     self.log(f"dados ja extraidos em {disc}")
+                    es_edition.write_disc_lba(self.data, self.o.edition)     # no file yet: the retail layout
                     return
             except ValueError:
                 pass
         if self.o.iso is None:
+            es_edition.write_disc_lba(self.data, self.o.edition)
             return
         folder = self.source_folder
         if folder is not None:                    # copy, never move: the user's folder stays as it is
@@ -443,10 +445,12 @@ class Preparer:
                     self._frac(done / total, "")
             (self.data / "ms").mkdir(parents=True, exist_ok=True)
             marker.write_text(json.dumps(stamp))
+            es_edition.write_disc_lba(self.data, self.o.edition)     # a folder has no LBAs: the retail layout
             return
         iso = Iso9660(self.o.iso)
         try:
             entries = [e for e in iso.walk() if not e.is_dir]
+            es_edition.write_disc_lba(self.data, self.o.edition, es_edition.lbas_of(entries))
             total = sum(e.size for e in entries) or 1
             done = 0
 

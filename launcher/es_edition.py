@@ -87,3 +87,33 @@ def edition_dir(data: Path, key: str) -> Path:
     """The data folder of an edition: the root itself for kr100 (the player's files stay where they are),
     <root>/editions/<key> for the others; same layout inside (disc, module, gen, game, ms, es_scores.json, pack)."""
     return Path(data) if key == DEFAULT else Path(data) / "editions" / key
+
+
+# The anti-copy check reads a raw sector at each container's start LBA (psprecomp iofilemgr.c). KR 1.00's are built into
+# the runtime; every other edition gets <edition folder>/disc_lba.txt, written from the player's own disc's ISO9660
+# directory, and (for a folder or an image that is not at hand) from these facts about the retail layouts.
+DISC_LBA_FILES = ("INSDIR/DATA.TPA", "INSDIR/STREAMI.TPA", "INSDIR/STREAMS.TPA", "USRDIR/STREAMV.TPA")
+KNOWN_LBA = {"us100": (54496, 151872, 185712, 465792), "us200": (54496, 431952, 151872, 465792)}
+
+
+def write_disc_lba(edata: Path, key: str, lbas: Optional[dict] = None) -> None:
+    """Write <edata>/disc_lba.txt. `lbas` maps "INSDIR/DATA.TPA" etc. to the disc's LBA (from the ISO directory); a
+    missing file falls back to KNOWN_LBA. Nothing for kr100 (the runtime has them) or an unknown edition."""
+    if key == DEFAULT:
+        return
+    known = dict(zip(DISC_LBA_FILES, KNOWN_LBA.get(key, ())))
+    got = {f: (lbas or {}).get(f, known.get(f)) for f in DISC_LBA_FILES}
+    if any(v is None for v in got.values()):
+        return
+    text = "# start LBA of the disc's containers (the anti-copy check reads one raw sector there)\n" + "".join(
+        f"disc0:/PSP_GAME/{f} {got[f]}\n" for f in DISC_LBA_FILES)
+    f = Path(edata) / "disc_lba.txt"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    if not f.exists() or f.read_text() != text:
+        f.write_text(text)
+
+
+def lbas_of(entries) -> dict:
+    """{"INSDIR/DATA.TPA": lba, ...} from Iso9660.walk() entries."""
+    by = {e.path: e.lba for e in entries if not e.is_dir}
+    return {f: by["PSP_GAME/" + f] for f in DISC_LBA_FILES if "PSP_GAME/" + f in by}

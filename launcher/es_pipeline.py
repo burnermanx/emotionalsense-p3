@@ -313,12 +313,14 @@ class Pipeline:
             try:
                 if json.loads(marker.read_text()) == stamp:
                     self.log(f"data already extracted in {disc}")
+                    es_edition.write_disc_lba(self.o.data_dir, self.o.edition)
                     return
             except Exception:
                 pass
         iso = Iso9660(self.o.iso)
         try:
             entries = [e for e in iso.walk() if not e.is_dir]
+            es_edition.write_disc_lba(self.o.data_dir, self.o.edition, es_edition.lbas_of(entries))
             total = sum(e.size for e in entries) or 1
             done = 0
 
