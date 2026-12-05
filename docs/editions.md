@@ -1,0 +1,291 @@
+# Game editions (round 46, study V0)
+
+Study of the six executables of DJMAX Portable 3 that exist in the wild, to decide how the project supports "every edition". Nothing
+here is game data: addresses, sizes, counts and yes/no findings only. The scripts are in `scripts/edition_study/`; they read the
+player's discs (read-only) and write only to `~/es-v0/<edition>/` (override with `ES_V0`).
+
+| Key | Source | DISC_ID | SFO DISC_VERSION / APP_VER | Executable | Decrypts |
+|---|---|---|---|---|---|
+| kr100 | KR disc | ULKS46236 | 1.08 / 01.00 | 1,057,680 B (~PSP), module 1,057,333 B | yes |
+| kr102 | KR 1.02 update `PBOOT.PBP` | ULKS46236 | 1.01 / 01.02 | 1,067,824 B (module 1,065,421 B) | **no** (see below) |
+| jp101 | JP disc | ULJM05836 | 1.01 / 01.00 | 1,070,304 B (module 1,069,965 B) | yes |
+| us101d | US disc (the plan's "US 1.00") | ULUS10538 | 1.01 / 01.00 | 1,057,248 B (module 1,056,909 B) | yes |
+| us101u | US 1.01 update `PBOOT.PBP` | ULUS10538 | 1.00 / 01.01 | 1,067,344 B (module 1,064,933 B) | **no** |
+| us200 | US PSN 2.00 (decrypted ISO) | ULUS10538 | 2.00 / 02.00 | 1,067,728 B (module 1,067,389 B) | yes |
+
+Every disc also carries `PSP_GAME/SYSDIR/BOOT.BIN`, which is the decrypted module (same size as the pspdecrypt output).
+
+## Method
+
+1. `s1_extract.py`: ISO9660 walk (launcher's `Iso9660`), PARAM.SFO, TPA headers, `pspdecrypt` (separate process) and
+   `launcher/es_prxreloc.py` on each executable; a `PBOOT.PBP` is split by its header and its `DATA.PSP` decrypted the same way.
+2. `s2_recomp.py`: `allegrexrecomp funcs` and `emit` (psprecomp unchanged) plus a `clang -fsyntax-only` of every generated file.
+3. `s3_match.py` (with `sig.py`, `hostaddrs.py`): equivalent of every address the host uses, by signature (below).
+4. `s4_tpa.py`, `s7_compare.py`: TPA containers (header, entries, SHA-1 of each entry kept outside the repo) and updates.
+5. `s5_save.py`: what the code says about the save. `s6_anticopy.py`: the disc check per edition.
+6. `s8_report.py`: the tables of this file.
+
+Reproduction: `python3 s1_extract.py && python3 s2_recomp.py && python3 s3_match.py && python3 s4_tpa.py && python3 s7_compare.py`
+(about 6 minutes, most of it hashing the discs).
+
+## 1. Decrypting and recompiling
+
+| Edition | decrypt | relocations (applied / total) | functions | emit | generated files | syntax check |
+|---|---|---|---|---|---|---|
+| kr100 | ok | 4757 / 27358 | 5612 | ok | 90 + header, byte-identical to the project's `build/gen` | 90 of 90 |
+| jp101 | ok | 4788 / 28041 | 5640 | ok | 91 | 91 of 91 |
+| us101d | ok | 4757 / 27345 | 5616 | ok | 90 | 90 of 90 |
+| us200 | ok | 4780 / 27975 | 5633 | ok | 91 | 91 of 91 |
+| kr102, us101u | **fails** | - | - | - | - | - |
+
+- The four decryptable executables recompile with the unchanged `allegrexrecomp`, with no new instruction or seed problem
+  (VFPU traps stay at 0.04 %). Nothing new is needed in the recompiler for them. (Compiling the C with the kit and running was
+  not done: the host's `--wrap` list is KR-only, so the link would fail by design.)
+- JP and PSN 2.00 produce one more file than KR/US (91 vs 90 C units): the code is bigger.
+- Import tables: JP and US disc import exactly the same 195 firmware NIDs as KR. **PSN 2.00 drops `sceIoIoctl` (0x63632449) and adds
+  `__sceSasSetPause` (0x787D04D5)**, which the HLE already registers. So PSN 2.00 has no raw disc ioctl, hence no anti-copy.
+- **The two update executables do not decrypt.** `pspdecrypt` (the kit's copy) knows the tag `0x2E5E10F0` but its type 2, 5 and 6
+  SHA-1 checks all fail (debug build of a scratch copy confirmed: three SHA-1 mismatches, no KIRK error). `allegrexrecomp decrypt`
+  needs a key file the project does not ship. What is known without decrypting (the ~PSP header, `allegrexrecomp info`):
+  both updates are DJMAX modules of 1,065,421 B (KR) and 1,064,933 B (US), i.e. +8,088 B and +8,024 B of module over the disc
+  executable (+0.8 %), entry points moved by +0x10C4 (KR) and +0x104C (US). The US PSN 2.00 module is +10,480 B over the US disc.
+  Whether the update executable equals PSN 2.00 minus something cannot be said. Round 47 or 50 needs a decrypting `pspdecrypt` (newer
+  upstream, or a fix of the type for this tag) before anything else about the updates.
+
+## 2. Host addresses by signature
+
+What the host uses in KR 1.00: the 18 `--wrap=psp_func_<addr>` of `game/CMakeLists.txt` and every hex literal in the code of
+`game/*.c` (comments stripped; masks and sizes removed by hand) that is an address: 74 distinct values (18 wraps, 29 code addresses
+such as return addresses and call sites, 13 data addresses, 14 struct offsets). The ~250 constants of the plan include addresses
+that only appear in comments; those document the code and are not used by it. Any other function the host reaches by address is not
+in `game/` (e.g. psprecomp's `g_disc_lba`, section 4).
+
+Function match (KR function to target function). The recompiler's function list holds entry points that sit inside a bigger routine,
+so continuation pieces were merged first (5612 pieces become 3249 routines in KR). Signature: the instruction words with `j`/`jal`
+targets, `lui` immediates and every immediate that uses a `lui`-built register masked (relocations); struct offsets and branch
+offsets stay. Order of attempts: identical bytes and unique; identical bytes told apart by the masked bytes of the callees;
+identical bytes with several candidates, taken in link order (`ambiguous`, N candidates, unverified); 3-gram Jaccard of the
+instruction skeleton >= 0.80 with a margin (`similar`); between the targets of the neighbouring unique matches in link order
+(`bracket`); same ordered callees (`callees`). Addresses inside a function go through a `difflib` alignment; a return address
+is also checked against the call context (the `jal` two words before must call the function matched to the KR callee).
+Data addresses follow the instructions that build them (`lui`+`addiu`/`ori`/load/store) and vote; a table reached only through a
+nearby base uses the shift of those references. A struct offset is `stable` when aligned memory instructions with the same
+operation and registers keep the immediate.
+
+Functions (KR to target; the `functions` column is the target's own routine count after merging, KR has 3249):
+
+| Edition | functions | identical bytes, unique | identical bytes, told apart by callees | identical bytes, several candidates (link order) | similar | bracketed or by callees | no match |
+|---|---|---|---|---|---|---|---|
+| JP 1.01 | 3268 | 2221 | 114 | 496 | 196 | 89 | 133 |
+| US 1.00 (disc) | 3249 | 2454 | 120 | 498 | 153 | 16 | 8 |
+| US PSN 2.00 | 3267 | 2192 | 114 | 492 | 210 | 92 | 149 |
+
+Host addresses (unique = identical bytes or a clear majority of references; ambiguous = identical bytes in several places, picked by
+link order; approximate = no identical function, one clear candidate; review = approximate and the call context differs; none):
+
+| Edition | wraps (18) | code addresses | data addresses | struct offsets | total unique | ambiguous | approximate | review | none |
+|---|---|---|---|---|---|---|---|---|---|
+| JP 1.01 | 14/18 | 10/29 | 13/13 | 14/14 | 51 | 1 | 13 | 7 | 2 |
+| US 1.00 (disc) | 15/18 | 26/29 | 13/13 | 14/14 | 68 | 1 | 5 | 0 | 0 |
+| US PSN 2.00 | 14/18 | 10/29 | 13/13 | 14/14 | 51 | 1 | 13 | 7 | 2 |
+
+Total host addresses and offsets measured: 74 (18 wraps).
+
+Findings:
+
+- **US disc vs KR**: 3072 of 3249 routines (94.5 %) have identical bytes (2454 unique, 120 told apart by callees, 498 with several
+  candidates); the .data/.bss globals all move by the same shift (-0x140; the rodata strings by -0x108..-0x140), the code by a smooth
+  drift; 68 of 74 addresses are unique, the other 6 are approximate/ambiguous and need a look. The table-per-edition
+  approach is therefore cheap here; a search by signature at prepare time would find 68 of 74 alone.
+- **JP and PSN 2.00 vs KR**: the two behave the same (51 unique of 74; identical-byte routines 2831 / 2798 of 3249, 87 % / 86 %). The data addresses (13/13) all map with one constant shift per
+  edition (JP +0x1C08 in .data; PSN +0x13C8) because the .data layout is the same, only moved. The code addresses that fail sit in
+  the Fever/speed list (0x255xx), the result-screen unlock code (0x413xx..0x432xx, 7 return addresses flagged `review`: the
+  unlock-message skips of `guest_patches.c` have to be redone by hand) and the wraps of 0x163C (message window, `none`), 0x7F438
+  (PackManager remove, `none` in JP/PSN) and 0x7718C (ambiguous). The same code regions changed between KR and PSN 2.00 as between KR
+  and JP, so PSN 2.00 and JP share a code lineage newer than the KR/US discs.
+- Struct offsets (lane+0x1940/0x1944/0x1948, judge+0x20/0x55C/0x560, +0x148/+0x14C, +0x810..0x818): kept in all three. 0x12B0 and
+  0x12B4 (the judgment line y) have one aligned function in each edition (including the US disc) where the immediate differs: look at
+  it in round 48.
+- Anything classed approximate must be confirmed by running (the capture/score routes), not by this study.
+
+Per address (target is the equivalent address in that edition; `same` = offset unchanged):
+
+| KR 1.00 | kind | JP 1.01 | US 1.00 (disc) | US PSN 2.00 |
+|---|---|---|---|---|
+| `0x14` | off | same (see note) | same | same (see note) |
+| `0x20` | off | same (see note) | same (see note) | same (see note) |
+| `0x148` | off | same | same | same |
+| `0x14c` | off | same (see note) | same | same (see note) |
+| `0x55c` | off | same | same | same |
+| `0x560` | off | same | same | same |
+| `0x810` | off | same | same | same |
+| `0x814` | off | same | same | same |
+| `0x818` | off | same | same | same |
+| `0x12b0` | off | same (see note) | same (see note) | same (see note) |
+| `0x12b4` | off | same (see note) | same (see note) | same (see note) |
+| `0x163c` | wrap | none (none) | `0x163c` | none (none) |
+| `0x1940` | off | same | same | same |
+| `0x1944` | off | same | same | same |
+| `0x1948` | off | same | same | same |
+| `0x17e90` | wrap | `0x180f0` | `0x17ec4` | `0x17950` |
+| `0x17f04` | wrap | `0x18164` | `0x17f38` | `0x179c4` |
+| `0x1b40c` | wrap | `0x1b690` (approx.) | `0x1b440` (approx.) | `0x1aef0` (approx.) |
+| `0x20580` | text | `0x20944` | `0x205b4` | `0x201a4` |
+| `0x210d4` | text | `0x21480` (approx.) | `0x21108` | `0x20ce0` (approx.) |
+| `0x2456c` | text | `0x24938` | `0x245a8` | `0x24198` |
+| `0x24580` | text | `0x2494c` | `0x245bc` | `0x241ac` |
+| `0x25184` | text | `0x255c0` (approx.) | `0x251c0` | `0x24e20` (approx.) |
+| `0x251a4` | text | `0x255e0` (approx.) | `0x251e0` | `0x24e40` (approx.) |
+| `0x2531c` | text | `0x2575c` (approx.) | `0x25358` | `0x24fbc` (approx.) |
+| `0x2533c` | text | `0x2577c` (approx.) | `0x25378` | `0x24fdc` (approx.) |
+| `0x255c0` | text | `0x25a0c` (approx.) | `0x255fc` | `0x2526c` (approx.) |
+| `0x255f0` | text | `0x25a3c` (approx.) | `0x2562c` | `0x2529c` (approx.) |
+| `0x27cbc` | text | `0x280dc` | `0x27cf8` | `0x2793c` |
+| `0x2d320` | wrap | `0x2d904` | `0x2d35c` | `0x2d0ec` |
+| `0x2d618` | wrap | `0x2dbfc` | `0x2d654` | `0x2d3e4` |
+| `0x2d7b0` | text | `0x2dd94` | `0x2d7ec` | `0x2d57c` |
+| `0x30df0` | text | `0x313fc` (approx.) | `0x30e2c` (approx.) | `0x30be4` (approx.) |
+| `0x30ea4` | text | `0x314b0` (approx.) | `0x30ee0` (approx.) | `0x30c98` (approx.) |
+| `0x31188` | text | `0x31794` | `0x311c4` | `0x30f88` |
+| `0x312f0` | text | `0x318fc` | `0x3132c` | `0x310f0` |
+| `0x319f8` | text | `0x32004` (approx.) | `0x31a34` (approx.) | `0x317f8` (approx.) |
+| `0x413a8` | text | `0x41aa0` (review) | `0x413e4` | `0x412b0` (review) |
+| `0x413fc` | text | `0x41af8` (review) | `0x41438` | `0x41308` (review) |
+| `0x4142c` | text | `0x41b2c` (review) | `0x41468` | `0x4133c` (review) |
+| `0x42064` | wrap | `0x4276c` | `0x420a0` | `0x41f7c` |
+| `0x43028` | text | `0x43734` (review) | `0x43064` | `0x42f44` (review) |
+| `0x430dc` | text | `0x437ec` (review) | `0x43118` | `0x42ffc` (review) |
+| `0x430fc` | text | `0x43810` (review) | `0x43138` | `0x43020` (review) |
+| `0x4321c` | text | `0x43940` (review) | `0x43258` | `0x43150` (review) |
+| `0x4326c` | text | `0x43994` (approx.) | `0x432a8` | `0x431a4` (approx.) |
+| `0x43c7c` | text | `0x4449c` | `0x43cb8` | `0x43cac` |
+| `0x43f78` | text | `0x44798` | `0x43fb4` | `0x43fa8` |
+| `0x547f0` | wrap | `0x55334` | `0x547b0` | `0x54b88` |
+| `0x54ef4` | wrap | `0x55a38` | `0x54eb4` | `0x5528c` |
+| `0x552c4` | wrap | `0x55e08` | `0x55284` | `0x5565c` |
+| `0x55ef4` | wrap | `0x56a7c` | `0x55eb4` | `0x562d0` |
+| `0x59ac4` | wrap | `0x5a8c0` | `0x59a84` | `0x5a2c8` |
+| `0x61270` | wrap | `0x621c4` | `0x611d4` | `0x61cec` |
+| `0x6d234` | wrap | `0x6e188` | `0x6d198` | `0x6dcb0` |
+| `0x6e1f4` | text | `0x6f148` | `0x6e158` | `0x6ec70` |
+| `0x77124` | wrap | `0x780e8` | `0x77088` | `0x77c10` |
+| `0x7718c` | wrap | `0x78148` (ambiguous) | `0x770e8` (ambiguous) | `0x77c70` (ambiguous) |
+| `0x7f438` | wrap | none (none) | `0x7f330` (approx.) | none (none) |
+| `0x81294` | wrap | `0x822c8` | `0x81168` | `0x81dac` |
+| `0xb11fc` | text | `0xb2688` (approx.) | `0xb10bc` | `0xb131c` (approx.) |
+| `0xb9a00` | data | `0xbb5e8` | `0xb98f8` | `0xbb0a8` |
+| `0xb9d00` | data | `0xbb8e8` | `0xb9bf8` | `0xbb0d8` |
+| `0xc3548` | data | `0xc5170` | `0xc3438` | `0xc4968` |
+| `0xc4648` | data | `0xc6270` | `0xc4538` | `0xc5a68` |
+| `0xc8b30` | data | `0xca72c` | `0xc89f0` | `0xc9f2c` |
+| `0xcab7c` | data | `0xcc774` | `0xcaa3c` | `0xcbf74` |
+| `0x130e5c` | data | `0x132a64` | `0x130d1c` | `0x132224` |
+| `0x130e5d` | data | `0x132a65` | `0x130d1d` | `0x132225` |
+| `0x130e62` | data | `0x132a6a` | `0x130d22` | `0x13222a` |
+| `0x130ec8` | data | `0x132ad0` | `0x130d88` | `0x132290` |
+| `0x134960` | data | `0x136568` | `0x134820` | `0x135d28` |
+| `0x1349a4` | data | `0x1365ac` | `0x134864` | `0x135d6c` |
+| `0x138e00` | data | `0x13aa08` | `0x138cc0` | `0x13a1c8` |
+
+## 3. Formats, save, names
+
+TPA containers (`INSDIR/DATA.TPA`, `INSDIR/STREAMI.TPA`, `INSDIR/STREAMS.TPA`, `USRDIR/STREAMV.TPA`; the plan said `STREAMI/`, the
+real path is `INSDIR/`): all four containers of all four discs have the same header (`0x0004C0DA`, entry count in the high half of
+word 2, size - 12), the same 16-byte entry (name hash, size, offset, 0) and every entry starts with the sub-package magic
+`0x0004C0DE`. The code never contains an entry hash as a constant (the names are hashed at run time).
+
+| Container | entries KR / JP / US / PSN | same hash set as KR | entries byte-identical to KR (JP / US / PSN) | bytes identical to KR (JP / US / PSN) |
+|---|---|---|---|---|
+| DATA.TPA | 92 / 79 / 79 / 79 | the other three have 79 of KR's 92; KR has 13 more | 61 / 66 / 64 of 79 | 85.2 % / 93.3 % / 93.0 % |
+| STREAMI.TPA | 526 all | yes | 508 / 526 / 526 | 96.4 % / 100 % / 100 % |
+| STREAMS.TPA | 947 all | yes | 900 / 947 / 947 | 93.8 % / 100 % / 100 % |
+| STREAMV.TPA | 92 all | yes | 82 / 90 / 88 of 92 | 88.0 % / 98.2 % / 95.0 % |
+
+- JP vs US disc: 61 of 79 DATA entries identical. US disc vs PSN: 71 of 79. The 13 entries only KR has are the reason a KR disc has 92
+  and the others 79; whether KR code needs them cannot be told statically (the names are not in the code).
+- Disc sector (LBA) of each file differs per edition (e.g. STREAMV at 469104 on KR, 465664 JP, 465792 US/PSN; STREAMI at 155184 KR,
+  431824 JP, 151872 US, 431952 PSN). `psprecomp/src/hle/iofilemgr.c` has the KR numbers fixed in `g_disc_lba[]`.
+- **SD.BIN** (the HLE stores the guest's own buffer; `SavedataInitStart` in `hle_djmax.c`). The KR save is 15,320 B (0x3BD8) and the
+  size constant 0x3BD8 sits in one routine per edition: byte-identical in JP, one instruction longer in both US editions (the routine
+  stores 1 instead of 0 at offset +0x28 of a struct and loads 4 instead of 5 in a default value: a regional default, to check with a real
+  US save). The key setup (`lui 0x8B1C ... 0x65AD`, 5 sites) and the checksum constant `0xB07F` (9 sites) exist in every edition at the
+  same relative places. The song table (0x130EC8, 15000 B), the mode table and the item bitmap keep their distances (the size of the
+  tables is the same in JP, US and PSN), and all 13 globals map with one shift per edition. The song table itself is filled at run
+  time from DATA.TPA (it is in .bss), so song IDs cannot be compared from the executable. What this supports: **same size, same
+  layout, same cipher**, so a KR `SD.BIN` is structurally loadable by the other editions. What needs a real save of that edition:
+  the 13 KR-only DATA entries (items/crew?) may carry item bits with no counterpart; the US default above; the JP song order.
+  Proposal for the import: copy `SD.BIN` into the target edition's `ms/PSP/SAVEDATA/<DISC_ID><>/`, after a timestamped backup,
+  only if size is 15,320 B; never overwrite an existing save without that backup; `es_scores.json` keyed by song, to be mapped when the
+  JP song order is known.
+
+## 4. Anti-copy per edition
+
+| Edition | raw-read check present | check function | what the HLE needs |
+|---|---|---|---|
+| KR 1.00 | yes | 0x14868 | as `docs/anti-copy.md` |
+| JP 1.01 | yes (`lui 0x01F1/0x01F3` ioctl constants present) | 0x14A68, identical bytes | the same timings, the LBAs of JP, and the CRC32 of the first 512 bytes of **JP's** `DATA.TPA` (each edition's constant equals that CRC; the sector is served from the extracted file, so it matches without a table) |
+| US disc 1.00 | yes | 0x14858, identical bytes | same, with US LBAs |
+| US PSN 2.00 | **no**: no ioctl 0x01F100A6/0x01F30003 and no `sceIoIoctl` import; the function matches nothing | - | nothing (the check is gone) |
+| kr102, us101u | not measured (no decrypted code) | | |
+
+The per-edition state addresses (counter 0x130304, tracker 0x130158, 0x13027C, renderer state 0x123A00) are unique matches in JP,
+US and PSN (the counter 0x130304 is not mapped in any edition, KR included: no `lui`-built reference, it is reached through a base register). Round 48/49 only has to make
+`g_disc_lba[]` per edition (read from the ISO directory at prepare time and given to the host) and keep the HLE timings.
+
+## 5. Updates
+
+- `DATA.TPA` of the KR 1.02 update: 6 entries, all 6 hashes in the KR disc, size deltas +2000, +1392, 0, +336, +320, +1168.
+  US 1.01 update: 5 entries, all 5 in the US disc, deltas +1376, 0, +320, +1168, 0. The US update entries are byte-identical to the
+  same entries of **PSN 2.00** (5 of 5), and the US update vs KR update share 4 hashes (2 byte-identical).
+- The `PBOOT.PBP` of both updates holds a new executable (the plan's finding is confirmed: `docs/update-1.02.md` says the
+  executable is empty; it is not). 1.02's executable is 8 KB bigger than the 1.00 one. Not decryptable here (section 1), so the
+  difference of code (new functions? patched ones?) is **not measured**. The update's `DATA.TPA` entries move the heap
+  (`docs/update-1.02.md`), which is consistent with the code also changing.
+
+## 6. Textures, atlas and glyphs
+
+The pack key is a hash of the texture bytes (`render_vulkan.c`). A key is equal in two editions only when the texture bytes are
+equal, which is guaranteed for every entry byte-identical in the containers above: KR vs JP 61 of 79 `DATA` entries (85 % of the bytes),
+508 of 526 `STREAMI` (96 %); KR vs US/PSN 66/64 of 79 and all of `STREAMI`. That is an upper bound for the shared keys of the
+non-streamed textures (an entry that differs may still hold mostly the same textures). **Not measured**: a real key count needs a
+texture dump of each edition, which needs the host running on that edition (rounds 47+). The button atlas and the glyph rules
+(`find_glyphs.py` texture keys) are checked the same way: they live in entries that are identical in the US editions; for JP the
+entry holding them has to be checked after the first JP run.
+
+## 7. Recommendation
+
+1. **Architecture: a table per edition, generated by script and reviewed, plus a signature check at prepare time to refuse
+   anything that does not match.** The signature search alone finds 68/74 (US) and 51/74 (JP/PSN) with no human; the rest are the
+   exact places where the game changed (unlock messages, Fever list, message window), which need a person anyway. The table is
+   a text file of facts (`edition -> {address: value}`) that the build turns into the `--wrap` list and the `#define`s.
+   The prepare step detects the edition by `DISC_ID` + `DISC_VERSION` from `PARAM.SFO` and the SHA-256 of the decrypted module, and
+   refuses an unknown one with a clear message.
+2. **JP: its own code and its own data (the disc's), no mixing.** JP's DATA/STREAM contents differ from KR in 4 to 15 % of the bytes (by container);
+   KR code has 13 entries JP lacks; code and data are generated per disc. Mixing "US code with JP content" is not proposed: it needs
+   both discs and the study found no reason for it (US code is closer to KR than JP code is).
+3. **Per-edition data folder**: `disc/`, `gen/`, `ms/`, `es_scores.json`, `es_speed.json`, the pack; the saves import is the copy
+   described in section 3.
+4. The two update executables stay out until a decrypting `pspdecrypt` exists.
+
+## 8. What changes in rounds 47-50
+
+- **47 (infrastructure)**: `game/*.c` addresses and the CMake wraps move into an edition table; detection by SFO+sha256; data folder by edition;
+  `ULKS46236` out of `host.c`, `es_pipeline.py`, `es_prepare.py`, `es_main.py`, `es_gui.py`, the five locales, `IsoExtractor.kt`,
+  `container.c` (allegrexrecomp) and `iofilemgr.c`; `g_disc_lba[]` from the ISO; `release_guard` knows the 3 DISC_IDs.
+  First deliverable: a pspdecrypt that opens the two `PBOOT.PBP`.
+- **48 (US)**: US disc table (68/74 by script; to confirm by running: wrap 0x1B40C, return addresses 0x30DF0/0x30EA4/0x319F8 and wrap 0x7F438 as approximate, 0x7718C as ambiguous), the 1-instruction
+  difference of the save-defaults routine, routes per edition. PSN 2.00 needs the 7 unlock return addresses redone and the 0x163C/0x7F438
+  wraps found by hand; no anti-copy work.
+- **49 (JP)**: 14/18 wraps unique, 0x163C and 0x7F438 by hand, unlock code (0x413xx..0x432xx) by hand, JP song order and `es_scores.json`.
+- **50 (updates and launcher)**: decrypt and recompile the update executables, apply `DATA.TPA` (the KR 1.02 study of
+  `docs/update-1.02.md` is wrong about the empty executable), edition picker (PC, Android, `recomplauncher.json` with a `dumps` entry
+  per disc).
+
+## 9. Not measured
+
+- The update executables (KR 1.02, US 1.01): cannot be decrypted with the kit's `pspdecrypt`; their address tables, anti-copy and
+  code delta are unknown.
+- Nothing was compiled with the kit or run: a runtime check of the "approximate" and "review" addresses is for rounds 47-49.
+- Real saves of other editions (the SD.BIN section is from code and file formats only).
+- Texture keys, button atlas and glyph rules per edition (static upper bound only).
+- The `STREAM*` TPA sub-package contents (encrypted by the game's cipher): equality is by SHA-1 of the whole entry.
