@@ -13,6 +13,7 @@
 #include <psprecomp/dispatch.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/render.h>
+#include "edition.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -207,13 +208,17 @@ static const psp_glyph_rule k_glyph_rules[] = {
 };
 #define GLYPH_RULES_N ((int)(sizeof k_glyph_rules / sizeof k_glyph_rules[0]))
 
+/* `cross`: the player wants cross to confirm. The game confirms with ES_NATIVE_CONFIRM_CROSS (edition table), so the pad
+ * value is swapped when the two differ. */
+static int g_swap;
 void djmax_set_confirm_cross(int cross) {
     g_confirm_cross = cross != 0;
-    psp_ctrl_set_face_swap(g_confirm_cross, swap_outside_play);
+    g_swap = g_confirm_cross != (ES_NATIVE_CONFIRM_CROSS != 0);
+    psp_ctrl_set_face_swap(g_swap, swap_outside_play);
 }
 int djmax_confirm_cross(void) { return g_confirm_cross; }
 /* 1 while the swap applies right now (a menu): the prompts then show the other symbol. */
-int djmax_swap_now(void) { return g_confirm_cross && !djmax_playing(); }
+int djmax_swap_now(void) { return g_swap && !djmax_playing(); }
 /* The rules are always installed; buttons.c decides, per vblank, which look they get. */
 void djmax_install_glyph_rules(void) { psp_render_set_glyph_rules(k_glyph_rules, GLYPH_RULES_N); }
 

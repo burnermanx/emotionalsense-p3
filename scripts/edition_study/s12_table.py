@@ -75,6 +75,9 @@ def build(key):
            f'#define ES_EDITION_KEY "{key}"', ""]
     mapped = {}
     for line in KR.split("\n")[8:]:
+        if line.startswith("#define ES_NATIVE_CONFIRM_CROSS"):
+            out.append("#define ES_NATIVE_CONFIRM_CROSS 1   /* measured: the menus confirm with cross (a circle press from the KR routes only works with the swap on) */")
+            continue
         m = re.match(r"(#define (ES_\w+)\s+)(\S+)(\s*)(.*)$", line)
         if not m or m.group(2) == "ES_EDITION_KEY":
             out.append(line) if not line.startswith("/* ----") else out.append(line)

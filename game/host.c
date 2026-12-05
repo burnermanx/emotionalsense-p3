@@ -606,7 +606,7 @@ int main(int argc, char **argv) {
             cross = es_auto_confirm_cross(why, sizeof why);
             psp_out("confirm: %s (auto, %s)\n", cross ? "cross" : "circle", why);
         }
-        if (cross) djmax_set_confirm_cross(1);
+        djmax_set_confirm_cross(cross);
         djmax_buttons_init();
         es_exit_init(cross);
         psp_window_set_overlay(es_overlay_all);     /* exit dialog + speed label, one slot */

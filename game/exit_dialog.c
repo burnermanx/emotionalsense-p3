@@ -34,8 +34,10 @@
 #define PAD_RIGHT  0x0020u
 #define PAD_DOWN   0x0040u
 #define PAD_LEFT   0x0080u
-#define PAD_CONFIRM 0x2000u     /* what the game reads as circle: its menu "OK" */
-#define PAD_CANCEL  0x4000u     /* cross: its menu "Cancel" */
+/* The filter sees the pad as the game does (after the face swap): its menu "OK" and "Cancel" are the buttons the edition
+ * confirms and cancels with (circle and cross in KR, the other way round in the US builds: ES_NATIVE_CONFIRM_CROSS). */
+#define PAD_CONFIRM (ES_NATIVE_CONFIRM_CROSS ? 0x4000u : 0x2000u)
+#define PAD_CANCEL  (ES_NATIVE_CONFIRM_CROSS ? 0x2000u : 0x4000u)
 
 #define SCENE_PTR     ES_APP_PTR
 #define TITLE_SCENE   1u

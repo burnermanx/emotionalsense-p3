@@ -5,6 +5,10 @@
 #define ES_EDITION_KEY "us100"
 
 
+/* Which face button the game itself confirms with in its menus (KR 1.00: circle, 0; the US builds: cross, 1). The host's
+ * confirm option is the player's wish; the circle/cross swap on the pad value is on when the two differ. */
+#define ES_NATIVE_CONFIRM_CROSS 1   /* measured: the menus confirm with cross (a circle press from the KR routes only works with the swap on) */
+
 /* ---- wrapped guest functions ---- */
 #define ES_FN_PACK_LOAD      0007F330  /* texture pack / resident package loader -- us100: matched by the callees only; same shape as KR (loads at +0x48/+0, deque erase, pack remove), 95 instructions */
 #define ES_FN_UMD_CHECK_LOG  000611D4  /* the anti-copy check's log formatter */
