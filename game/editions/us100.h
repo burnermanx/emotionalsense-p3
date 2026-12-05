@@ -1,2 +1,96 @@
-/* us100: not filled yet (rounds 48 to 50). Same names as kr100.h; with no ES_FN_ lines the build is refused. */
+/* us100: US disc 1.00 (ULUS10538, DISC_VERSION 1.01, APP_VER 01.00). Same names as kr100.h; generated from it by scripts/edition_study/s12_table.py and reviewed by hand.
+ * Facts about the code (addresses, offsets); nothing here is game content. Where a line has a note, the value is not a unique
+ * identical-bytes match; the note says how it was confirmed (disassembly, call context or a run). */
+
 #define ES_EDITION_KEY "us100"
+
+
+/* ---- wrapped guest functions ---- */
+#define ES_FN_PACK_LOAD      0007F330  /* texture pack / resident package loader -- us100: matched by the callees only; same shape as KR (loads at +0x48/+0, deque erase, pack remove), 95 instructions */
+#define ES_FN_UMD_CHECK_LOG  000611D4  /* the anti-copy check's log formatter */
+#define ES_FN_PLAYER_LEVEL   000547B0  /* the unlock lock: the player level query */
+#define ES_FN_SOUND_START_A  00077088  /* the sound player starts: Respect sets the speed */
+#define ES_FN_SOUND_START_B  000770F0  /* KR 0x7718C is the 2-instruction stub right before the thunk that calls the sound start (KR 0x77194 jal 0x77124); same position here (thunk 0x770F8 calls 0x77088). The match picked 0x770E8, the stub before it (KR's other stub, called from KR 0x170A4 = US 0x17094). Call sites: KR 0x1FB14 = US 0x1FB48. Only traces, no behaviour */
+#define ES_FN_MESSAGE        0000163C  /* window message: the unlock notices */
+#define ES_FN_PLAY_MARK      00054EB4  /* "this chart has a play mark" -- several identical routines, told apart by their callees */
+#define ES_FN_HAS_PATTERN    00055EB4  /* "the song has this pattern" */
+#define ES_FN_AES_BLOCK      00081168  /* the AES block decrypt (native replacement) */
+#define ES_FN_JUDGE_INIT     0001B440  /* judge initialisation: Respect forgets the Fever steps -- only relocated immediates differ from KR (checked by disassembly) */
+#define ES_FN_LANE_UP        00017EC4  /* lane speed one step up */
+#define ES_FN_LANE_DOWN      00017F38  /* lane speed one step down */
+#define ES_FN_LIST_DRAW      0002D35C  /* the song list's draw (speed overlay) */
+#define ES_FN_LIST_BADGE     0002D654  /* the list's badge */
+#define ES_FN_LIST_INPUT     0006D198  /* the list's input */
+#define ES_FN_EFFECT_STEP    00059A84  /* effector menu: index of the new speed */
+#define ES_FN_GET_SCORE      00055284  /* getScore(db, style, song, difficulty) -- several identical routines, told apart by their callees */
+#define ES_FN_SET_NUMBER     000420A0  /* setNumber(obj, value, digits, slot, ...) */
+
+/* ---- globals (.data/.bss) ---- */
+#define ES_SONG_TABLE        0x00130D88u  /* 100 songs x 5 styles x 3 levels x 10 bytes */
+#define ES_MODE_TABLE        0x00134820u  /* [5 modes][3 stages] {song id, difficulty} */
+#define ES_ITEM_BITS         0x00134864u  /* 271 ownership bits, 9 words */
+#define ES_ITEM_KEYS         0x00138CC0u  /* per-word XOR key, read from the module */
+#define ES_PLAY_MODE_BYTE    0x00130D1Cu
+#define ES_STYLE_BYTE        0x00130D1Du  /* options struct 0x130E58 +5: 0 4T, 1 6T, 2 3.2T, 3 4.2T, 4 6.2T */
+#define ES_SPEED_BYTE        0x00130D22u
+#define ES_APP_PTR           0x000C89F0u  /* pointer to the scene machine */
+#define ES_SCENE_WORD      0x0805E874u  /* a fallback only (the pointer at ES_APP_PTR is read first); KR value, not measured here */
+#define ES_TITLE_CLASS       0x000CAA3Cu
+#define ES_AES_TD            0x000C4538u  /* the game's own AES tables */
+#define ES_AES_S             0x000C3438u
+#define ES_UMD_FMT_LO        0x000B98F8u  /* the anti-copy check's format strings */
+#define ES_UMD_FMT_HI        0x000B9BF8u
+
+/* ---- code addresses (return addresses and call targets) ---- */
+#define ES_CALL_DEQUE_ERASE  0x000B10BCu  /* deque::erase(out, pos) -- no identical bytes; it is the callee of the pack loader's erase call (PSN 0x7E294), same position as KR 0x7F51C */
+#define ES_CALL_PACK_REMOVE  0x0006E158u
+#define ES_RA_LEVEL_A        0x00027CF8u  /* player level queried by the 4.2T gate */
+#define ES_RA_LEVEL_B        0x0002D7ECu
+#define ES_RA_ITEM_MSG_A     0x000413E4u  /* "you got an item" notices */
+#define ES_RA_ITEM_MSG_B     0x00043258u
+#define ES_RA_ITEM_MSG_C     0x000432A8u  /* KR's own value (jal at +0x43260 returns at 0x43268); the equivalent address keeps KR's +4 */
+#define ES_RA_UNLOCK_MSG_A   0x00041438u  /* unlock notices */
+#define ES_RA_UNLOCK_MSG_B   0x00041468u
+#define ES_RA_PATTERN_MSG_A  0x00043118u  /* "new HD / SS pattern" */
+#define ES_RA_PATTERN_MSG_B  0x00043138u
+#define ES_RA_MSG_PROBE      0x00043064u
+#define ES_RA_SONG_START_A   0x000205B4u  /* 0x20578: judge initialisation */
+#define ES_RA_SONG_START_B   0x00021108u  /* 0x210CC: judge restart (retry) */
+#define ES_RA_FEVER_UP_A     0x000255FCu  /* Fever x4 / x5 speed the lane up */
+#define ES_RA_FEVER_UP_B     0x0002562Cu
+#define ES_RA_FEVER_DOWN_A   0x000245A8u  /* the Fever's scroll back, six call sites */
+#define ES_RA_FEVER_DOWN_B   0x000245BCu
+#define ES_RA_FEVER_DOWN_C   0x000251C0u
+#define ES_RA_FEVER_DOWN_D   0x000251E0u
+#define ES_RA_FEVER_DOWN_E   0x00025358u
+#define ES_RA_FEVER_DOWN_F   0x00025378u
+#define ES_RA_LIST_L         0x00030E2Cu  /* after the list's "L pressed?" test -- similar match; confirmed by the call context: the jal two words before calls ES_FN_LIST_INPUT here too, same order as KR */
+#define ES_RA_LIST_R         0x00030EE0u  /* after the "R pressed?" test -- similar match; confirmed by the call context: the jal two words before calls ES_FN_LIST_INPUT here too, same order as KR */
+#define ES_RA_EFF_UP         0x0003132Cu
+#define ES_RA_EFF_DOWN       0x000311C4u
+#define ES_RA_SCORE_PANEL    0x00031A34u  /* getScore called by the song select panel -- similar match; confirmed by the call context: the jal two words before calls ES_FN_GET_SCORE here too, same order as KR */
+#define ES_RA_SCORE_RESULT   0x00043FB4u  /* getScore called by the result screen */
+#define ES_RA_NUMBER_RESULT  0x00043CB8u  /* setNumber of the result screen's score */
+
+/* ---- struct offsets ---- */
+#define ES_O_SCENE_JUDGE     0xCu  /* scene -> judge -- not in the 74-list; same struct as KR, checked at run time (docs/editions.md section 12) */
+#define ES_O_CHART_BPM_BITS  0xCu  /* chart: the first tempo (float bits) -- not in the 74-list; same struct as KR, checked at run time (docs/editions.md section 12) */
+#define ES_O_CHART_BPM_END   0x14u  /* readable up to here */
+#define ES_O_JUDGE_BPM       0x20u  /* 1 aligned instruction differs in the match (stable+conflict); checked at run time (docs/editions.md section 12) */
+#define ES_O_JUDGE_LANE      0x55Cu  /* judge -> lane */
+#define ES_O_JUDGE_LANE_END  0x560u
+#define ES_O_JUDGE_SCORE_CNT 0x810u  /* judge: note count (u16) */
+#define ES_O_JUDGE_SCORE_SUM 0x814u  /* judge: weight sum (u32) */
+#define ES_O_JUDGE_SCORE_END 0x818u
+#define ES_O_LANE_LINE       0x12B0u  /* lane: judgement line -- the one conflict is KR 0x69D84/0x69D94, a routine that does not exist here; the 20 lane users all keep 0x12B0 */
+#define ES_O_LANE_LINE_END   0x12B4u  /* same as ES_O_LANE_LINE */
+#define ES_O_LANE_TARGET     0x1940u  /* lane: speed target */
+#define ES_O_LANE_SPEED      0x1944u  /* lane: speed in use */
+#define ES_O_LANE_END        0x1948u
+#define ES_O_FEVER_AUTO      0x148u  /* judge's Fever: auto-fever flag */
+#define ES_O_FEVER_END       0x14Cu
+
+/* poke_resolve paths: "*addr+off*" reads a pointer */
+#define ES_PATH_JUDGE        "*0xC89F0+0*+0xC*"
+#define ES_PATH_FEVER        "*0xC89F0+0*+0xC*+0x564*"
+
