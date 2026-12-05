@@ -88,6 +88,8 @@ jobs:
           mkdir -p out
           curl -fsSL -o "out/pspdecrypt-source-${PSPDECRYPT_REV%${PSPDECRYPT_REV#???????}}.tar.gz" \
             "https://github.com/John-K/pspdecrypt/archive/${PSPDECRYPT_REV}.tar.gz"
+          # the same patch the binaries are built with (GPL-3.0 corresponding source = the archive + this file)
+          cp packaging/pspdecrypt-pboot-seed.patch "out/pspdecrypt-pboot-seed.patch"
 
       - name: Release notes from CHANGELOG.md
         run: |
@@ -172,6 +174,7 @@ jobs:
           set -eu
           git clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
           git -C tools-src/pspdecrypt checkout -q "$PSPDECRYPT_REV"
+          git -C tools-src/pspdecrypt apply "$GITHUB_WORKSPACE/packaging/pspdecrypt-pboot-seed.patch"
           # libcrypto and libz are linked statically so the program runs on any distro;
           # this link-line edit is the only change to the pinned source
           sed -i 's/-lz -lcrypto/-Wl,-Bstatic -lz -lcrypto -Wl,-Bdynamic -ldl -lpthread/' tools-src/pspdecrypt/Makefile
@@ -307,6 +310,7 @@ jobs:
           set -eu
           git clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
           git -C tools-src/pspdecrypt checkout -q "$PSPDECRYPT_REV"
+          git -C tools-src/pspdecrypt apply "$GITHUB_WORKSPACE/packaging/pspdecrypt-pboot-seed.patch"
           sed -i 's/-lz -lcrypto/-static -lz -lcrypto -lws2_32 -lcrypt32/' tools-src/pspdecrypt/Makefile
           if [ "${{ matrix.target }}" = windows-arm64 ]; then CC=clang; CXX=clang++; else CC=gcc; CXX=g++; fi
           make -C tools-src/pspdecrypt -j4 CC=$CC CXX=$CXX

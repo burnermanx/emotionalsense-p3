@@ -219,7 +219,8 @@ if [[ ! -d "$DL/pspdecrypt/.git" ]]; then
     rm -rf "$DL/pspdecrypt"
     git clone "$PSPDECRYPT_REPO" "$DL/pspdecrypt"
 fi
-git -C "$DL/pspdecrypt" checkout -q "$PSPDECRYPT_REV"
+git -C "$DL/pspdecrypt" checkout -q -f "$PSPDECRYPT_REV"
+git -C "$DL/pspdecrypt" apply "$ROOT/packaging/pspdecrypt-pboot-seed.patch"
 
 rm -rf "$WORK/pspdecrypt"
 cp -a "$DL/pspdecrypt" "$WORK/pspdecrypt"
