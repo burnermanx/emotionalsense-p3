@@ -541,6 +541,13 @@ anything from the game.
 mode. The software renderer ignores packs; the pack's decoded size is capped by
 `EMOTIONALSENSE_TEX_PACK_MAX` (default 1024 MiB).
 
+## Editions
+
+The host is built for one edition of the game: every guest address and struct offset it uses is in `game/editions/<key>.h`
+(`kr100` today), the `--wrap` list of the link is made from that table (`-DES_EDITION=<key>`), and the data of the edition
+lives in the data folder (`kr100`) or in `<data>/editions/<key>/`. The launcher recognises the edition from the `PARAM.SFO` and the
+decrypted module (`launcher/es_edition.py`). Details, the address tables and the study behind them: `docs/editions.md`.
+
 ## How correctness is decided
 
 There is no golden output to diff against: the thing being recompiled is a

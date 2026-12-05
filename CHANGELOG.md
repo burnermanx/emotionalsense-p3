@@ -13,6 +13,14 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+### Added
+
+- Edition infrastructure (round 47, v0.4 step V1; the KR 1.00 behaves as before, same generated C, same captures, same `es_scores.json`):
+  - `game/editions/<key>.h` holds every guest address and struct offset the host uses (18 wrapped functions, globals, return addresses, offsets, the poke paths); only `kr100.h` is filled, the other keys (`kr102`, `jp`, `us100`, `us101`, `us200`) exist empty and the build refuses them. `game/CMakeLists.txt` takes `-DES_EDITION=<key>` (default `kr100`) and makes the `--wrap` list from the `ES_FN_` lines of that table; `game/edition.h` pastes them into `__wrap_`/`__real_` names. The host takes `--edition <key>` and refuses a key other than the one it was built for.
+  - `launcher/es_edition.py`: the edition from the `PARAM.SFO` (`DISC_ID`, `DISC_VERSION`, `APP_VER`) and the sha256 of the decrypted module; unknown or not yet supported editions are refused with a message in the five languages (`err.edition_unknown`, `err.edition_unsupported`, `err.edition_exe`). `--edition <key>` in the launcher CLI; `kr100` is the data folder itself, the others use `<data>/editions/<key>/` with the same layout.
+  - `packaging/pspdecrypt-pboot-seed.patch` (2 lines, the key seed of the `PBOOT.PBP` updates), applied with `git apply` after the checkout of the pinned `pspdecrypt` in `release.yml` (Linux and Windows) and `scripts/android_build_deps.sh`, published next to the source archive and cited in `licenses/pspdecrypt-SOURCE-OFFER.txt`.
+  - `scripts/release_guard.py` also refuses folders named `ULKS46236`, `ULJM05836` and `ULUS10538`.
+
 ## [0.3.1] - 2026-12-03
 
 - **Fixed:** at a high frame rate, the purple side long notes of 3.2T, 4.2T and 6.2T no longer make their tail jump, and the white bar line no longer jumps as it appears at the top.

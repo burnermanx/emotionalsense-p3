@@ -384,3 +384,27 @@ two lines (one constant, one table field). Options:
 Not recommended: a different decryptor in the launcher, or shipping a binary built elsewhere (the source offer would not match). The launcher's
 call does not change: it splits `DATA.PSP` out of the `PBOOT.PBP` and runs the same program on it, as `s1_extract.py` does. A test for the patch needs
 no game data: `pspdecrypt` on a file with the tag but wrong bytes must fail with the SHA-1 message and not the "Decryption failed for tag" one.
+
+
+## 11. Edition infrastructure (round 47, V1)
+
+What changed so the host can be built for one edition and the launcher can tell editions apart. Only `kr100` has a table; behaviour is unchanged.
+
+- **Table:** `game/editions/<key>.h`, one file per edition (`kr100`, `kr102`, `jp`, `us100`, `us101`, `us200`), the same names in each. `ES_FN_*` are the
+  18 wrapped functions (bare hex digits: the build and the code both read them), `ES_*` globals, `ES_RA_*`/`ES_CALL_*` code addresses, `ES_O_*` struct
+  offsets, `ES_PATH_*` the `poke_resolve` paths. The 74 addresses of section 2 are all there, plus the offsets the old list skipped for being one hex digit
+  (`scene+0xC`, `chart+0xC`) and the scene word. `game/edition.h` includes the table chosen by `-DES_EDITION_HEADER` and defines `ES_WRAP(ES_FN_X)` and
+  `ES_REAL(ES_FN_X)`. CMake (`-DES_EDITION=<key>`, default `kr100`) reads the `ES_FN_` lines for `-Wl,--wrap=psp_func_<addr>`; a table with none is refused.
+  Rounds 48 and 49 fill the other files from section 2 (and 10.1) and review them. `scripts/edition_study/hostaddrs.py` reads the pre-47 sources
+  (`git show bc11950:game/...`); after round 47 the table is the list.
+- **Detection:** `launcher/es_edition.py`. Key = (`DISC_ID`, `DISC_VERSION`, `APP_VER`) of the `PARAM.SFO` (discs and `PBOOT.PBP` updates), then the sha256 of the
+  module `pspdecrypt` writes must match. The hashes identify a build (like the `DISC_ID`); they are not game content. Known: `kr100` (ULKS46236 1.08/01.00),
+  `kr102` (ULKS46236 1.01/01.02, the update), `jp` (ULJM05836 1.01/01.00), `us100` (ULUS10538 1.01/01.00), `us101` (ULUS10538 1.00/01.01, the update),
+  `us200` (ULUS10538 2.00/02.00, PSN). Unknown: "not a version the launcher knows"; known but not `kr100`: "not supported yet". `--force` still bypasses the checks.
+- **Folders:** `kr100` is the data folder itself (the player's files do not move); other editions use `<data>/editions/<key>/` with the same layout
+  (`disc`, `module`, `gen`, `game`, `ms`, `es_scores.json`, `es_speed.json`, pack). `es_edition.edition_dir`, `--edition <key>` in the launcher CLI and in the host
+  (`<data>/editions/<key>`); the host also refuses a key other than the one it was built for. Not migrated: nothing moves. The GUI and the Android app
+  stay on `kr100` until round 50 (selector).
+- **pspdecrypt:** `packaging/pspdecrypt-pboot-seed.patch` (relative to the repository root of `John-K/pspdecrypt`, `git apply`), applied in `release.yml`
+  (Linux, Windows) and `scripts/android_build_deps.sh`, and attached to the release next to the source archive: option 1 of 10.5.
+  `pspdecrypt -P PBOOT.PBP` then decrypts both updates (type 5); the KR 1.00 module is byte for byte the same as before.
