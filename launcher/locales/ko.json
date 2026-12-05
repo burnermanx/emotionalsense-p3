@@ -69,6 +69,7 @@
  "err.edition_unknown": "이 디스크 또는 업데이트는 런처가 아는 DJMAX Portable 3 버전이 아닙니다({id}).",
  "err.edition_unsupported": "이 게임 버전({edition}, {id})은 아직 지원되지 않습니다.",
  "err.edition_exe": "게임 실행 파일이 {edition} 에디션과 일치하지 않습니다. 원본 디스크로 게임을 다시 준비하세요.",
+ "err.edition_mismatch": "이 디스크는 {edition}이(가) 아니라 {found} 에디션입니다. --edition {found} 로 준비하세요.",
  "err.decrypt_failed": "게임 실행 파일을 복호화하지 못했습니다.",
  "err.relocation_failed": "재배치에 실패했습니다: {error}",
  "err.recomp_failed": "게임 코드를 재컴파일하지 못했습니다.",

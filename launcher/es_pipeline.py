@@ -194,6 +194,7 @@ class Options:
     dist_dir: Path = REPO / "dist"
     force: bool = False           # accept an ISO that is not ULKS46236
     jobs: int = os.cpu_count() or 4
+    edition: str = es_edition.DEFAULT   # which edition's disc this is (the host is built with its table)
 
 
 class Pipeline:
@@ -290,14 +291,14 @@ class Pipeline:
             iso.close()
         disc_id, title = sfo.get("DISC_ID", "?"), sfo.get("TITLE", "?")
         self.log(f"ISO: {title} [{disc_id}] version {sfo.get('DISC_VERSION', '?')}")
-        if disc_id != GAME_ID:
+        if disc_id not in es_edition.DISC_IDS:
             msg = f"expected {GAME_TITLE} [{GAME_ID}], found {title} [{disc_id}]"
             if not self.o.force:
                 raise PipelineError(msg + " (use --force to try anyway)")
             self.log("AVISO: " + msg)
         else:
             try:
-                es_edition.require_supported(sfo)
+                es_edition.require_supported(sfo, self.o.edition)
             except es_edition.EditionError as e:
                 if not self.o.force:
                     raise PipelineError(str(e))
@@ -369,12 +370,10 @@ class Pipeline:
         data = raw.read_bytes() if raw.exists() else b""
         if data[:4] != b"\x7fELF":
             raise PipelineError("decryption did not produce a valid ELF")
-        try:
-            es_edition.check_executable(es_edition.DEFAULT, data)
+        try:                                  # not skipped by --force: the edition comes from the module's sha256
+            es_edition.check_executable(self.o.edition, data)
         except es_edition.EditionError as e:
-            if not self.o.force:
-                raise PipelineError(str(e))
-            self.log("AVISO: " + str(e))
+            raise PipelineError(str(e))
         # Apply the segment-relative PRX relocations now: the recompiler bakes
         # addresses into C, so .data references must already be correct.
         try:
@@ -389,7 +388,7 @@ class Pipeline:
         gen = ["-G", "Ninja"] if shutil.which("ninja") else []
         self.run_cmd(["cmake", "-S", REPO, "-B", self.o.build_dir, *gen,
                       "-DCMAKE_BUILD_TYPE=Release",
-                      f"-DEMOTIONALSENSE_GEN_DIR={self.gen}"], quiet=True)
+                      f"-DEMOTIONALSENSE_GEN_DIR={self.gen}", f"-DES_EDITION={self.o.edition}"], quiet=True)
 
     def step_toolkit(self):
         self._configure()

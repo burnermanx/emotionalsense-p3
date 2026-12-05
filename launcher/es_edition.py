@@ -4,7 +4,7 @@ An edition is one executable: the host's addresses (game/editions/<key>.h) are t
 the PARAM.SFO (DISC_ID, DISC_VERSION, APP_VER) and, once the executable is decrypted, from the sha256 of the
 decrypted module. The hashes only identify a build, like the DISC_ID does; they are not game content.
 
-Round 47: only kr100 has a host table, so every other known edition is refused as "not supported yet"."""
+Round 47: only kr100 had a host table; round 48 adds us100 and us200. The others are refused as "not supported yet"."""
 from __future__ import annotations
 
 import hashlib
@@ -52,14 +52,17 @@ def identify(sfo: dict) -> Optional[Edition]:
     return None
 
 
-def require_supported(sfo: dict) -> Edition:
-    """The supported edition of this SFO; EditionError (translated) for an unknown or not yet supported one."""
+def require_supported(sfo: dict, want: Optional[str] = None) -> Edition:
+    """The supported edition of this SFO; EditionError (translated) for an unknown or not yet supported one,
+    or (with `want`) for a disc that is another edition than the one being prepared."""
     e = identify(sfo)
     ident = f"{sfo.get('DISC_ID', '?')} {sfo.get('DISC_VERSION', '?')} / {sfo.get('APP_VER', '?')}"
     if e is None:
         raise EditionError(_t("err.edition_unknown", id=ident))
     if not e.supported:
         raise EditionError(_t("err.edition_unsupported", edition=e.key, id=ident))
+    if want is not None and e.key != want:
+        raise EditionError(_t("err.edition_mismatch", found=e.key, edition=want))
     return e
 
 
@@ -74,7 +77,8 @@ def check_key(key: str) -> Edition:
 
 
 def check_executable(edition: str, module: bytes) -> None:
-    """The decrypted module must be the one this edition's table was made for."""
+    """The decrypted module must be the one this edition's table was made for. Never skipped (not even by
+    --force): a host built with the wrong table would patch the wrong functions."""
     if hashlib.sha256(module).hexdigest() != EDITIONS[edition].sha256:
         raise EditionError(_t("err.edition_exe", edition=edition))
 

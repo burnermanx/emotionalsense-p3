@@ -18,7 +18,7 @@ class Edition(unittest.TestCase):
         for e in es_edition.EDITIONS.values():
             self.assertEqual(es_edition.identify(sfo(e.disc_id, e.disc_version, e.app_ver)), e)
 
-    def test_only_kr100_is_supported_and_the_rest_is_refused(self):
+    def test_supported_editions_and_the_rest_are_refused(self):
         self.assertEqual(es_edition.require_supported(sfo("ULKS46236", "1.08", "01.00")).key, "kr100")
         es_i18n.set_language("en")
         for s in (sfo("ULJM05836", "1.01", "01.00"), sfo("ULUS10538", "2.00", "02.00"), sfo("ULKS46236", "1.01", "01.02")):
@@ -28,6 +28,21 @@ class Edition(unittest.TestCase):
         with self.assertRaises(es_edition.EditionError) as c:
             es_edition.require_supported(sfo("ULKS46236", "9.99", "09.99"))
         self.assertIn("does not know", str(c.exception).replace("not a version of DJMAX Portable 3 the launcher knows", "does not know"))
+
+    def test_a_disc_of_another_edition_than_the_wanted_one_is_refused(self):
+        es_i18n.set_language("en")
+        self.assertEqual(es_edition.require_supported(sfo("ULKS46236", "1.08", "01.00"), "kr100").key, "kr100")
+        with self.assertRaises(es_edition.EditionError) as c:
+            es_edition.require_supported(sfo("ULKS46236", "1.08", "01.00"), "jp")
+        self.assertIn("kr100", str(c.exception))
+
+    def test_force_does_not_skip_the_executable_check(self):
+        """step_decrypt of the dev pipeline and of the launcher read the module's sha256 even with --force."""
+        import es_prepare, es_pipeline
+        for mod in (es_prepare, es_pipeline):
+            src = Path(mod.__file__).read_text()
+            i = src.index("check_executable(self.o.edition")
+            self.assertNotIn("if not self.o.force", src[i - 120:i])
 
     def test_the_executable_hash_must_match(self):
         with self.assertRaises(es_edition.EditionError):

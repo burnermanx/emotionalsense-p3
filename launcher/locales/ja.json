@@ -69,6 +69,7 @@
  "err.edition_unknown": "このディスクまたはアップデートは、ランチャーが対応を認識している DJMAX Portable 3 のバージョンではありません（{id}）。",
  "err.edition_unsupported": "このバージョン（{edition}、{id}）にはまだ対応していません。",
  "err.edition_exe": "ゲームの実行ファイルがエディション {edition} と一致しません。元のディスクからもう一度準備してください。",
+ "err.edition_mismatch": "このディスクはエディション {found} で、{edition} ではありません。--edition {found} で準備してください。",
  "err.decrypt_failed": "ゲームの実行ファイルを復号できませんでした。",
  "err.relocation_failed": "再配置に失敗しました: {error}",
  "err.recomp_failed": "ゲームのコードを再コンパイルできませんでした。",

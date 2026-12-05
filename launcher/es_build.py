@@ -117,11 +117,12 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
                progress: Callable[[float, str], None] = lambda f, s: None,
                log: Callable[[str], None] = print,
                cancelled: Callable[[], bool] = lambda: False,
-               only_runtime: bool = False, mode: str = "") -> Path:
+               only_runtime: bool = False, mode: str = "", edition: str = "kr100") -> Path:
     """Compile and link. ``gen_dir`` holds djmax_*.c. mode "selftest" (or
     only_runtime=True) builds the runtime plus a test program and needs no game;
     mode "recompiler" builds allegrexrecomp itself with the kit compiler (how the
-    release builds the Windows tool)."""
+    release builds the Windows tool). ``edition`` picks the address table (game/editions/<key>.h)
+    the host is compiled with and the functions it wraps (manifest "editions")."""
     mode = mode or ("selftest" if only_runtime else "game")
     only_runtime = mode != "game"
     m, t = kit.manifest, kit.target
@@ -135,6 +136,12 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
     inc_generated = write_version_header(kit, out_dir)
     rt = kit.path("runtime")
     defs = [f"-D{d}" for d in m["defines"]]
+    if mode == "game":
+        try:
+            wraps = m["editions"][edition]["wrap"]
+        except KeyError:
+            raise BuildError(f"this kit has no host table for the edition {edition}")
+        defs.append(f'-DES_EDITION_HEADER="editions/{edition}.h"')
     incs = ["-I" + str(rt / d) for d in m["include_dirs"]]
     incs += ["-I" + str(inc_generated), "-I" + str(Path(gen_dir))]
     if mode == "recompiler":
@@ -213,7 +220,7 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
                 a = str(find_system_lib(a[6:]))
             p = kit.path(a)
             libs.append(str(p) if p.exists() else a)
-    wrap = [t["wrap_format"] % w for w in m["wrap"]] if not only_runtime else []
+    wrap = [t["wrap_format"] % w for w in wraps] if not only_runtime else []
     exe = out_dir / ((mode if mode == "selftest" else "allegrexrecomp") + Path(t["exe"]).suffix
                      if mode != "game" else t["exe"])
     # Prebuilt resource objects (the game's Windows icon and version info).

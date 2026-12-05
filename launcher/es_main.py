@@ -533,7 +533,8 @@ def main(argv=None) -> int:
         both = a.prepare and a.build_textures
         lines = ProgressLines(lo=0.0, hi=0.5 if both else 1.0) if a.progress_lines and a.prepare else None
         prep = es_prepare.Preparer(es_prepare.PrepareOptions(
-            iso=a.iso or Path("."), data_dir=edata, kit_dir=kit, jobs=a.jobs, force=a.force),
+            iso=a.iso or Path("."), data_dir=edata, kit_dir=kit, jobs=a.jobs, force=a.force,
+            edition=a.edition),
             log=vlog,
             progress=lines.progress if lines else
             (lambda f, s: print(f"\r{f * 100:5.1f}%", end="", file=sys.stderr, flush=True)) if a.verbose
@@ -549,11 +550,11 @@ def main(argv=None) -> int:
                 if prep.is_prepared():
                     vlog(t("cli.prepared", path=prep.game_exe()))
                     return textures()
-                if es_prepare.data_ready(edata):          # the disc is already extracted here: no image needed
+                if es_prepare.data_ready(edata, a.edition):          # the disc is already extracted here: no image needed
                     prep.o.iso = None
                 else:
                     import es_portable
-                    folder = es_prepare.find_game_folder(es_portable.app_dir(), skip=(es_portable.DATA_NAME,))
+                    folder = es_prepare.find_game_folder(es_portable.app_dir(), skip=(es_portable.DATA_NAME,), edition=a.edition)
                     if folder is None:
                         if _open_window(data, kit, a.jobs):   # a frontend (Quiver) started us without a disc: let the player pick one
                             return 0 if prep.is_prepared() else 2

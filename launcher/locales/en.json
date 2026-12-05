@@ -69,6 +69,7 @@
  "err.edition_unknown": "This disc or update is not a version of DJMAX Portable 3 the launcher knows ({id}).",
  "err.edition_unsupported": "This version of the game ({edition}, {id}) is not supported yet.",
  "err.edition_exe": "The game's executable does not match the edition {edition}. Prepare the game again from the original disc.",
+ "err.edition_mismatch": "This disc is the edition {found}, not {edition}. Prepare it with --edition {found}.",
  "err.decrypt_failed": "Could not decrypt the game executable.",
  "err.relocation_failed": "Relocation failed: {error}",
  "err.recomp_failed": "The game code could not be recompiled.",

@@ -163,9 +163,9 @@ DISC_REQUIRED = ("PSP_GAME/PARAM.SFO", "PSP_GAME/SYSDIR/EBOOT.BIN", "PSP_GAME/IN
                  "PSP_GAME/INSDIR/STREAMI.TPA", "PSP_GAME/INSDIR/STREAMS.TPA", "PSP_GAME/USRDIR/STREAMV.TPA")
 
 
-def check_disc_tree(root: Path) -> Optional[str]:
-    """None when `root` (the folder that holds PSP_GAME) is the extracted game ULKS46236 with every
-    file the build and the game read; else why not (a short English phrase for logs)."""
+def check_disc_tree(root: Path, edition: Optional[str] = None) -> Optional[str]:
+    """None when `root` (the folder that holds PSP_GAME) is an extracted, supported edition of the game (the
+    given one, if any) with every file the build and the game read; else why not (a short English phrase for logs)."""
     for rel in DISC_REQUIRED:
         f = root / rel
         try:
@@ -177,16 +177,16 @@ def check_disc_tree(root: Path) -> Optional[str]:
         sfo = parse_sfo((root / "PSP_GAME" / "PARAM.SFO").read_bytes())
     except (OSError, ValueError, KeyError, IndexError):
         return "unreadable PARAM.SFO"
-    if sfo.get("DISC_ID") != GAME_ID:
+    if sfo.get("DISC_ID") not in es_edition.DISC_IDS:
         return f"another game: {sfo.get('DISC_ID', '?')}"
     try:
-        es_edition.require_supported(sfo)
+        es_edition.require_supported(sfo, edition)
     except es_edition.EditionError as e:
         return str(e)
     return None
 
 
-def find_game_folder(base: Path, skip: tuple = ()) -> Optional[Path]:
+def find_game_folder(base: Path, skip: tuple = (), edition: Optional[str] = None) -> Optional[Path]:
     """An extracted game folder next to the program: `base` itself, or a folder inside it (two levels)
     that holds PSP_GAME/PARAM.SFO. Returns the folder that holds PSP_GAME when it passes
     check_disc_tree; a folder with another game or missing files is not offered."""
@@ -201,21 +201,21 @@ def find_game_folder(base: Path, skip: tuple = ()) -> Optional[Path]:
         cands.extend(subdirs(d))
     for d in cands:
         try:
-            if (d / "PSP_GAME" / "PARAM.SFO").is_file() and check_disc_tree(d) is None:
+            if (d / "PSP_GAME" / "PARAM.SFO").is_file() and check_disc_tree(d, edition) is None:
                 return d
         except OSError:
             continue
     return None
 
 
-def data_ready(data: Path) -> bool:
+def data_ready(data: Path, edition: Optional[str] = None) -> bool:
     """The data folder already holds the extracted disc (marker + files): the ISO is not needed
     again, only the steps after the extraction are."""
     try:
         json.loads((data / ".extracted.json").read_text())
     except (OSError, ValueError):
         return False
-    return check_disc_tree(data / "disc") is None
+    return check_disc_tree(data / "disc", edition) is None
 
 
 
@@ -226,6 +226,7 @@ class PrepareOptions:
     kit_dir: Path = field(default_factory=default_kit)
     jobs: int = os.cpu_count() or 4
     force: bool = False
+    edition: str = es_edition.DEFAULT     # which edition's disc this folder is for (the data folder is its edition_dir)
 
 
 STEPS = ["verify", "extract", "decrypt", "recomp", "compile"]
@@ -335,7 +336,7 @@ class Preparer:
     def verify(self) -> dict:
         self._begin("verify")
         if self.o.iso is None:                    # the data folder already holds the extracted disc
-            reason = None if data_ready(self.data) else "no extracted disc in the data folder"
+            reason = None if data_ready(self.data, self.o.edition) else "no extracted disc in the data folder"
             if reason:
                 raise PipelineError(es_i18n.t("err.not_iso"))
             stamp = json.loads((self.data / ".extracted.json").read_text())
@@ -344,11 +345,11 @@ class Preparer:
             except (OSError, ValueError):
                 old = {}
             self.log("using the disc already extracted in " + str(self.data / "disc"))
-            return {"size": old.get("size", 0), "sha256": stamp.get("sha256", ""), "disc_id": GAME_ID,
+            return {"size": old.get("size", 0), "sha256": stamp.get("sha256", ""), "disc_id": es_edition.EDITIONS[self.o.edition].disc_id,
                     "title": old.get("title", GAME_TITLE)}
         folder = self.source_folder
         if folder is not None:                    # an extracted game folder: checked, then copied by extract()
-            reason = check_disc_tree(folder)
+            reason = check_disc_tree(folder, self.o.edition)
             if reason:
                 raise PipelineError(es_i18n.t("err.folder_incomplete", path=str(folder), what=reason))
             files = sorted(p for p in (folder / "PSP_GAME").rglob("*") if p.is_file())
@@ -358,7 +359,7 @@ class Preparer:
                 h.update(f"{p.relative_to(folder).as_posix()}:{p.stat().st_size}\n".encode())
             sfo = parse_sfo((folder / "PSP_GAME" / "PARAM.SFO").read_bytes())
             self.log(f"folder: {folder}")
-            return {"size": total, "sha256": "folder-" + h.hexdigest(), "disc_id": GAME_ID,
+            return {"size": total, "sha256": "folder-" + h.hexdigest(), "disc_id": es_edition.EDITIONS[self.o.edition].disc_id,
                     "title": sfo.get("TITLE", GAME_TITLE)}
         iso = Iso9660(self.o.iso)
         try:
@@ -371,12 +372,12 @@ class Preparer:
             iso.close()
         disc_id, title = sfo.get("DISC_ID", "?"), sfo.get("TITLE", "?")
         self.log(f"ISO: {title} [{disc_id}]")
-        if disc_id != GAME_ID and not self.o.force:
+        if disc_id not in es_edition.DISC_IDS and not self.o.force:
             raise PipelineError(es_i18n.t("err.wrong_region", expected=f"{GAME_TITLE} [{GAME_ID}]",
                                           title=title, id=disc_id))
         if not self.o.force:
             try:
-                es_edition.require_supported(sfo)
+                es_edition.require_supported(sfo, self.o.edition)
             except es_edition.EditionError as e:
                 raise PipelineError(str(e))
         h = hashlib.sha256()
@@ -481,11 +482,10 @@ class Preparer:
         data = raw.read_bytes() if raw.exists() else b""
         if data[:4] != b"\x7fELF":
             raise PipelineError(es_i18n.t("err.decrypt_failed"))
-        if not self.o.force:
-            try:
-                es_edition.check_executable(es_edition.DEFAULT, data)
-            except es_edition.EditionError as e:
-                raise PipelineError(str(e))
+        try:                                      # not skipped by --force: the edition comes from the module's sha256
+            es_edition.check_executable(self.o.edition, data)
+        except es_edition.EditionError as e:
+            raise PipelineError(str(e))
         try:
             out, st = es_prxreloc.relocate(data)
         except es_prxreloc.RelocError as e:
@@ -536,7 +536,7 @@ class Preparer:
         self._begin("compile")
         try:
             exe = es_build.build_game(
-                self.kit, self.gen, self.data / "build", self.o.jobs,
+                self.kit, self.gen, self.data / "build", self.o.jobs, edition=self.o.edition,
                 progress=lambda f, s: self._frac(f, s), log=self.log, cancelled=self.cancelled)
         except es_build.BuildError as e:
             raise PipelineError(str(e))

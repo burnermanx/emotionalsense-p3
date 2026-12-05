@@ -75,9 +75,13 @@ def build_manifest() -> dict:
     recompiler = ["psprecomp/tools/allegrexrecomp/" + x for x in
                   cmake_sources(rtxt, r"add_library\(allegrex_core STATIC")
                   + cmake_sources(rtxt, r"add_executable\(allegrexrecomp")]
-    # the wrapped functions are the ES_FN_ lines of the edition table (game/editions/kr100.h)
-    wrap = ["psp_func_" + a for a in re.findall(
-        r"^#define ES_FN_\w+\s+([0-9A-Fa-f]{8})", (ROOT / "game" / "editions" / "kr100.h").read_text(), re.M)]
+    # per edition, the wrapped functions are the ES_FN_ lines of its table (game/editions/<key>.h); a table
+    # with none yet is an edition the host does not support, so it is left out
+    editions = {}
+    for tab in sorted((ROOT / "game" / "editions").glob("*.h")):
+        w = ["psp_func_" + a for a in re.findall(r"^#define ES_FN_\w+\s+([0-9A-Fa-f]{8})", tab.read_text(), re.M)]
+        if w:
+            editions[tab.stem] = {"wrap": w}
     defs = []
     if re.search(r"set\(PSPRECOMP_REAL_THREADS ON", top):
         defs.append("PSPRECOMP_REAL_THREADS=1")
@@ -85,7 +89,7 @@ def build_manifest() -> dict:
         defs.append("PSPRECOMP_SDL2=1")
     if re.search(r"set\(PSPRECOMP_VULKAN ON", top):
         defs.append("PSPRECOMP_VULKAN=1")
-    if not (runtime and game and wrap and len(defs) == 3):
+    if not (runtime and game and "kr100" in editions and len(defs) == 3):
         sys.exit("manifest: could not read the CMake files")
     return {
         "format": 1,
@@ -106,7 +110,7 @@ def build_manifest() -> dict:
         "runtime_warnings": ["-Wall", "-Wextra", "-Wno-unused-parameter"],
         "generated_cflags": ["-w"],
         "generated_glob": "djmax_*.c",
-        "wrap": wrap,
+        "editions": editions,
         # Link libraries by role; the launcher maps each role to the file the
         # kit carries for the target (kit/targets/<name>/target.json).
         "link_roles": ["m", "sdl2", "vulkan", "avcodec", "avutil", "threads"],
