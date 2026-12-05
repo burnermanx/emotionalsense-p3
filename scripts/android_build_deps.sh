@@ -305,7 +305,9 @@ gtxt = open(sys.argv[1], encoding="utf-8").read()
 out_path, abi, api, triple, lld_emu, rt_arch, host_srcs = (
     sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5], sys.argv[6], sys.argv[7], sys.argv[8].split()
 )
-wraps = re.findall(r"--wrap=(\w+)", gtxt)
+# the wrapped functions are the ES_FN_ lines of the edition table (game/editions/kr100.h)
+tab = open(sys.argv[1].replace("CMakeLists.txt", "editions/kr100.h"), encoding="utf-8").read()
+wraps = ["psp_func_" + a for a in re.findall(r"^#define ES_FN_\w+\s+([0-9A-Fa-f]{8})", tab, re.M)]
 manifest = {
     "format": 2,
     "abi": abi,

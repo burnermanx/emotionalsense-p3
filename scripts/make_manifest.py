@@ -75,7 +75,9 @@ def build_manifest() -> dict:
     recompiler = ["psprecomp/tools/allegrexrecomp/" + x for x in
                   cmake_sources(rtxt, r"add_library\(allegrex_core STATIC")
                   + cmake_sources(rtxt, r"add_executable\(allegrexrecomp")]
-    wrap = re.findall(r"--wrap=(\w+)", gtxt)
+    # the wrapped functions are the ES_FN_ lines of the edition table (game/editions/kr100.h)
+    wrap = ["psp_func_" + a for a in re.findall(
+        r"^#define ES_FN_\w+\s+([0-9A-Fa-f]{8})", (ROOT / "game" / "editions" / "kr100.h").read_text(), re.M)]
     defs = []
     if re.search(r"set\(PSPRECOMP_REAL_THREADS ON", top):
         defs.append("PSPRECOMP_REAL_THREADS=1")
