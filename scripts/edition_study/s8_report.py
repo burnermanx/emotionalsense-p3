@@ -5,7 +5,7 @@ from common import *
 
 m = json.loads((OUT / "match.json").read_text())
 EDS = list(m["editions"])
-NAME = {"jp101": "JP 1.01", "us101d": "US 1.00 (disc)", "us200": "US PSN 2.00"}
+NAME = {"jp101": "JP 1.01", "us101d": "US 1.00 (disc)", "us200": "US PSN 2.00", "kr102": "KR 1.02 (PBOOT)", "us101u": "US 1.01 (PBOOT)"}
 
 
 def cls(r):

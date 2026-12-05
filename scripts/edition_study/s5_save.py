@@ -8,7 +8,7 @@ import json, sys
 from common import *
 import sig
 
-EDS = ["kr100", "jp101", "us101d", "us200"]
+EDS = ["kr100", "jp101", "us101d", "us200", "kr102", "us101u"]
 SAVE_SIZE = 0x3BD8
 
 
@@ -45,7 +45,7 @@ def tables():
     kr = sig.Image("kr100")
     spec = {"song table (100 songs x 5 styles x 3 levels x 10 B)": (0x130EC8, 15000), "mode table": (0x134960, 0x44),
             "item bitmap + keys head": (0x1349A4, 36)}
-    for ed in ("jp101", "us101d", "us200"):
+    for ed in ("jp101", "us101d", "us200", "kr102", "us101u"):
         im = sig.Image(ed)
         rows = {r["addr"]: r["target"] for r in m["editions"][ed]["rows"] if r["kind"] == "data" and r["target"]}
         for n, (a, ln) in spec.items():

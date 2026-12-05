@@ -7,7 +7,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "launcher"))
 OUT = Path(os.environ.get("ES_V0", Path.home() / "es-v0"))
 GAMES = Path(os.environ.get("ES_ORIGINAL", REPO / "original_game"))
-PSPDECRYPT = REPO / "work/tools/pspdecrypt/pspdecrypt"
+PSPDECRYPT = Path(os.environ.get("ES_PSPDECRYPT", REPO / "work/tools/pspdecrypt/pspdecrypt"))  # PBOOT updates need the patched build (docs/editions.md)
 RECOMP = REPO / "build/psprecomp/tools/allegrexrecomp/allegrexrecomp"
 
 # name -> (source, kind). kind iso = a disc; pbp = an update folder holding PBOOT.PBP + DATA.TPA

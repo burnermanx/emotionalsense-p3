@@ -2,8 +2,13 @@
 
 The Korean 1.02 update ships a `PSP/GAME/ULKS46236/DATA.TPA` with 6 entries that
 replace 6 of the 92 entries of the disc's `DATA.TPA` (same name hash, different
-content, 0 to 2 KB larger; one has the same size). There is no new executable
-(`DATA.PSP` is empty), so no code is recompiled. The update's patcher `.exe` is
+content, 0 to 2 KB larger; one has the same size). **It also ships a new executable**: the
+update's `PBOOT.PBP` holds a 1,065,421 B module (8 KB bigger than the disc's, 178 new
+functions of the later JP/PSN generation, among them the unlock messages and the Fever
+list; `docs/editions.md` section 10). An earlier version of this note said `DATA.PSP` was
+empty; it is not, it is encrypted with a seed the kit's `pspdecrypt` lacks. Until that is
+solved (round 50) this launcher applies only the `DATA.TPA` and runs the 1.00 code, which
+is a mix the study did not test beyond reaching gameplay. The update's patcher `.exe` is
 never run and the launcher refuses it.
 
 ## Use

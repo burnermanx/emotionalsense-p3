@@ -7,10 +7,10 @@ player's discs (read-only) and write only to `~/es-v0/<edition>/` (override with
 | Key | Source | DISC_ID | SFO DISC_VERSION / APP_VER | Executable | Decrypts |
 |---|---|---|---|---|---|
 | kr100 | KR disc | ULKS46236 | 1.08 / 01.00 | 1,057,680 B (~PSP), module 1,057,333 B | yes |
-| kr102 | KR 1.02 update `PBOOT.PBP` | ULKS46236 | 1.01 / 01.02 | 1,067,824 B (module 1,065,421 B) | **no** (see below) |
+| kr102 | KR 1.02 update `PBOOT.PBP` | ULKS46236 | 1.01 / 01.02 | 1,067,824 B (module 1,065,421 B) | yes, with the patched `pspdecrypt` (section 10) |
 | jp101 | JP disc | ULJM05836 | 1.01 / 01.00 | 1,070,304 B (module 1,069,965 B) | yes |
 | us101d | US disc (the plan's "US 1.00") | ULUS10538 | 1.01 / 01.00 | 1,057,248 B (module 1,056,909 B) | yes |
-| us101u | US 1.01 update `PBOOT.PBP` | ULUS10538 | 1.00 / 01.01 | 1,067,344 B (module 1,064,933 B) | **no** |
+| us101u | US 1.01 update `PBOOT.PBP` | ULUS10538 | 1.00 / 01.01 | 1,067,344 B (module 1,064,933 B) | yes, same (section 10) |
 | us200 | US PSN 2.00 (decrypted ISO) | ULUS10538 | 2.00 / 02.00 | 1,067,728 B (module 1,067,389 B) | yes |
 
 Every disc also carries `PSP_GAME/SYSDIR/BOOT.BIN`, which is the decrypted module (same size as the pspdecrypt output).
@@ -26,7 +26,7 @@ Every disc also carries `PSP_GAME/SYSDIR/BOOT.BIN`, which is the decrypted modul
 6. `s8_report.py`: the tables of this file.
 
 Reproduction: `python3 s1_extract.py && python3 s2_recomp.py && python3 s3_match.py && python3 s4_tpa.py && python3 s7_compare.py`
-(about 6 minutes, most of it hashing the discs).
+(about 6 minutes, most of it hashing the discs). Round 46b adds `s9_updiff.py`, `s10_updwhat.py`, `s11_updtpa.py` (section 10).
 
 ## 1. Decrypting and recompiling
 
@@ -36,7 +36,10 @@ Reproduction: `python3 s1_extract.py && python3 s2_recomp.py && python3 s3_match
 | jp101 | ok | 4788 / 28041 | 5640 | ok | 91 | 91 of 91 |
 | us101d | ok | 4757 / 27345 | 5616 | ok | 90 | 90 of 90 |
 | us200 | ok | 4780 / 27975 | 5633 | ok | 91 | 91 of 91 |
-| kr102, us101u | **fails** | - | - | - | - | - |
+| kr102 (patched pspdecrypt, 46b) | ok | 4801 / 27601 | 5632 | ok | 90 | 90 of 90 |
+| us101u (patched pspdecrypt, 46b) | ok | 4801 / 27588 | 5642 | ok | 91 | 91 of 91 |
+
+With the kit's own `pspdecrypt` the two updates do not decrypt (first study, round 46); see section 10 for the cause and the fix.
 
 - The four decryptable executables recompile with the unchanged `allegrexrecomp`, with no new instruction or seed problem
   (VFPU traps stay at 0.04 %). Nothing new is needed in the recompiler for them. (Compiling the C with the kit and running was
@@ -44,7 +47,7 @@ Reproduction: `python3 s1_extract.py && python3 s2_recomp.py && python3 s3_match
 - JP and PSN 2.00 produce one more file than KR/US (91 vs 90 C units): the code is bigger.
 - Import tables: JP and US disc import exactly the same 195 firmware NIDs as KR. **PSN 2.00 drops `sceIoIoctl` (0x63632449) and adds
   `__sceSasSetPause` (0x787D04D5)**, which the HLE already registers. So PSN 2.00 has no raw disc ioctl, hence no anti-copy.
-- **The two update executables do not decrypt.** `pspdecrypt` (the kit's copy) knows the tag `0x2E5E10F0` but its type 2, 5 and 6
+- **The two update executables do not decrypt with the kit's `pspdecrypt` (fixed in round 46b, section 10).** `pspdecrypt` (the kit's copy) knows the tag `0x2E5E10F0` but its type 2, 5 and 6
   SHA-1 checks all fail (debug build of a scratch copy confirmed: three SHA-1 mismatches, no KIRK error). `allegrexrecomp decrypt`
   needs a key file the project does not ship. What is known without decrypting (the ~PSP header, `allegrexrecomp info`):
   both updates are DJMAX modules of 1,065,421 B (KR) and 1,064,933 B (US), i.e. +8,088 B and +8,024 B of module over the disc
@@ -238,8 +241,8 @@ US and PSN (the counter 0x130304 is not mapped in any edition, KR included: no `
   US 1.01 update: 5 entries, all 5 in the US disc, deltas +1376, 0, +320, +1168, 0. The US update entries are byte-identical to the
   same entries of **PSN 2.00** (5 of 5), and the US update vs KR update share 4 hashes (2 byte-identical).
 - The `PBOOT.PBP` of both updates holds a new executable (the plan's finding is confirmed: `docs/update-1.02.md` says the
-  executable is empty; it is not). 1.02's executable is 8 KB bigger than the 1.00 one. Not decryptable here (section 1), so the
-  difference of code (new functions? patched ones?) is **not measured**. The update's `DATA.TPA` entries move the heap
+  executable is empty; it is not). 1.02's executable is 8 KB bigger than the 1.00 one. The code difference was measured in round 46b
+  (section 10.2) once the executable decrypted. The update's `DATA.TPA` entries move the heap
   (`docs/update-1.02.md`), which is consistent with the code also changing.
 
 ## 6. Textures, atlas and glyphs
@@ -265,7 +268,8 @@ entry holding them has to be checked after the first JP run.
    both discs and the study found no reason for it (US code is closer to KR than JP code is).
 3. **Per-edition data folder**: `disc/`, `gen/`, `ms/`, `es_scores.json`, `es_speed.json`, the pack; the saves import is the copy
    described in section 3.
-4. The two update executables stay out until a decrypting `pspdecrypt` exists.
+4. The two update executables need the patched `pspdecrypt` (section 10); with it they are two more editions with their own table, and the
+   update is tied to its disc's `DISC_ID`.
 
 ## 8. What changes in rounds 47-50
 
@@ -277,15 +281,106 @@ entry holding them has to be checked after the first JP run.
   difference of the save-defaults routine, routes per edition. PSN 2.00 needs the 7 unlock return addresses redone and the 0x163C/0x7F438
   wraps found by hand; no anti-copy work.
 - **49 (JP)**: 14/18 wraps unique, 0x163C and 0x7F438 by hand, unlock code (0x413xx..0x432xx) by hand, JP song order and `es_scores.json`.
-- **50 (updates and launcher)**: decrypt and recompile the update executables, apply `DATA.TPA` (the KR 1.02 study of
+- **50 (updates and launcher)**: (decrypt problem solved in 46b, section 10) recompile the update executables, apply `DATA.TPA` (the KR 1.02 study of
   `docs/update-1.02.md` is wrong about the empty executable), edition picker (PC, Android, `recomplauncher.json` with a `dumps` entry
   per disc).
 
 ## 9. Not measured
 
-- The update executables (KR 1.02, US 1.01): cannot be decrypted with the kit's `pspdecrypt`; their address tables, anti-copy and
-  code delta are unknown.
+- (Round 46b measured the update executables: section 10.) Still open for them: a run, the CRC/LBA of the update path, a real save.
 - Nothing was compiled with the kit or run: a runtime check of the "approximate" and "review" addresses is for rounds 47-49.
 - Real saves of other editions (the SD.BIN section is from code and file formats only).
 - Texture keys, button atlas and glyph rules per edition (static upper bound only).
 - The `STREAM*` TPA sub-package contents (encrypted by the game's cipher): equality is by SHA-1 of the whole entry.
+
+## 10. The PBOOT updates (round 46b)
+
+Both `PBOOT.PBP` hold the update executable in `DATA.PSP` (encrypt type 0x19, tag `0x2E5E10F0`). The firmware decrypts it as type 5
+with key id 0x48 plus a 16-byte seed XORed into the key. The `pspdecrypt` pinned in the kit (`c156627`) has the tag and the key but
+**not that seed**, which current PPSSPP (`Core/ELF/PrxDecrypter.cpp`, "Game PSN Update") has. With the seed added (a patch of two
+lines: one constant and the `5, seed` fields of the tag's table entry) both decrypt with no other key, without `DATA.PSAR` (16 bytes)
+and without an install ID: `pspdecrypt -P PBOOT.PBP` reports type 5. `s1_extract.py` uses the binary named by `ES_PSPDECRYPT`
+(default: the kit's), so the study of the updates is `ES_PSPDECRYPT=<patched> python3 s1_extract.py kr102 us101u` and then
+`s2_recomp.py`, `s3_match.py`, `s4_tpa.py`, `s5_save.py`, `s6_anticopy.py`, `s9_updiff.py`, `s10_updwhat.py`, `s11_updtpa.py`.
+
+`PARAM.SFO` of each `PBOOT.PBP`: `DISC_ID` ULKS46236 (KR) / ULUS10538 (US), `APP_VER` 01.02 / 01.01, `CATEGORY` PG, `PBOOT_TITLE`
+"... Patch". `DISC_ID` is what ties each update to one disc and `APP_VER` is the update version.
+
+### 10.1 Recompiling and the host addresses
+
+Both recompile with the unchanged `allegrexrecomp` (KR 1.02: 5632 functions, 90 C files; US 1.01: 5642, 91; all syntax-checked, VFPU
+traps 0.04 %; the new text is 6.1 KB (KR) / 6.1 KB (US) bigger than the disc's). Host addresses (same method as section 2):
+
+| Edition | wraps (18) | code addresses | data addresses | struct offsets | unique | ambiguous | approximate | review | none |
+|---|---|---|---|---|---|---|---|---|---|
+| KR 1.02 (PBOOT) | 14/18 | 11/29 | 13/13 | 14/14 | 52 | 1 | 13 | 7 | 1 |
+| US 1.01 (PBOOT) | 14/18 | 11/29 | 13/13 | 14/14 | 52 | 1 | 13 | 7 | 1 |
+
+Functions (KR 1.00 to KR 1.02; the US columns below are US 1.00 to US 1.01): see 10.2. The two updates behave like JP and PSN, not like the
+discs: the 15 code addresses in the unlock messages (0x413A8..0x4326C), the Fever list (0x25184..0x255F0), 0x210D4 and the wraps
+0x1B40C, 0x7718C, 0x7F438 move to approximate/ambiguous. 0x163C has no counterpart in either (as in JP and PSN). Data addresses
+all map (the globals move by +0x17A8..+0x1808 in KR 1.02 and +0x1628..+0x1688 in US 1.01, not by one shift per edition, so the table
+is per address). The save routine (size 0x3BD8, XOR key 0x8B1C65AD) of KR 1.02 has **identical bytes** to KR 1.00; US 1.01's has the
+same one-instruction difference as the US disc, so the SD.BIN conclusions of section 3 stand for both. The anti-copy function is a unique
+match with identical bytes (KR 1.02 at 0x1496C, US 1.01 at 0x1495C) and the CRC32 constant is the same as the disc's
+(KR 0xB70C3A6D, US 0xBD089600; each equals the CRC of the first 512 bytes of the disc's `DATA.TPA`, which the update overlay keeps).
+So the anti-copy needs nothing new for the updates; the LBAs are the disc's.
+
+### 10.2 Code diff (function level, masked bytes; counts)
+
+| Pair | functions A / B | identical | changed | A without counterpart | B new | text A -> B |
+|---|---|---|---|---|---|---|
+| KR 1.00 -> KR 1.02 | 3249 / 3265 | 2913 | 221 | 115 | 351 | 832,828 -> 838,972 B |
+| US 1.00 -> US 1.01 | 3249 / 3268 | 2921 | 220 | 108 | 347 | 832,508 -> 838,588 B |
+| KR 1.02 -> US 1.01 | 3265 / 3268 | 3088 | 171 | 6 | 232 | |
+| US 1.01 -> US PSN 2.00 | 3268 / 3267 | 3001 | 225 | 42 | 266 | |
+| KR 1.02 -> JP 1.01 | 3265 / 3268 | 2986 | 226 | 53 | 282 | |
+| (for scale) KR 1.00 -> US 1.00 | 3249 / 3249 | 3072 | 169 | 8 | 224 | |
+
+("new" and "without counterpart" are inflated by functions the matcher could not pair; "identical" is exact.)
+
+- **The two updates are the same code**, apart from the regional differences between KR and US (KR 1.02 vs US 1.01 differs like KR 1.00 vs
+  US 1.00 does: 171 vs 169 changed routines). **US 1.01 and PSN 2.00 do not have the same code**, only the same `DATA.TPA` entries:
+  PSN 2.00 differs from US 1.01 in 225 routines, more than the region does. The update code is an intermediate build.
+- **The ~8 KB**: the update brings **178 functions (51,180 bytes in 51 clusters of the .text) that exist, byte for byte, in both updates and in neither 1.00
+  disc**; most are small (median 88 B, the biggest 6,268 B at 0x39B7C in KR 1.02), and the rest of the growth is the text of changed routines (net
+  +1.4 KB KR, +0.6 KB US) offset by routines that disappeared. The module grows 8.1 / 8.0 KB, of which 6.1 KB is .text.
+  153 of these 178 functions are also byte-identical in JP 1.01 and 159 in PSN 2.00: **the update backports the code of the JP/PSN generation to the KR/US discs**.
+- Where it lands in the host's 74 addresses: exactly the 15 text addresses listed above (unlock messages 0x413A8..0x4326C, Fever list
+  0x25184..0x255F0, 0x210D4), which are also the approximate/review addresses of JP and PSN. Other host wraps and offsets are unchanged.
+
+### 10.3 The update's `DATA.TPA` (counts and sizes)
+
+KR 1.02: 6 entries replacing disc entries 0, 1, 2, 51, 52, 65 (deltas +2000, +1392, 0, +336, +320, +1168; item counts 26, 26, 26, 25, 25, 42 -> 26, 26, 26, 25, 25, **43**).
+US 1.01: 5 entries replacing disc entries 0, 1, 46, 54, 55 (deltas +1376, 0, +320, +1168, 0; items 26, 26, 25, 42, 61 -> 26, 26, 25, **43**, 61).
+
+- The only change in item count is the 42 -> 43-item entry (the same in both: +1168 B), and that entry is byte-identical to the one in **JP 1.01 and PSN 2.00**
+  (so the update adds to the KR/US disc the item the later editions have). All five US 1.01 entries are byte-identical to PSN 2.00's; KR 1.02's #2 too.
+  Two KR entries (#1 +1392 B, #4 +320 B) exist only in the KR container. The entries that do not change in size (18,284 B; the 61-item one)
+  differ in content, so they are corrections.
+- What the entries contain (songs, unlock data, images) **is not known**: they are sub-packages encrypted by the game's cipher. What the data
+  says (new item, equal to the later editions') and what the code says (unlock messages and the Fever list are the code that changed) fit
+  "later build's unlock/Fever behaviour plus one more item", but the content is not read. No music count is derivable.
+
+### 10.4 Applying an update (what the prepare step has to do)
+
+The update's `DISC_ID` (from the `PBOOT.PBP`'s `PARAM.SFO`) has to equal the prepared disc's: KR 1.02 only on ULKS46236 and US 1.01 only on a ULUS10538
+**disc** (the PSN 2.00 edition already has these entries). Prepare = the disc's `module` replaced by the update module (relocated, recompiled),
+the update's `DATA.TPA` overlaid as `docs/update-1.02.md` describes; everything else (STREAM*.TPA, system files) comes from the disc.
+Each is a different edition (its own table, section 10.1), so the update executable has a table of its own, not the disc's.
+
+### 10.5 How the kit gets the `pspdecrypt` patch (proposal; nothing changed in the kit)
+
+`pspdecrypt` is GPL-3.0 and the kit builds the pinned revision from source in `release.yml` (and ships that source tarball). The change is
+two lines (one constant, one table field). Options:
+
+1. **Patch at build time (recommended now).** Keep the `.patch` in the repo (`packaging/pspdecrypt-pboot.patch`, applied in both pspdecrypt steps of
+   `release.yml` right after `git checkout "$PSPDECRYPT_REV"` with `git apply`), and put the same `.patch` next to `pspdecrypt-source-<rev>.tar.gz`
+   in the release (or build the tarball from the patched tree), so the corresponding source of the shipped binary is complete. The pin stays
+   `c156627`. The build fails loudly if the patch no longer applies. The two-line patch carries a key seed that is public (PPSSPP and uOFW).
+2. **Upstream PR to `John-K/pspdecrypt`** with the two lines, then bump `PSPDECRYPT_REV`. Removes the patch; depends on the maintainer.
+3. Do both: patch now, drop it when upstream merges.
+
+Not recommended: a different decryptor in the launcher, or shipping a binary built elsewhere (the source offer would not match). The launcher's
+call does not change: it splits `DATA.PSP` out of the `PBOOT.PBP` and runs the same program on it, as `s1_extract.py` does. A test for the patch needs
+no game data: `pspdecrypt` on a file with the tag but wrong bytes must fail with the SHA-1 message and not the "Decryption failed for tag" one.

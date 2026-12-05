@@ -260,6 +260,8 @@ def main(eds):
     for a in addrs:
         uniq.setdefault((a["addr"], a["kind"]), []).append(a["where"])
     out = {"rows": [{"addr": a, "kind": k, "where": w[:3], "n_uses": len(w)} for (a, k), w in sorted(uniq.items())], "editions": {}}
+    if (OUT / "match.json").exists():                   # keep editions measured by earlier runs (e.g. the PBOOT updates, 46b)
+        out["editions"] = json.loads((OUT / "match.json").read_text())["editions"]
     for ed in eds:
         t = Ed(ed)
         fm = match_funcs(kr, t)
