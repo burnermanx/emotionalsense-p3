@@ -35,6 +35,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Fixed
 
+- `make_kit.py` copies the per-edition glyph rule files (`game/editions/*.inc`) into the kit: a host built from a kit failed on the first include of `editions/<key>_glyphs.inc` (found preparing the Japan disc with the launcher CLI; the kit of round 48b had not been tried after the glyph files existed).
 - Xbox, Steam Deck and Switch looks on the option screen (KR and US editions; found on the Japan disc in round 49): the letters of the footer buttons (Cancel / OK) lay on their side; the glyph rule had the wrong quarter turn (`rot 3`, now `rot 1`).
 
 ## [0.3.1] - 2026-12-03
