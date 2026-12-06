@@ -6,7 +6,9 @@ set -eu
 # The game prints nothing by default; every check below reads its log.
 export EMOTIONALSENSE_LOG=1
 root=$(cd "$(dirname "$0")/.." && pwd)
-# ES_CHECK_EDITION=kr100 (default) | us100 | us200 | jp: which edition's routes run. kr100 is the data folder itself (work/data or
+# ES_CHECK_EDITION=kr100 (default) | kr102 | us100 | us101 | us200 | jp: which edition's routes run. The updates (kr102, us101; round 51)
+# are prepared by the launcher (es_main.py --update), so their game is <folder>/game/EmotionalSense-P3-game, their ms/ holds the
+# PBOOT.PBP and DATA.TPA, and their disc is the base edition's (ES_DISC_EDITION in the table): the scratch copy links that one too. kr100 is the data folder itself (work/data or
 # ES_CHECK_DATA); another edition lives in <ES_CHECK_DATA>/editions/<key> (the layout es_dev.py --edition writes) and its host is
 # built for it (game/editions/<key>.h): EMOTIONALSENSE_GAME defaults to the build es_dev.py leaves in that folder. Every KR
 # address a route uses (the .data/.bss ones in pokes and polls, the scene machine pointer) is moved to the edition's with the
@@ -20,7 +22,9 @@ da() { printf '0x%X' $(( $1 + DS )); }
 dp() { printf '0x%08X' $(( $1 + DS )); }           # the same, as the poll lines print it
 data=${ES_CHECK_DATA:-"$root/work/data"}   # read-only source: linked/copied below, never run against
 if [ "$ed" = kr100 ]; then src=$data; sub=""; else src="$data/editions/$ed"; sub="/editions/$ed"; fi
-game=${EMOTIONALSENSE_GAME:-$( [ "$ed" = kr100 ] && echo "$root/build/game/EmotionalSense-P3-game" || echo "$src/build/game/EmotionalSense-P3-game" )}
+base=$(sed -n 's/^#define ES_DISC_EDITION "\([a-z0-9]*\)".*/\1/p' "$table" | head -1)   # an update: the edition whose disc it uses
+if [ -n "$base" ]; then dev=$src/game; else dev=$src/build/game; fi
+game=${EMOTIONALSENSE_GAME:-$( [ "$ed" = kr100 ] && echo "$root/build/game/EmotionalSense-P3-game" || echo "$dev/EmotionalSense-P3-game" )}
 edir() { echo "$1$sub"; }    # the folder the game uses inside a data directory made by mkdata
 
 # The game rewrites SD.BIN while it runs, so the routes must never see the real
@@ -33,15 +37,17 @@ mkdata() {   # <dir>: disc and module linked, ms copied (and the disc's LBAs), t
     e=$(edir "$1"); mkdir -p "$e"
     ln -s "$src/disc" "$e/disc"; ln -s "$src/module" "$e/module"; cp -a "$src/ms" "$e/ms"
     if [ -f "$src/disc_lba.txt" ]; then cp "$src/disc_lba.txt" "$e/disc_lba.txt"; fi
+    if [ -n "$base" ]; then   # an update: the base edition's disc (and its LBAs) next to it, where the host looks (psp_io_set_disc_root)
+        if [ "$base" = kr100 ]; then bs=$data; bd=$1; else bs=$data/editions/$base; bd=$1/editions/$base; fi
+        mkdir -p "$bd"; ln -s "$bs/disc" "$bd/disc"
+        if [ -f "$bs/disc_lba.txt" ]; then cp "$bs/disc_lba.txt" "$bd/disc_lba.txt"; fi
+    fi
 }
 if [ "$ed" != kr100 ]; then   # every call gets --edition; --data stays the root that holds editions/<key>
-    printf '#!/bin/sh\nexec "%s" --edition %s "$@"\n' "$game" "$ed" > "$wrap/game"; chmod +x "$wrap/game"; game="$wrap/game"
+    printf '#!/bin/sh\nLD_LIBRARY_PATH="%s:${LD_LIBRARY_PATH:-}" exec "%s" --edition %s "$@"\n' "$(dirname "$game")" "$game" "$ed" > "$wrap/game"; chmod +x "$wrap/game"; game="$wrap/game"
 fi
 mkdata "$tmp"
 echo "edition $ed: game $game, data $src"
-# ES_CHECK_UPDATE=<DATA.TPA of the 1.02 update>: run every route with the update
-# overlay active (the scene word moves with it, so the poll below is "scene").
-if [ -n "${ES_CHECK_UPDATE:-}" ]; then mkdir "$tmp/update"; cp "$ES_CHECK_UPDATE" "$tmp/update/DATA.TPA"; fi
 # Guard: the directory the game runs on must be the scratch copy, never work/data.
 case $(cd "$tmp" && pwd -P) in */work/data) echo "refusing to run on work/data" >&2; exit 1 ;; esac
 
