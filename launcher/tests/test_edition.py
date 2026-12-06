@@ -18,12 +18,13 @@ class Edition(unittest.TestCase):
         for e in es_edition.EDITIONS.values():
             self.assertEqual(es_edition.identify(sfo(e.disc_id, e.disc_version, e.app_ver)), e)
 
-    def test_kr100_us100_us200_are_supported_and_the_rest_is_refused(self):
+    def test_kr100_us100_us200_jp_are_supported_and_the_rest_is_refused(self):
         self.assertEqual(es_edition.require_supported(sfo("ULKS46236", "1.08", "01.00")).key, "kr100")
         self.assertEqual(es_edition.require_supported(sfo("ULUS10538", "1.01", "01.00")).key, "us100")
         self.assertEqual(es_edition.require_supported(sfo("ULUS10538", "2.00", "02.00")).key, "us200")
+        self.assertEqual(es_edition.require_supported(sfo("ULJM05836", "1.01", "01.00")).key, "jp")
         es_i18n.set_language("en")
-        for s in (sfo("ULJM05836", "1.01", "01.00"), sfo("ULUS10538", "1.00", "01.01"), sfo("ULKS46236", "1.01", "01.02")):
+        for s in (sfo("ULUS10538", "1.00", "01.01"), sfo("ULKS46236", "1.01", "01.02")):
             with self.assertRaises(es_edition.EditionError) as c:
                 es_edition.require_supported(s)
             self.assertIn("not supported yet", str(c.exception))
