@@ -513,6 +513,9 @@ KR. Against the PSN the match is nearly complete, where against KR it left 13 ap
 
 - Anti-copy: present (the check function is the KR's bytes); `disc_lba.txt` carries the JP disc's four LBAs (DATA.TPA 54496, STREAMI.TPA
   431824, STREAMS.TPA 151744, STREAMV.TPA 465664), written by the prepare steps like in section 12.3.
+  Measured (`EMOTIONALSENSE_TRACE_UMD=1`, route `gameplay_fast`, scratch copy): `umd: check vblank=423 fmt=bb744 a2=60 a3=60 a4=60 a5=35`
+  without `disc_lba.txt` and `a2=61 a3=61 a4=61 a5=35` with it (the three are the durations of the check's ioctls in ms, thresholds 20/30/50;
+  the check passes in both); `fmt=bb744` is inside `ES_UMD_FMT_LO..HI` (`0xBB5E8..0xBB8E8`), so the trace filter of the table is right.
 - Confirm button: **circle**, like KR (`ES_NATIVE_CONFIRM_CROSS 0`): a route that presses circle at the title advances with no swap.
 - Save: `ms/PSP/SAVEDATA/ULJM05836<>/SD.BIN`; the KR save copied there is accepted (unlocks, speed and scores work).
 - Routes: every KR route runs unchanged (no `*_jp.script` variant was needed: the mode list and the cursor positions are KR's).
