@@ -39,6 +39,7 @@
 #if defined(__ANDROID__) && defined(PSPRECOMP_SDL2)
 #  include <SDL_main.h>
 #  include <SDL_system.h>
+#  include <SDL_timer.h>
 #endif
 #ifdef __ANDROID__
 #  include <jni.h>
