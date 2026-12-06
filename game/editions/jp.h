@@ -1,6 +1,6 @@
-/* jp: Japan disc 1.01 (ULJM05836, DISC_VERSION 1.01, APP_VER 01.00). Same names as kr100.h; written by scripts/edition_study/s13_jp.py
- * from us200.h (JP and the PSN build share a code lineage) through the signature match of s3_match.py with us200 as the reference, then
- * reviewed by hand. Facts about the code (addresses, offsets); nothing here is game content. Each line says how it was matched. */
+/* jp: Japan disc 1.01 (ULJM05836, DISC_VERSION 1.01, APP_VER 01.00). Same names as kr100.h; written by scripts/edition_study/s13_table.py
+ * from us200.h through the signature match of s3_match.py with us200 as the reference, then reviewed by hand.
+ * Facts about the code (addresses, offsets); nothing here is game content. Each line says how it was matched. */
 
 
 #define ES_EDITION_KEY "jp"
