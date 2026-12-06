@@ -21,9 +21,9 @@
 - Your own **ISO of the Korean version of DJMAX Portable 3 (`ULKS46236`)**, or a
   **CHD** made from it (see [CHD images](#chd-images)). Other regions and other titles
   are refused.
-- Optionally, the Korean **1.02 data update** (the folder that holds
-  `PSP/GAME/ULKS46236/DATA.TPA`); see [`docs/update-1.02.md`](docs/update-1.02.md).
-  The update's own patcher is never run.
+- Optionally, an **update** (Korea 1.02 or USA 1.01): the folder that holds
+  `PSP/GAME/<ID>/PBOOT.PBP`, prepared with `--update` as its own edition on top of its disc;
+  see [`docs/update-1.02.md`](docs/update-1.02.md). The update's own patcher is never run.
 - A computer with a Vulkan graphics driver (the software renderer works too, but
   slowly). Nothing else: the compiler travels inside the launcher, so no CMake,
   git, compiler, `-dev` packages or network are needed. The game window and the
@@ -78,7 +78,7 @@ Everything is kept next to the program, in a folder called
 
 It holds the launcher's settings, the extracted disc, the recompiled game, the
 caches, your save (`ms/PSP/SAVEDATA/ULKS46236<>/SD.BIN`; on Windows the folder is
-`ULKS46236%3C%3E`), your Respect scores (`es_scores.json`), the 1.02 update, the
+`ULKS46236%3C%3E`), your Respect scores (`es_scores.json`), the updates' files, the
 logs and the crash reports. Nothing is written to
 your home folder, `%APPDATA%`, `%LOCALAPPDATA%`, `~/.cache`, `~/.config` or
 `~/.local`. To move the game, move the program and that folder together; to
@@ -129,7 +129,6 @@ Everything is in the launcher's Options screen and saved automatically.
 | Triggers in .2T modes | **Analog (side notes)** (default): in 3.2T, 4.2T and 6.2T songs LT / RT push the analog stick left / right (the physical stick still wins; E / R on the keyboard always do). **L/R (speed)**: LT / RT stay L / R as in 0.1. Menus, 4T and 6T always use L / R ([`docs/buttons.md`](docs/buttons.md)) |
 | MISSION | Fever, scoring and speed are always **Original** in MISSION mode (the missions are balanced for the PSP rules), whatever the options say |
 | Background video smoothing | blends the 30 fps background video (off by default) |
-| Data update 1.02 | installs or removes the optional update |
 | Renderer | Automatic, Vulkan or software |
 
 ### Custom textures
@@ -195,7 +194,7 @@ to `--iso`.
 For scripts and CI: `EmotionalSense-P3 --iso game.iso --prepare`, `--run`,
 `--verbose`,
 `--backup-save`, `--selftest`, `--lang xx`, `--data DIR`,
-`--confirm auto|circle|cross`, `--update FOLDER` / `--remove-update`,
+`--confirm auto|circle|cross`, `--edition KEY`, `--update FOLDER` / `--remove-update`,
 `--migrate-legacy`. The game binary has `--version`, `--help`
 and the `EMOTIONALSENSE_*` variables listed in
 [`docs/diagnostics.md`](docs/diagnostics.md). The launcher is `EmotionalSense-P3`
