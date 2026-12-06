@@ -839,8 +839,11 @@ class App:
         import es_pad
         self.pad = es_pad.Pad(ui.kit)
         self.set_confirm(ui.confirm_mode())
+        self.auto_started = False
         if ui.es_prepare_ready():
             ui.screen = "play"
+            if ui.es_main.startup_action(True) == "game":      # ready: open the game itself (round 50)
+                self.root.after(0, self.launch_auto)
         else:
             try:
                 src = ui.discover_sources()
@@ -970,6 +973,12 @@ class App:
         self.thread = threading.Thread(target=work, daemon=True)
         self.thread.start()
 
+    def launch_auto(self):
+        self.auto_started = True
+        self.launch()
+        if not self.ui.running:                # it did not start (not prepared after all): the launcher as before
+            self.auto_started = False
+
     def launch(self):
         ui = self.ui
         prep = ui.es_prepare.Preparer(ui.es_prepare.PrepareOptions(iso=Path("."), data_dir=ui.data, kit_dir=ui.kit))
@@ -977,6 +986,7 @@ class App:
             ui.message = t("main.game_missing")
             return
         cmd, env = ui.es_main.game_command(prep.game_exe(), ui.data, ui.cfg)
+        env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the game's options dialog offers "Open the launcher" (exit code 75)
         self.crashes_before = set(ui.es_main.crash_reports(ui.data))
         self.game_started = time.time()
         ui.running = ui.es_main.spawn_game(cmd, env, ui.data)
@@ -1024,7 +1034,12 @@ class App:
             ui.running = None
             # the game's options dialog (SELECT on the title) writes launcher.json: take it before any save_config of ours
             ui.es_main.reload_config(ui.data, ui.cfg)
-            ui.message = t("main.game_ended", code=code) if code else ""
+            act = ui.es_main.after_game(code, self.auto_started)
+            self.auto_started = False
+            ui.message = t("main.game_ended", code=code) if act == "launcher_error" else ""
+            if act == "quit" and not self.has_report():
+                self.quit()
+                return
             ui.dirty = True
             self.pad.rearm()                   # held while the game had the pad: must be released first
             self.bring_back()
@@ -1038,6 +1053,12 @@ class App:
         # transition, relaxed on idle screens (a key press redraws on its own).
         working = ui.screen == "loading" or (ui.screen == "texpack" and ui.tp_state == "working")
         self.root.after(8 if working else 16 if ui.prev_img is not None else 60, self.tick)
+
+    def has_report(self):
+        """A crash report or a renderer report from the run that just ended: the launcher stays to show it."""
+        ui = self.ui
+        new = [p for p in ui.es_main.crash_reports(ui.data) if p not in getattr(self, "crashes_before", set())]
+        return bool(new) or bool(ui.es_main.renderer_report(ui.data, getattr(self, "game_started", 0.0)))
 
     def check_crash(self, code):
         """A new report after the game ended: offer to open the folder, copy it or open an issue.

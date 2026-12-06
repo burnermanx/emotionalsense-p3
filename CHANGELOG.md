@@ -15,6 +15,10 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Added
 
+- Version and options on the title (round 50): the version (`0.4`) at the top left of the title with the hint "Press [SELECT] for options" under it (the symbol follows the button style), and SELECT opens an options dialog (`docs/options-dialog.md`).
+  - `game/exit_dialog.c`, `game/opt_json.c`, `scripts/gen_opt_text.py` (texts from the launcher locales): 15 options, button symbols apply at once, the others say they need a restart; every change is written to `launcher.json` (atomic, other keys kept); the PC launcher rereads it when the game ends; Android applies it in `onResume`.
+  - Opening the app starts a ready game at once (PC Tk launcher; Android already did); the dialog's last row "Open the launcher" leaves with exit code 75 and shows the launcher; a normal exit closes everything, an error or crash keeps the launcher with the message.
+  - `scripts/check_scripts.sh`: `check_options` and `check_launcher_back`; tests `test_opt_json.py` (C writer) and the launcher decisions in `test_options.py`.
 - Japan disc (round 49, v0.4 step V3): the Japan disc 1.01 (`jp`, ULJM05836) prepares, builds, runs and repaints its menus with the Xbox, Steam Deck and Switch looks.
   - `game/editions/jp.h` (addresses only) is written by `scripts/edition_study/s13_jp.py` from `us200.h` through the signature match with the PSN build as the reference (same code lineage as JP): every wrap and return address is a unique, by-callee or call-context-checked match (against KR the same table left 13 approximate and 7 for review); the data addresses move by +0x1C08 from KR. By hand: the sound-start stub and the anti-copy format-string range. `es_edition.py` lists `jp` as supported; confirm button: circle, like KR; save `ULJM05836<>`.
   - `game/editions/jp_glyphs.inc` (26 disc rows, 7 pill boxes), from a texture dump of the JP disc; the pills read L / R as in the PSN build; the JP title has no Yes / No atlas.

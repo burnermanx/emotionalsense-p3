@@ -66,6 +66,7 @@ void psp_trace_watch(uint32_t addr, void (*fn)(uint32_t));   /* psprecomp/dispat
 void djmax_hle_register(void);    /* in hle_djmax.c */
 void djmax_set_confirm_cross(int cross);
 void es_exit_init(int confirm_cross);
+extern int es_exit_code;                              /* exit_dialog.c: 0, or the code of "Open the launcher" */
 void es_opt_set_root(const char *root);               /* exit_dialog.c: where launcher.json is */
 void es_opt_seed(const char *key, const char *val);    /* ... and what an option started with */   /* exit_dialog.c */
 extern int djmax_fever_respect;   /* guest_patches.c */
@@ -405,6 +406,21 @@ static void rewrite_renderer_report(void) {
 #define MAX_INTERNAL_SCALE 4   /* phones: memory and fill rate (round 40) */
 #else
 #define MAX_INTERNAL_SCALE 8
+#endif
+
+#ifdef __ANDROID__
+/* "Open the launcher" in the options dialog: GameActivity.openLauncherFromGame() starts the launcher's activity (the game is
+ * a separate process, which then ends with the code). */
+static void es_android_open_launcher(void) {
+    JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+    jobject act = (jobject)SDL_AndroidGetActivity();
+    if (!env || !act) return;
+    jclass cls = (*env)->GetObjectClass(env, act);
+    jmethodID mid = cls ? (*env)->GetMethodID(env, cls, "openLauncherFromGame", "()V") : NULL;
+    if (mid) (*env)->CallVoidMethod(env, act, mid);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    SDL_Delay(400);                      /* let the system take the intent before the process goes */
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -1065,6 +1081,9 @@ int main(int argc, char **argv) {
      * lost. Flush them before leaving. */
     es_crash_flush();
     djmax_speed_flush();
-    host_exit_now(0);
+#ifdef __ANDROID__
+    if (es_exit_code) es_android_open_launcher();   /* the launcher's activity, then this process ends */
+#endif
+    host_exit_now(es_exit_code);
     return 0;
 }

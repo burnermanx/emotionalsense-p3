@@ -166,6 +166,9 @@ extern int djmax_button_style;           /* buttons.c: the one live option so fa
 
 static atomic_int g_opt_open;
 static int g_opt_row, g_opt_top;         /* selected row; first visible row (indexes into g_vis) */
+static int g_launcher_row;               /* one more row at the end: "Open the launcher" (only when a launcher started the game) */
+int es_exit_code;                        /* the process exit code the host leaves with (0, or ES_EXIT_OPEN_LAUNCHER) */
+#define ES_EXIT_OPEN_LAUNCHER 75         /* = launcher/es_main.py GAME_EXIT_OPEN_LAUNCHER */
 static int g_vis[ES_OPT_N], g_nvis;      /* the options this build shows (Android has fewer) */
 static int g_val[ES_OPT_N];              /* current value index, -1 unknown */
 static const char *g_seed[ES_OPT_N];     /* what the host was started with, per option */
@@ -201,6 +204,7 @@ static int opt_hidden(int o, int i) {
 
 static void opt_build(void) {
     g_nvis = 0;
+    { const char *e = getenv("EMOTIONALSENSE_LAUNCHER_BACK"); g_launcher_row = e && !strcmp(e, "1"); }
     for (int o = 0; o < ES_OPT_N; o++) {
 #ifdef __ANDROID__
         if (es_opt_defs[o].android_n < 0) continue;
@@ -227,7 +231,10 @@ static void open_options(void) {
     psp_log("options: dialog opened at vblank %llu\n", (unsigned long long)psp_display_vblanks());
 }
 
+static int opt_rows(void) { return g_nvis + g_launcher_row; }
+
 static void opt_change(int row, int dir) {
+    if (row >= g_nvis) return;                          /* the launcher row has no value */
     const int o = g_vis[row], n = opt_nvals(o);
     int i = g_val[o] < 0 ? (dir > 0 ? 0 : n - 1) : (g_val[o] + dir + n) % n;
     while (opt_hidden(o, i)) i = (i + dir + n) % n;
@@ -264,12 +271,20 @@ uint32_t es_exit_filter(uint32_t btns) {
     if (atomic_load(&g_opt_open)) {      /* the options dialog: the game sees nothing */
         int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
         int nd = dir & ~prev_dir, sel = (btns & PAD_SELECT) != 0;
-        if (nd & PAD_UP) g_opt_row = (g_opt_row + g_nvis - 1) % g_nvis;
-        if (nd & PAD_DOWN) g_opt_row = (g_opt_row + 1) % g_nvis;
+        if (nd & PAD_UP) g_opt_row = (g_opt_row + opt_rows() - 1) % opt_rows();
+        if (nd & PAD_DOWN) g_opt_row = (g_opt_row + 1) % opt_rows();
         if (nd & PAD_LEFT) opt_change(g_opt_row, -1);
         if (nd & PAD_RIGHT) opt_change(g_opt_row, 1);
         if (g_opt_row < g_opt_top) g_opt_top = g_opt_row;
         if (g_opt_row >= g_opt_top + OPT_ROWS) g_opt_top = g_opt_row - OPT_ROWS + 1;
+        const int cf = (btns & PAD_CONFIRM) && !prev_confirm;
+        if (cf && g_launcher_row && g_opt_row == g_nvis) {     /* "Open the launcher": a clean exit with its own code */
+            psp_log("options: open the launcher (exit code %d)\n", ES_EXIT_OPEN_LAUNCHER);
+            es_exit_code = ES_EXIT_OPEN_LAUNCHER;
+            atomic_store(&g_opt_open, 0);
+            psp_window_request_close();
+            return 0;
+        }
         int close = (sel && !prev_select) || (cancel && !prev_cancel) || esc;
         prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
         if (close) {
@@ -449,9 +464,10 @@ static void draw_options(uint32_t *px, int w, int h) {
         }
     draw_text(px, w, h, opt_text(ES_OPT_TITLE) ? opt_text(ES_OPT_TITLE) : NULL, pcx, top + 17.0f * S, s, 0xFFFFFF, 1.0f);
     const float row0 = top + 36.0f * S, rh = 16.5f * S, colv = left + 330.0f * S;
-    for (int r = 0; r < OPT_ROWS && g_opt_top + r < g_nvis; r++) {
-        const int vi = g_opt_top + r, o = g_vis[vi];
+    for (int r = 0; r < OPT_ROWS && g_opt_top + r < opt_rows(); r++) {
+        const int vi = g_opt_top + r, o = vi < g_nvis ? g_vis[vi] : 0;
         const es_opt_def *d = &es_opt_defs[o];
+        const int is_launcher = vi >= g_nvis;
         const float cy = row0 + ((float)r + 0.5f) * rh;
         const int on = vi == g_opt_row;
         if (on)
@@ -463,18 +479,19 @@ static void draw_options(uint32_t *px, int w, int h) {
                     put(px, w, x, y, 255.0f - 145.0f * m, 154.0f - 70.0f * m, 0.0f, 1.0f);
                 }
         const unsigned col = on ? 0xFFFFFF : 0xB0B0B0;
-        draw_text_left(px, w, h, opt_text(d->label), left + 18.0f * S, cy, s, col, 1.0f);
+        draw_text_left(px, w, h, opt_text(is_launcher ? ES_OPT_LAUNCHER : d->label), left + 18.0f * S, cy, s, col, 1.0f);
+        if (is_launcher) continue;
         if (g_val[o] >= 0) draw_text(px, w, h, opt_text(d->str[g_val[o]]), colv + 55.0f * S, cy, s, col, 1.0f);
         if (on) {
             draw_tri(px, w, h, colv - 4.0f * S, cy, 5.0f * S, -1, 0xFFFFFF);
             draw_tri(px, w, h, colv + 114.0f * S, cy, 5.0f * S, 1, 0xFFFFFF);
         }
     }
-    if (g_nvis > OPT_ROWS) {       /* a scroll hint: small marks at the right edge */
+    if (opt_rows() > OPT_ROWS) {       /* a scroll hint: small marks at the right edge */
         if (g_opt_top > 0) draw_tri(px, w, h, left + pw - 14.0f * S, row0 - 5.0f * S, 4.0f * S, 1, 0x909090);
-        if (g_opt_top + OPT_ROWS < g_nvis) draw_tri(px, w, h, left + pw - 14.0f * S, row0 + (float)OPT_ROWS * rh + 5.0f * S, 4.0f * S, -1, 0x909090);
+        if (g_opt_top + OPT_ROWS < opt_rows()) draw_tri(px, w, h, left + pw - 14.0f * S, row0 + (float)OPT_ROWS * rh + 5.0f * S, 4.0f * S, -1, 0x909090);
     }
-    if (!es_opt_defs[g_vis[g_opt_row]].live)
+    if (g_opt_row < g_nvis && !es_opt_defs[g_vis[g_opt_row]].live)
         draw_text(px, w, h, opt_text(ES_OPT_NOTE), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
 }
 

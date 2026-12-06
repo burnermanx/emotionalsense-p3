@@ -158,6 +158,19 @@ check_options() {
 }
 check_options
 
+# --- "Open the launcher" (round 50): the last row of the options dialog, shown when a launcher started the game
+# (EMOTIONALSENSE_LAUNCHER_BACK=1), leaves with the exit code 75 (launcher/es_main.py GAME_EXIT_OPEN_LAUNCHER).
+check_launcher_back() {
+    printf '400:2000:5\n600:0001:6\n680:0010:5\n720:%s:5\n' "$(if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then echo 4000; else echo 2000; fi)" > "$wrap/back.script"
+    rc=0
+    EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_SCRIPT="@$wrap/back.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames 900 --renderer null >/dev/null 2>&1 || rc=$?
+    rm -f "$tmp/launcher.json"
+    [ "$rc" = 75 ] || { echo "FAIL: options dialog, Open the launcher (exit code $rc, expected 75)" >&2; return 1; }
+    echo "OK: options dialog: Open the launcher leaves with exit code 75"
+}
+check_launcher_back
+
 # --- RecompLauncher pad hint (RL1): `auto` starts from RECOMPLAUNCHER_PAD before a controller is seen; a named
 # style wins over it; no hint = the PlayStation default. The first "buttons: style" line of a short run tells.
 check_pad_hint() {   # hint option expected-style(1 playstation, 2 xbox)

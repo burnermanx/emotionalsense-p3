@@ -169,6 +169,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
         val bgaSmooth = intent?.getStringExtra(EXTRA_BGA_SMOOTH) ?: "0"
         nativeSetenv("EMOTIONALSENSE_BGA_SMOOTH", bgaSmooth)
+        nativeSetenv("EMOTIONALSENSE_LAUNCHER_BACK", "1")     // the options dialog gets "Open the launcher"
 
         val subpixel = intent?.getBooleanExtra(EXTRA_SUBPIXEL, true) ?: true
         nativeSetenv("EMOTIONALSENSE_SUBPIXEL", if (subpixel) "1" else "0")
@@ -226,6 +227,12 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                 }
             }
         }
+    }
+
+    /** Called from the game (JNI): the options dialog's "Open the launcher". */
+    @Suppress("unused")
+    fun openLauncherFromGame() {
+        runOnUiThread { openLauncherSettings() }
     }
 
     private fun openLauncherSettings() {

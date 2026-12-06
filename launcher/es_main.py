@@ -91,6 +91,25 @@ def load_config(data: Path) -> dict:
     return cfg
 
 
+GAME_EXIT_OPEN_LAUNCHER = 75    # the game's exit code for "Abrir o launcher" in its options dialog (game/exit_dialog.c, docs/options-dialog.md)
+
+
+def startup_action(ready: bool, back_to_launcher: bool = False) -> str:
+    """What opening the app does: "game" when the game is ready to run (prepared, nothing to rebuild, no error), else "launcher"."""
+    return "game" if ready and not back_to_launcher else "launcher"
+
+
+def after_game(code: int, auto_started: bool) -> str:
+    """What happens when the game ends: "quit" (a normal exit of a game the app opened by itself), "launcher" (the dialog's
+    "Open the launcher", or a game the player started from the launcher) or "launcher_error" (any other code: the launcher
+    shows the error / the crash report as before, never hidden and never closed on its own)."""
+    if code == GAME_EXIT_OPEN_LAUNCHER:
+        return "launcher"
+    if code != 0:
+        return "launcher_error"
+    return "quit" if auto_started else "launcher"
+
+
 def reload_config(data: Path, cfg: dict) -> None:
     """Takes launcher.json again into `cfg`, in place: the game's own options dialog (SELECT on the title) writes it while
     the launcher waits, and a save_config of the stale copy would erase the change."""
