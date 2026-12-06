@@ -243,10 +243,11 @@ check_effector
 # R and L (and LT / RT) during the song, in each of the five styles: the first five presses (R L R R L) give S+1 S S+1 S+2 S+1.
 # LT / RT: 4T and 6T are L / R (two more steps); with triggers_2t=stick they are the analog stick in 3.2T and 4.2T (no step).
 # 6.2T too: exactly 5 (LT/RT are the stick, never a step; 14 runs measured in round 36c, none with a sixth).
+rt() { if [ -f "$root/scripts/$1_$ed.script" ]; then echo "$root/scripts/$1_$ed.script"; else echo "$root/scripts/$1.script"; fi; }   # the edition's variant of a route, if it has one
 check_speed_play() {   # style
     log=$(mktemp); sdata=$(fresh_data)
     EMOTIONALSENSE_SPEED=respect EMOTIONALSENSE_POKE="${J}+0x7FC:0x42C80000" EMOTIONALSENSE_CONFIRM=circle \
-    EMOTIONALSENSE_SCRIPT="@$root/scripts/speed_play_$1.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+    EMOTIONALSENSE_SCRIPT="@$(rt speed_play_$1)" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$sdata" --frames 3300 --renderer null >/dev/null 2>"$log" || true
     s=$(tenths_of "$log"); ok=1; [ -n "$s" ] || ok=0
     want="up -> $(fmt_t $((s + 1))) down -> $(fmt_t "$s") up -> $(fmt_t $((s + 1))) up -> $(fmt_t $((s + 2))) down -> $(fmt_t $((s + 1)))"

@@ -408,3 +408,75 @@ What changed so the host can be built for one edition and the launcher can tell 
 - **pspdecrypt:** `packaging/pspdecrypt-pboot-seed.patch` (relative to the repository root of `John-K/pspdecrypt`, `git apply`), applied in `release.yml`
   (Linux, Windows) and `scripts/android_build_deps.sh`, and attached to the release next to the source archive: option 1 of 10.5.
   `pspdecrypt -P PBOOT.PBP` then decrypts both updates (type 5); the KR 1.00 module is byte for byte the same as before.
+
+## 12. US disc 1.00 (`us100`) and US PSN 2.00 (`us200`) (round 48, V2)
+
+Both editions are supported: the launcher prepares them, the host is built for them, and the routes of `check_scripts.sh` run on them.
+
+### 12.1 The tables
+
+`game/editions/us100.h` and `us200.h` are written by `scripts/edition_study/s12_table.py` from `kr100.h` and the signature match of
+section 2 (`~/es-v0/match.json`), then reviewed by hand. Each line keeps the KR name; a line that is not a unique identical-bytes match
+carries a note saying how it was confirmed. What the review found:
+
+- **Return addresses (`ES_RA_*`)** that the match called similar or bracketed: the `jal` two words before each one calls the edition's
+  counterpart of the same wrapped function (`ES_FN_LANE_DOWN`, `ES_FN_LIST_INPUT`, `ES_FN_GET_SCORE`, ...), checked on all 25 addresses
+  of both editions with the disassembly (`llvm-objdump --triple=mipsel` on the relocated ELFs), and the sites keep KR's order. The 6
+  Fever scroll-back sites and 2 speed-up sites are in the same order as KR.
+- `ES_RA_ITEM_MSG_C` is KR's own value, which is 4 bytes past the real return address of its `jal` (the call at `0x43260` returns at
+  `0x43268`; the table says `0x4326C`). The US and PSN values keep the same +4 so the three editions behave alike. If it is a typo, the
+  row items of the result screen are not skipped in any edition (to be checked in a later round; KR is not touched here).
+- **`us100`**: 68 addresses are unique matches. `ES_FN_SOUND_START_B` is `0x770F0`, not the match's `0x770E8`: it only traces and both are
+  2-instruction stubs; the stub at the same distance from the thunk that calls the sound start (and with the same call site) is the one.
+  `ES_FN_PACK_LOAD` (`0x7F330`) is matched by its callees; the disassembly has the same loop (loads at `+0x48`, deque erase, pack remove),
+  95 instructions. The `0x12B0`/`0x12B4` conflict is a KR routine (`0x69D84`) that does not exist here; the 20 lane users keep the offsets.
+- **`us200`** (code lineage of the JP build, section 2): `ES_FN_MESSAGE` is `0x1680`: the function takes a sixth argument (`t1 & 0xFF`)
+  and is otherwise the KR window opener; its 13 call sites follow the KR ones in order and the 8 return addresses of the table are among them.
+  `ES_FN_PACK_LOAD` is `0x7E1A8` (found by the callers of the pack remove `0x6EC70`; 95 instructions, same loop as the US disc's) and
+  `ES_CALL_DEQUE_ERASE` `0xB131C` is the callee of its erase call. `ES_FN_SOUND_START_B` is `0x77C78` (the stub with the call site that
+  corresponds to KR `0x1FB14`). The UMD format-string range is 0..0 (there is no anti-copy check; the trace filter stays off).
+- Offsets (`ES_O_*`) are the same in all three, as the match said; `scene+0xC` and `chart+0xC` (not in the 74) and `judge+0x564` (the
+  Fever object, 51 users in each build) were checked by counting the same load/store forms.
+- `ES_SCENE_WORD` (`0x0805E874`) is only a fallback label: the scene word is read through the pointer at `ES_APP_PTR` and the `scene`
+  poll of the host prints that label. It is not measured in these editions (the heap layout may differ); nothing depends on it.
+
+### 12.2 The confirm button
+
+KR confirms with circle; **both US builds confirm with cross** (a route that presses circle at the title only advances with the swap on;
+the other way round it stays on the title). `ES_NATIVE_CONFIRM_CROSS` (0, 1, 1) says so; `djmax_set_confirm_cross` takes the player's wish
+and swaps circle and cross on the pad value when it differs from the edition's; the exit dialog's confirm and cancel are the game's own
+(after the swap). The default `auto` (locale) still means "cross confirms unless the system is Japanese or Korean": in the US builds that is no
+swap. The prompts the game draws (O / X sprites) are the edition's own art.
+**Button style (Xbox, Switch, ...):** the glyph rules in `game/hle_djmax.c` are KR's. A dump of the US build shows 3 of their 14 textures; the
+"Yes / No" footer of PLAY MODE SELECT comes from another atlas (cross on the left, circle on the right), so the Xbox and Switch looks do not
+repaint the US menus yet (the PlayStation look is the game's own art). Rules for the US builds need a dump of those builds and
+`scripts/find_glyphs.py`; the button-style capture check is skipped for them.
+
+### 12.3 Disc layout (anti-copy)
+
+The prepare steps write `<edition folder>/disc_lba.txt` and psprecomp reads it; see `docs/anti-copy.md` ("LBAs per edition").
+
+### 12.4 Preparing and running
+
+`python3 launcher/es_dev.py --iso <disc> --data <folder> --edition us100|us200` (and the launcher CLI with `--edition`) prepare
+`<folder>/editions/<key>/` (disc, module, `disc_lba.txt`, `build/` with the game). The preparer refuses a disc that is another edition
+than the one asked (`err.edition_mismatch`) and checks the sha256 of the decrypted module even with `--force`. The kit manifest lists
+the wraps of every filled table (`editions`), `es_build.build_game(edition=...)` compiles the host with that table, and
+`scripts/android_build_deps.sh --edition` does the same for Android. Run: `EmotionalSense-P3-game --data <folder> --edition us100`.
+Save: the game keeps its save in `ms/PSP/SAVEDATA/ULUS10538<>/SD.BIN`; the KR save copied to that folder is accepted by both builds
+(unlocks, speed and scores work).
+
+### 12.5 Routes
+
+`ES_CHECK_EDITION=us100 ES_CHECK_DATA=<folder> scripts/check_scripts.sh` (the build es_dev.py leaves in the edition folder is the default
+game). The KR addresses of the routes (pokes and polls of the `.data/.bss` words) are moved with the table (`da`), the data folders are made
+with the edition layout, and the poll label of the scene stays `0x0805E874`. The results are in the round report (`DEVOLUTIVA.md`).
+Variants: `rt` in `check_scripts.sh` takes `scripts/<route>_<edition>.script` when it exists. `speed_play_32t_us200.script` is the only one:
+in the PSN build the KR route's five presses of the mode list land on 6T (the song then has 7 steps instead of 5), and two presses reach
+3.2T (captured: the three-lane highlight). Why the list differs from the KR / US disc one was not isolated beyond that;
+the other styles use the KR route (3 presses = 4.2T) unchanged. The Xbox/Switch button-style capture check is skipped for the US builds
+(section 12.2). `speed in px/s` is the same unstable check as in KR.
+
+Capture comparison on KR (the 8 comparison routes of round 47 with the round 48 host): identical md5 for all captures and `es_scores.json`,
+except 3 captures of `mode_42t` (frames 1400, 2000, 2300) in the run made while other work was using the machine; run alone, twice, they
+are identical to round 47. Timing under load can move those frames (the route's menu animation is time-driven).

@@ -544,8 +544,11 @@ mode. The software renderer ignores packs; the pack's decoded size is capped by
 ## Editions
 
 The host is built for one edition of the game: every guest address and struct offset it uses is in `game/editions/<key>.h`
-(`kr100` today), the `--wrap` list of the link is made from that table (`-DES_EDITION=<key>`), and the data of the edition
-lives in the data folder (`kr100`) or in `<data>/editions/<key>/`. The launcher recognises the edition from the `PARAM.SFO` and the
+(`kr100`, `us100` and `us200` are filled), the `--wrap` list of the link is made from that table (`-DES_EDITION=<key>`; the kit manifest
+lists the wraps of every filled table and `es_build.build_game(edition=...)` compiles with that edition's header and wraps; the Android
+build script takes `--edition`), and the data of the edition lives in the data folder (`kr100`) or in `<data>/editions/<key>/`.
+A table also says which face button the game confirms with (`ES_NATIVE_CONFIRM_CROSS`: circle in KR, cross in the US builds) and the
+edition's disc layout for the anti-copy check is in `<edition folder>/disc_lba.txt` (`docs/anti-copy.md`). The launcher recognises the edition from the `PARAM.SFO` and the
 decrypted module (`launcher/es_edition.py`). Details, the address tables and the study behind them: `docs/editions.md`.
 
 ## How correctness is decided
