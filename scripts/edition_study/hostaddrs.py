@@ -6,7 +6,7 @@ import re
 from common import *
 
 FILES = ("host", "hle_djmax", "guest_patches", "speed", "score", "buttons", "exit_dialog", "speed_glyphs", "hfps",
-         "update_overlay", "crash", "exit_text")
+         "crash", "exit_text")
 LIT = re.compile(r"(?<![\w.])0[xX]([0-9A-Fa-f]{2,8})[uU]?(?![\w.])")
 
 
