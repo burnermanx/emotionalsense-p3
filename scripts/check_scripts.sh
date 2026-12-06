@@ -141,7 +141,7 @@ check_options() {
     printf '400:2000:5\n600:0001:6\n680:0020:5\n695:0020:5\n710:0040:5\n760:0001:6\n' > "$wrap/options.script"
     rc=0
     EMOTIONALSENSE_BUTTONS=auto EMOTIONALSENSE_SCRIPT="@$wrap/options.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
-        "$game" --data "$tmp" --frames 900 --renderer null >/dev/null 2>"$log" || rc=$?
+        "$game" --data "$tmp" --frames 900 --renderer null >"$log" 2>&1 || rc=$?
     ok=1
     [ "$rc" = 0 ] || ok=0
     [ "$(grep -c 'options: dialog opened' "$log")" = 1 ] || ok=0
@@ -161,9 +161,10 @@ check_options
 # --- "Open the launcher" (round 50): the last row of the options dialog, shown when a launcher started the game
 # (EMOTIONALSENSE_LAUNCHER_BACK=1), leaves with the exit code 75 (launcher/es_main.py GAME_EXIT_OPEN_LAUNCHER).
 check_launcher_back() {
-    printf '400:2000:5\n600:0001:6\n680:0010:5\n720:%s:5\n' "$(if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then echo 4000; else echo 2000; fi)" > "$wrap/back.script"
+    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi   # the confirm key of the edition
+    printf '400:2000:5\n600:0001:6\n680:0010:5\n720:%s:5\n' "$k" > "$wrap/back.script"
     rc=0
-    EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_SCRIPT="@$wrap/back.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+    EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$wrap/back.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$tmp" --frames 900 --renderer null >/dev/null 2>&1 || rc=$?
     rm -f "$tmp/launcher.json"
     [ "$rc" = 75 ] || { echo "FAIL: options dialog, Open the launcher (exit code $rc, expected 75)" >&2; return 1; }
