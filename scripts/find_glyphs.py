@@ -4,7 +4,10 @@
 from the game is stored: the templates are cut at run time from the textures that hold them (keys and
 corners below: numbers only).
 
-  find_glyphs.py catalog <dump/all>            print "key w h x y symbol score" for every disc found
+  find_glyphs.py catalog <dump/all> [--templates <dir>]
+                                               print "key w h x y symbol score" for every disc found; the disc templates are cut from
+                                               the KR texture 3e86e26d5d754018 in <dir> (default: the dump itself), so another edition's
+                                               dump, which may lack that texture, is searched with the KR templates (round 48b)
   find_glyphs.py screens <dir-of-ppm> --dump <dump/all> [--min N]
                                                list the discs still visible in 480x272 captures
                                                (1x captures only: the match is at the game's scale)
@@ -124,7 +127,7 @@ def main():
             for x, y, n, sc in find_pills(lum(im), T, thr):
                 print(os.path.basename(f), x, y, n, "%.3f" % sc)
     elif mode == "catalog":
-        T = templates(path)
+        T = templates(sys.argv[sys.argv.index("--templates") + 1] if "--templates" in sys.argv else path)
         for f in sorted(glob.glob(os.path.join(path, "*.png"))):
             im = np.asarray(Image.open(f).convert("RGBA")).astype(np.float32)
             h, w = im.shape[:2]

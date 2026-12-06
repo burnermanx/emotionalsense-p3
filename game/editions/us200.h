@@ -4,6 +4,9 @@
 
 #define ES_EDITION_KEY "us200"
 
+/* The glyph rules of the button styles (Xbox, Steam Deck, Switch): a list of psp_glyph_rule rows, included by game/hle_djmax.c */
+#define ES_GLYPH_RULES_INC "editions/us200_glyphs.inc"
+
 
 /* Which face button the game itself confirms with in its menus (KR 1.00: circle, 0; the US builds: cross, 1). The host's
  * confirm option is the player's wish; the circle/cross swap on the pad value is on when the two differ. */
