@@ -212,5 +212,6 @@
  "invite.body": "Optional: AI hi-res textures. The pack is made on this computer from your own disc and makes the game much sharper. It downloads a free upscaling tool (about {size} MB, once) and takes about {minutes} minutes on this machine. You can cancel at any time and continue later from where it stopped.",
  "invite.note": "Nothing is sent to the internet. If you choose Later, the Textures tab of the Options has the button.",
  "invite.now": "Build now",
- "invite.later": "Later"
+ "invite.later": "Later",
+ "options.open_launcher": "Open the launcher"
 }

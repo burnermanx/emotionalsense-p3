@@ -212,5 +212,6 @@
  "invite.body": "Opcional: texturas de IA em alta resolução. O pacote é feito neste computador a partir do seu próprio disco e deixa o jogo bem mais nítido. Baixa uma ferramenta de ampliação gratuita (cerca de {size} MB, uma vez) e leva cerca de {minutes} minutos nesta máquina. Dá para cancelar a qualquer momento e continuar depois de onde parou.",
  "invite.note": "Nada é enviado para a internet. Se escolher Depois, a aba Texturas das Opções tem o botão.",
  "invite.now": "Montar agora",
- "invite.later": "Depois"
+ "invite.later": "Depois",
+ "options.open_launcher": "Abrir o launcher"
 }

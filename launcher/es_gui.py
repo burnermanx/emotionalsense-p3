@@ -1022,6 +1022,8 @@ class App:
             code = ui.running.returncode
             ui.es_main.finish_game(ui.running)
             ui.running = None
+            # the game's options dialog (SELECT on the title) writes launcher.json: take it before any save_config of ours
+            ui.es_main.reload_config(ui.data, ui.cfg)
             ui.message = t("main.game_ended", code=code) if code else ""
             ui.dirty = True
             self.pad.rearm()                   # held while the game had the pad: must be released first

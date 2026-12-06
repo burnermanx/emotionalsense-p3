@@ -65,7 +65,9 @@ void psp_recomp_register(void);   /* in the generated djmax_register.c */
 void psp_trace_watch(uint32_t addr, void (*fn)(uint32_t));   /* psprecomp/dispatch.h */
 void djmax_hle_register(void);    /* in hle_djmax.c */
 void djmax_set_confirm_cross(int cross);
-void es_exit_init(int confirm_cross);   /* exit_dialog.c */
+void es_exit_init(int confirm_cross);
+void es_opt_set_root(const char *root);               /* exit_dialog.c: where launcher.json is */
+void es_opt_seed(const char *key, const char *val);    /* ... and what an option started with */   /* exit_dialog.c */
 extern int djmax_fever_respect;   /* guest_patches.c */
 extern int djmax_speed_respect;   /* speed.c */
 int djmax_mission_active(void);   /* guest_patches.c */
@@ -414,6 +416,7 @@ int main(int argc, char **argv) {
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;  /* 0 = auto */
     const char *internal_env = getenv("EMOTIONALSENSE_INTERNAL_SCALE");
     int native = 0;       /* --internal-scale native: the frame is the size of the output's picture (round 42b) */
+    const char *scale_str = internal_env;
     if (internal_env && *internal_env) { internal_scale = atoi(internal_env); native = !strcmp(internal_env, "native"); }  /* "auto" -> 0 */
     const char *tex_filter = getenv("EMOTIONALSENSE_TEX_FILTER");
     const char *tex_upscale = getenv("EMOTIONALSENSE_TEX_UPSCALE");
@@ -458,7 +461,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--capture") && i + 1 < argc)  capture_path = argv[++i];
         else if (!strcmp(argv[i], "--renderer") && i + 1 < argc) renderer = argv[++i];
         else if (!strcmp(argv[i], "--fps") && i + 1 < argc)      target_fps = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--internal-scale") && i + 1 < argc) { internal_scale = atoi(argv[++i]); native = !strcmp(argv[i], "native"); }
+        else if (!strcmp(argv[i], "--internal-scale") && i + 1 < argc) { scale_str = argv[i + 1]; internal_scale = atoi(argv[++i]); native = !strcmp(argv[i], "native"); }
         else if (!strcmp(argv[i], "--tex-filter") && i + 1 < argc) tex_filter = argv[++i];
         else if (!strcmp(argv[i], "--tex-upscale") && i + 1 < argc) tex_upscale = argv[++i];
         else if (!strcmp(argv[i], "--compress-textures") && i + 1 < argc) compress_dir = argv[++i];
@@ -530,6 +533,17 @@ int main(int argc, char **argv) {
     if (strcmp(edition, ES_EDITION_KEY)) {
         psp_fatal("emotionalsense: this build is for the edition %s, not %s\n", ES_EDITION_KEY, edition);
         return 1;
+    }
+    es_opt_set_root(data);           /* launcher.json lives in the root, whatever the edition folder is */
+    {   /* what the options dialog (SELECT on the title) shows first; the player's launcher.json wins when it has the key */
+        const char *fs = fullscreen;
+        es_opt_seed("fever", fever); es_opt_seed("score", score_mode); es_opt_seed("speed", speed_mode);
+        es_opt_seed("button_style", buttons_mode); es_opt_seed("triggers_2t", trig_mode); es_opt_seed("confirm", confirm);
+        es_opt_seed("scale", scale_str); es_opt_seed("present_filter", present_filter); es_opt_seed("aa", aa_opt);
+        es_opt_seed("high_fps", high_fps); es_opt_seed("high_fps_effects", hf_effects); es_opt_seed("vrr", vrr_opt);
+        es_opt_seed("renderer", renderer);
+        es_opt_seed("bga_smooth", getenv("EMOTIONALSENSE_BGA_SMOOTH"));
+        es_opt_seed("start_mode", fs && !strcmp(fs, "1") ? "fullscreen" : fs && !strcmp(fs, "0") ? "window" : "last");
     }
     /* kr100 is the data folder itself (the player's files stay where they are); the others live in <data>/editions/<key> */
     if (strcmp(edition, "kr100")) {

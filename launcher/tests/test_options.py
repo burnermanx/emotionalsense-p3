@@ -57,3 +57,17 @@ class GameOptions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HostWritesConfig(unittest.TestCase):
+    def test_reload_keeps_the_key_the_game_wrote(self):
+        import json
+        import tempfile
+        d = Path(tempfile.mkdtemp())
+        cfg = es_main.load_config(d)
+        es_main.save_config(d, cfg)                                   # the launcher's copy, button_style auto
+        (d / "launcher.json").write_text(json.dumps({**cfg, "button_style": "xbox"}, indent=1))   # the game, SELECT dialog
+        es_main.reload_config(d, cfg)
+        self.assertEqual(cfg["button_style"], "xbox")
+        es_main.save_config(d, cfg)                                   # a later save of ours must not undo it
+        self.assertEqual(es_main.load_config(d)["button_style"], "xbox")

@@ -91,6 +91,12 @@ def load_config(data: Path) -> dict:
     return cfg
 
 
+def reload_config(data: Path, cfg: dict) -> None:
+    """Takes launcher.json again into `cfg`, in place: the game's own options dialog (SELECT on the title) writes it while
+    the launcher waits, and a save_config of the stale copy would erase the change."""
+    cfg.update(load_config(data))
+
+
 def save_config(data: Path, cfg: dict) -> None:
     data.mkdir(parents=True, exist_ok=True)
     (data / "launcher.json").write_text(json.dumps(cfg, indent=1))

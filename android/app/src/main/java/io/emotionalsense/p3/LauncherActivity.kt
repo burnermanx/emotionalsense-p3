@@ -276,8 +276,41 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             pendingInstallAfterPerm = false
             startInstallModule()
         } else {
+            applyGameOptionChanges()
             refreshUiState()
         }
+    }
+
+    /**
+     * The game's options dialog (SELECT on the title, also the touch SELECT) writes the changed keys to
+     * filesDir/launcher.json. Take them into the preferences once and delete the file so they are not
+     * applied again. Only values the launcher itself offers are taken.
+     */
+    private fun applyGameOptionChanges() {
+        val f = File(filesDir, "launcher.json")
+        if (!f.isFile) return
+        try {
+            val j = org.json.JSONObject(f.readText())
+            // launcher.json key -> (preference, allowed values)
+            val map = mapOf(
+                "button_style" to Pair("buttons", BUTTONS_VALUES), "triggers_2t" to Pair("triggers_2t", TRIGGERS_VALUES),
+                "fever" to Pair("fever", RESPECT_ORIG_VALUES), "score" to Pair("score", RESPECT_ORIG_VALUES),
+                "speed" to Pair("speed", RESPECT_ORIG_VALUES), "confirm" to Pair("confirm", CONFIRM_VALUES),
+                "scale" to Pair("internal_scale", SCALE_VALUES), "present_filter" to Pair("present_filter", PRESENT_VALUES),
+                "aa" to Pair("aa", AA_VALUES), "high_fps" to Pair("high_fps", HIGH_FPS_VALUES),
+                "high_fps_effects" to Pair("high_fps_effects", HIGH_FPS_FX_VALUES), "bga_smooth" to Pair("bga_smooth", BGA_VALUES),
+                "renderer" to Pair("renderer", RENDERER_VALUES),
+            )
+            savePref {
+                for ((k, pv) in map) {
+                    val v = j.optString(k, "")
+                    if (v in pv.second) putString(pv.first, v)
+                }
+            }
+        } catch (_: Exception) {
+            // damaged: dropped below, so it cannot be tried again at every resume
+        }
+        f.delete()
     }
 
     override fun onDestroy() {

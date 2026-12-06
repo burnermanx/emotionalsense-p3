@@ -132,6 +132,32 @@ check_exit() {
 }
 check_exit
 
+# --- The options dialog (round 50): SELECT on the title opens it, RIGHT twice makes the button symbols Xbox (live) and writes
+# <root>/launcher.json, SELECT closes it. The title must stay (no exit dialog, nothing leaked to the game) and the title's
+# version line must be the CMake project() version without a trailing ".0".
+check_options() {
+    log=$(mktemp)
+    rm -f "$tmp/launcher.json"
+    printf '400:2000:5\n600:0001:6\n680:0020:5\n695:0020:5\n710:0040:5\n760:0001:6\n' > "$wrap/options.script"
+    rc=0
+    EMOTIONALSENSE_BUTTONS=auto EMOTIONALSENSE_SCRIPT="@$wrap/options.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames 900 --renderer null >/dev/null 2>"$log" || rc=$?
+    ok=1
+    [ "$rc" = 0 ] || ok=0
+    [ "$(grep -c 'options: dialog opened' "$log")" = 1 ] || ok=0
+    [ "$(grep -c 'options: dialog closed' "$log")" = 1 ] || ok=0
+    grep -q 'options: button_style = xbox (live, saved)' "$log" || ok=0
+    grep -q '"button_style": "xbox"' "$tmp/launcher.json" || ok=0
+    grep -q 'exit: confirmation opened' "$log" && ok=0
+    grep -q 'title: left' "$log" && ok=0
+    want=$(sed -n 's/^project(emotionalsense VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt" | sed 's/\.0$//')
+    grep -q "^version on the title: $want\$" "$log" || ok=0
+    if [ "$ok" != 1 ]; then echo "FAIL: options dialog (rc=$rc, version '$want')" >&2; grep -E 'options:|title:|version on|exit:' "$log" | tail -8 >&2; rm -f "$log"; return 1; fi
+    rm -f "$log" "$tmp/launcher.json"
+    echo "OK: options dialog: SELECT opens, Xbox symbols written to launcher.json, SELECT closes, the title stays"
+}
+check_options
+
 # --- RecompLauncher pad hint (RL1): `auto` starts from RECOMPLAUNCHER_PAD before a controller is seen; a named
 # style wins over it; no hint = the PlayStation default. The first "buttons: style" line of a short run tells.
 check_pad_hint() {   # hint option expected-style(1 playstation, 2 xbox)
