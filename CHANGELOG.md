@@ -15,6 +15,10 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Added
 
+- Japan disc (round 49, v0.4 step V3): the Japan disc 1.01 (`jp`, ULJM05836) prepares, builds, runs and repaints its menus with the Xbox, Steam Deck and Switch looks.
+  - `game/editions/jp.h` (addresses only) is written by `scripts/edition_study/s13_jp.py` from `us200.h` through the signature match with the PSN build as the reference (same code lineage as JP): every wrap and return address is a unique, by-callee or call-context-checked match (against KR the same table left 13 approximate and 7 for review); the data addresses move by +0x1C08 from KR. By hand: the sound-start stub and the anti-copy format-string range. `es_edition.py` lists `jp` as supported; confirm button: circle, like KR; save `ULJM05836<>`.
+  - `game/editions/jp_glyphs.inc` (26 disc rows, 7 pill boxes), from a texture dump of the JP disc; the pills read L / R as in the PSN build; the JP title has no Yes / No atlas.
+  - `scripts/check_scripts.sh` with `ES_CHECK_EDITION=jp`: every KR route runs unchanged (no `*_jp.script`), including the button-style capture check.
 - Button symbols in every supported edition (round 48b): the Xbox, Steam Deck and Switch looks (and the pill words of SELECT, START, L, R) now repaint the menus of the US disc 1.00 and the US PSN 2.00 as they do the KR's. The glyph rules moved out of `game/hle_djmax.c` into one list per edition (`game/editions/<key>_glyphs.inc`, named by `ES_GLYPH_RULES_INC` in the edition table; numbers only: texture key, size, rectangle, symbol). `kr100_glyphs.inc` is the old table unchanged. The US editions share `us_discs_glyphs.inc` (KR's layouts under other keys, circle and cross traded) and add their pills; in the PSN build the speed pill is another texture that reads L / R. `scripts/find_glyphs.py catalog` takes `--templates <dir>` (a dump of another edition may lack the texture the templates are cut from). The button-style capture check of `scripts/check_scripts.sh`, skipped outside KR, runs in `us100` and `us200`. Measured on 1x captures: the original discs and pill words show up in the PlayStation style (hundreds of hits), 0 in Xbox, Steam Deck and Switch, in both editions.
 - Edition infrastructure (round 47, v0.4 step V1; the KR 1.00 behaves as before, same generated C, same captures, same `es_scores.json`):
   - `game/editions/<key>.h` holds every guest address and struct offset the host uses (18 wrapped functions, globals, return addresses, offsets, the poke paths); only `kr100.h` is filled, the other keys (`kr102`, `jp`, `us100`, `us101`, `us200`) exist empty and the build refuses them. `game/CMakeLists.txt` takes `-DES_EDITION=<key>` (default `kr100`) and makes the `--wrap` list from the `ES_FN_` lines of that table; `game/edition.h` pastes them into `__wrap_`/`__real_` names. The host takes `--edition <key>` and refuses a key other than the one it was built for.
@@ -28,6 +32,10 @@ release notes on GitHub. The technical list under `###` headings stays here.
   - `scripts/check_scripts.sh` runs the routes of one edition (`ES_CHECK_EDITION`, `ES_CHECK_DATA`): the KR addresses of the pokes and polls are moved with the table; the button-style capture checks stay KR-only (the glyph rules are KR's).
   - `check_scripts.sh` takes `scripts/<route>_<edition>.script` when it exists: `speed_play_32t_us200.script` (the PSN mode list reaches 3.2T in two presses, not five).
   - Not yet: the Xbox/Switch button looks do not repaint the US menus (rules need a dump of those builds); `jp`, `kr102`, `us101` are still refused; no selector in the launcher or the Android app (round 50).
+
+### Fixed
+
+- Xbox, Steam Deck and Switch looks on the option screen (KR and US editions; found on the Japan disc in round 49): the letters of the footer buttons (Cancel / OK) lay on their side; the glyph rule had the wrong quarter turn (`rot 3`, now `rot 1`).
 
 ## [0.3.1] - 2026-12-03
 

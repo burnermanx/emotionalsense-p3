@@ -6,7 +6,7 @@ set -eu
 # The game prints nothing by default; every check below reads its log.
 export EMOTIONALSENSE_LOG=1
 root=$(cd "$(dirname "$0")/.." && pwd)
-# ES_CHECK_EDITION=kr100 (default) | us100 | us200: which edition's routes run. kr100 is the data folder itself (work/data or
+# ES_CHECK_EDITION=kr100 (default) | us100 | us200 | jp: which edition's routes run. kr100 is the data folder itself (work/data or
 # ES_CHECK_DATA); another edition lives in <ES_CHECK_DATA>/editions/<key> (the layout es_dev.py --edition writes) and its host is
 # built for it (game/editions/<key>.h): EMOTIONALSENSE_GAME defaults to the build es_dev.py leaves in that folder. Every KR
 # address a route uses (the .data/.bss ones in pokes and polls, the scene machine pointer) is moved to the edition's with the

@@ -95,6 +95,7 @@ as it was (36 rows). Numbers only; no texel of the game is in the repository.
 | kr100 | `kr100_glyphs.inc` | 36 (27 discs, 9 pill boxes) | |
 | us100 | `us100_glyphs.inc` (+ `us_discs_glyphs.inc`) | 27 discs + 7 pill boxes | 9 of the 10 disc atlases have **another key** with KR's layout (the same rectangles); circle and cross trade places in them (the US build confirms with cross); `0fba947c8ba1f2b9` (PLAY MODE SELECT) is the same texture and the same rows |
 | us200 | `us200_glyphs.inc` (+ `us_discs_glyphs.inc`) | the same | the speed pill (list header, pause menu) is the texture `02abb1336968ad36` and its words are **L / R** (the US disc has LB / RB); the word box is the same |
+| jp | `jp_glyphs.inc` | 26 discs + 7 pill boxes | 8 of the 10 disc atlases have another key (the KR rectangles, the JP text widths moved 1 to 5 texels in four of them); `6df8e6862296785d` and `92a108fbcd642f11` are the KR textures; circle and cross are in the KR slots (JP confirms with circle); the two pills of the pause menu and the list header read L / R as in the PSN build (`02abb1336968ad36` is the PSN texture, byte for byte); **no Yes / No atlas** at the JP title (the mode dialog has an arrow there) |
 
 How they were found: a texture dump of each edition (`EMOTIONALSENSE_TEX_DUMP` with the routes of `scripts/dump/`, run on the edition's host with the
 edition's scene pointer in the `.poke` files) and `find_glyphs.py catalog <dump> --templates <dir with the KR strip texture>` (the `--templates` option is new:
@@ -107,6 +108,9 @@ both editions; in Steam Deck and Switch **0** in modes, list, studio, result_c4t
 atlases (`ed12e9999bb448ed`, `c7c29da188b09e7c`), as in KR.
 
 `scripts/check_scripts.sh` runs the button-style capture check (footer colours, panel darkness) in **every** supported edition now.
+
+**JP (round 49).** Texture dump of the JP disc (`scripts/dump/` routes, scene pointer `0xCA72C` in the `.poke` files), `find_glyphs.py catalog --templates` for the discs and `pills` (with the SELECT and speed pill textures of another edition's dump copied beside it as templates: the JP keys differ). Proof by capture (1x, Vulkan, dummy video, every 45 vblanks, the 8 routes modes, menu, option, lounge, list, studio, result_c4t, result_h62; `find_glyphs.py screens` at 0.85): PlayStation style 41 to 449 original discs per route; **Xbox, Steam Deck and Switch: 0** in all 8. Looked at by eye: list (header L / R, footer Studio / Cancel / OK, SELECT pill), PLAY MODE SELECT, option, studio, lounge.
+**A bug found on the way (round 36, fixed in round 49):** the option footer atlas (`3537fbb8378a7b0e` in KR, `ed12e9999bb448ed` in the US editions, `c02f37f2be33abf4` in JP) is stored with its text turned a quarter CCW, and the letters of the Xbox, Steam Deck and Switch looks have to be turned the other way (`rot 1`). The KR and US rows had `rot 3` (never seen on a capture before): the letters lay on their side (A as an inverted V, B as an 8). Captured before and after on the US disc, and after on KR. The title's Yes / No atlas (`66d76c818fc78d8a` / `c7c29da188b09e7c`) keeps `rot 3`: its text is turned the other way (clockwise), but that dialog was not captured in any route, so it is still unverified.
 
 ### The catalogue (`scripts/find_glyphs.py`)
 

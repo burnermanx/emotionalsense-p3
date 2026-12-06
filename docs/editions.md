@@ -480,3 +480,39 @@ the other styles use the KR route (3 presses = 4.2T) unchanged. The button-style
 Capture comparison on KR (the 8 comparison routes of round 47 with the round 48 host): identical md5 for all captures and `es_scores.json`,
 except 3 captures of `mode_42t` (frames 1400, 2000, 2300) in the run made while other work was using the machine; run alone, twice, they
 are identical to round 47. Timing under load can move those frames (the route's menu animation is time-driven).
+
+## 13. Japan disc 1.01 (`jp`) (round 49, V3)
+
+`jp` (ULJM05836, DISC_VERSION 1.01, APP_VER 01.00) is supported: the launcher prepares it, the host is built for it, the routes of
+`check_scripts.sh` run on it and the button styles repaint its menus.
+
+### 13.1 The table
+
+`game/editions/jp.h` is written by `scripts/edition_study/s13_jp.py`: it takes every address of `us200.h` (the PSN build, same code lineage
+as JP, section 2) and maps it to the JP executable with the signature match of `s3_match.py` run with **us200 as the reference** instead of
+KR. Against the PSN the match is nearly complete, where against KR it left 13 approximate and 7 for review:
+
+- Functions (us200 to JP): 2221 unique, 114 by callees, 494 in link order, 196 similar, 79 bracketed, 133 without a match. Of the 18
+  wraps, 14 are unique, 2 are told apart by callees (`ES_FN_PLAY_MARK`, `ES_FN_GET_SCORE`), 1 is `ES_FN_JUDGE_INIT` (similar 1.0: only the
+  relocated immediates differ) and 1 is `ES_FN_SOUND_START_B` (by hand, below). Of the 29 code addresses, 26 are unique and 3 similar
+  (`ES_RA_LIST_L` and `_R`: 0.987; `ES_RA_SCORE_PANEL`: loose words identical); **26 of the 27 return addresses keep the call context**
+  (the `jal` two words before calls the JP counterpart of the same wrapped function, in the KR order); the 27th is `ES_RA_ITEM_MSG_C`,
+  KR's +4 value (below).
+- The data addresses (11 matched, the two UMD format-string bounds by hand) move together by **+0x840 from the PSN build, +0x1C08 from KR** (one shift, as measured in section 2); each is a unique vote of its references
+  (`ES_STYLE_BYTE` 54 of 64, the rest stray; `ES_MODE_TABLE` by the shift of 78 nearby references).
+- Offsets (`ES_O_*`) are the same as in KR (match, section 2), and the poke paths use the JP scene pointer (`0xCA72C`).
+- By hand: `ES_FN_SOUND_START_B` is `0x78150`, the jal target of the call site that corresponds to PSN `0x1F738` (the match's order pick,
+  `0x78148`, is the neighbouring stub; the function only traces). `ES_FN_MESSAGE` is the PSN function with the sixth argument (unique
+  match). `ES_UMD_FMT_LO/HI` (`0xBB5E8`..`0xBB8E8`) is the KR block of the check's format strings (0xB9A00..0xB9D00) found in JP by its
+  first string; the span is the same `0x300`.
+- `ES_RA_ITEM_MSG_C` keeps the +4 of the KR value in every edition (section 12.1).
+- `ES_SCENE_WORD` (`0x0805E874`) is the fallback label of the host's `scene` poll, as in the US editions; the routes poll that word and
+  reach gameplay, so the label is right here too.
+
+### 13.2 What runs
+
+- Anti-copy: present (the check function is the KR's bytes); `disc_lba.txt` carries the JP disc's four LBAs (DATA.TPA 54496, STREAMI.TPA
+  431824, STREAMS.TPA 151744, STREAMV.TPA 465664), written by the prepare steps like in section 12.3.
+- Confirm button: **circle**, like KR (`ES_NATIVE_CONFIRM_CROSS 0`): a route that presses circle at the title advances with no swap.
+- Save: `ms/PSP/SAVEDATA/ULJM05836<>/SD.BIN`; the KR save copied there is accepted (unlocks, speed and scores work).
+- Routes: every KR route runs unchanged (no `*_jp.script` variant was needed: the mode list and the cursor positions are KR's).
