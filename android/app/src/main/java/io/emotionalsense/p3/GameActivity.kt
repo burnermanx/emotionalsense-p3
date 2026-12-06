@@ -140,7 +140,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val data = java.io.File(filesDir, "textures-disabled").absolutePath         // dump the originals, never a pack
         mapOf(
             "EMOTIONALSENSE_CONFIRM" to "circle", "EMOTIONALSENSE_POLL" to "scene", "EMOTIONALSENSE_CLOCK" to "virtual",
-            "EMOTIONALSENSE_TEX_PACK" to data, "EMOTIONALSENSE_UPDATE" to "1", "EMOTIONALSENSE_CRASH" to "0",
+            "EMOTIONALSENSE_TEX_PACK" to data, "EMOTIONALSENSE_CRASH" to "0",
             "SDL_AUDIODRIVER" to "dummy", "SDL_VIDEODRIVER" to "dummy",
             "EMOTIONALSENSE_TEX_DUMP" to out,
             "EMOTIONALSENSE_SCRIPT" to "@" + (intent?.getStringExtra(EXTRA_DUMP_SCRIPT) ?: ""),

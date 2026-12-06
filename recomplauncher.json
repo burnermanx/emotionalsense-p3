@@ -274,15 +274,6 @@
         { "label": "Software", "set": { "renderer": "\"software\"" } }
       ],
       "defaults": { "renderer": "\"auto\"" }
-    },
-    {
-      "id": "update", "label": "Data update 1.02", "group": "Advanced",
-      "help": "Uses the 1.02 data update when you installed it from the EmotionalSense-P3 window.",
-      "choices": [
-        { "label": "On", "set": { "update": "true" } },
-        { "label": "Off", "set": { "update": "false" } }
-      ],
-      "defaults": { "update": "true" }
     }
   ],
   "folders": {

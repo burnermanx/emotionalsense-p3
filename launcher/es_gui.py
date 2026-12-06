@@ -89,7 +89,7 @@ OPTION_TABS = (
                "bga_smooth", "renderer")),
     ("textures", ("texpack", "texpack_model", "tex_upscale")),
     ("controls", ("confirm", "button_style", "triggers_2t", "key_trim")),
-    ("rules", ("speed", "score", "fever", "unlock", "unlock_items", "update")),
+    ("rules", ("speed", "score", "fever", "unlock", "unlock_items")),
     ("general", ("language", "restore")),
 )
 
@@ -106,6 +106,7 @@ class Ui:
         es_chd.configure(kit)
         self.cfg = es_main.load_config(data)
         es_i18n.set_language(self.cfg["language"])
+        self.edition = es_main.last_edition(data, self.cfg, kit)    # the edition played last, when still prepared (round 51; the picker is 51b)
         self.screen = "setup"
         self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0}
         self.tab = 0                        # options tab (index in OPTION_TABS)
@@ -293,10 +294,13 @@ class Ui:
         self.dirty = True
         return "folder"
 
+    def edata(self) -> Path:
+        return es_edition.edition_dir(self.data, self.edition)
+
     def es_prepare_ready(self) -> bool:
         try:
             return self.es_prepare.Preparer(self.es_prepare.PrepareOptions(
-                iso=Path("."), data_dir=self.data, kit_dir=self.kit)).is_prepared()
+                iso=Path("."), data_dir=self.edata(), kit_dir=self.kit, edition=self.edition, root=self.data)).is_prepared()
         except Exception:               # noqa: BLE001
             return False
 
@@ -371,7 +375,6 @@ class Ui:
             ("speed", t("options.speed"), t("options.speed." + str(c.get("speed", "respect")))),
             ("triggers_2t", t("options.triggers"), t("options.triggers." + str(c.get("triggers_2t", "stick")))),
             ("bga_smooth", t("options.bga"), t("options.bga." + str(c.get("bga_smooth", "0")))),
-            ("update", t("options.update"), self.update_label()),
             ("renderer", t("options.renderer"), t("options.auto") if c["renderer"] == "auto" else c["renderer"]),
             ("restore", t("options.restore"), ""),
         ]
@@ -403,12 +406,6 @@ class Ui:
             return t("options.texpack.new", state=state, count=n)
         c = es_texpack.convert_count(self.data)
         return t("options.texpack.convert", state=state, count=c) if c else state
-
-    def update_label(self) -> str:
-        n = self.es_prepare.update_status(self.data)
-        if not n:
-            return t("options.update.none")
-        return t("options.update.on" if self.cfg.get("update", True) else "options.update.off", count=n)
 
     def _tab_bar(self, img, y=140):
         """The tab names with the shoulder/trigger symbols of the controller in use at both ends."""
@@ -479,9 +476,7 @@ class Ui:
                 else t("options.hint_texpack", size=self._tp().download_size_mb(es_texpack_model(self.cfg)),
                        minutes=self._tp().estimate_minutes(es_texpack_model(self.cfg))) if key == "texpack"
                 else t("options.hint_texpack_model") if key == "texpack_model"
-                else t("options.hint_update") if key == "update" else t("options.hint_save"))
-        if self.message and key == "update":
-            hint = self.message
+                else t("options.hint_save"))
         # three lines of 15 px fit between the last row and the footer (the hints of Fever, Scoring and Speed
         # end with "in MISSION the Original rules apply")
         for j, ln in enumerate(self.wrap(hint, 15, 860)[:3]):
@@ -724,18 +719,6 @@ class Ui:
             c[key] = cyc(list(self.es_main.VRR_VALUES), str(c.get(key, "auto")))
         elif key == "bga_smooth":
             c["bga_smooth"] = cyc(list(self.es_main.BGA_VALUES), str(c.get("bga_smooth", "0")))
-        elif key == "update":
-            from es_pipeline import PipelineError
-            self.message = ""
-            if d < 0:
-                self.es_prepare.remove_update(self.data)
-            else:
-                p = host.ask_dir()
-                if p:
-                    try:
-                        self.message = t("update.installed", count=self.es_prepare.install_update(self.data, Path(p)))
-                    except PipelineError as e:
-                        self.message = str(e)
         elif key == "renderer":
             c["renderer"] = cyc(RENDERERS, c["renderer"])
         elif key == "restore":
@@ -925,7 +908,7 @@ class App:
             title=t("welcome.browse"), filetypes=[("ISO / CHD / CSO", "*.iso *.ISO *.chd *.CHD *.cso *.CSO"), ("*", "*")]))
 
     def ask_dir(self):
-        return self._modal(lambda: self.fd.askdirectory(title=t("options.update")))
+        return self._modal(lambda: self.fd.askdirectory(title=t("welcome.update")))
 
     def quit(self):
         if self.ui.running and self.ui.running.poll() is None:
@@ -981,11 +964,13 @@ class App:
 
     def launch(self):
         ui = self.ui
-        prep = ui.es_prepare.Preparer(ui.es_prepare.PrepareOptions(iso=Path("."), data_dir=ui.data, kit_dir=ui.kit))
+        prep = ui.es_prepare.Preparer(ui.es_prepare.PrepareOptions(iso=Path("."), data_dir=ui.edata(), kit_dir=ui.kit,
+                                                                     edition=ui.edition, root=ui.data))
         if not prep.is_prepared():
             ui.message = t("main.game_missing")
             return
-        cmd, env = ui.es_main.game_command(prep.game_exe(), ui.data, ui.cfg)
+        ui.es_main.remember_edition(ui.data, ui.cfg, ui.edition)
+        cmd, env = ui.es_main.game_command(prep.game_exe(), ui.data, ui.cfg, edition=ui.edition)
         env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the game's options dialog offers "Open the launcher" (exit code 75)
         self.crashes_before = set(ui.es_main.crash_reports(ui.data))
         self.game_started = time.time()

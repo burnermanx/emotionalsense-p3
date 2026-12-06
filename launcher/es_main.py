@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import time
+from typing import Optional
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -50,7 +51,8 @@ CONFIG_DEFAULTS = {
     "triggers_2t": "stick",   # LT/RT in 3.2T, 4.2T and 6.2T songs: stick (the side notes) or lr (L/R, the speed)
     "start_mode": "last",     # start in: last (remembered by the game), window, fullscreen (borderless)
     "bga_smooth": "0",        # background video: 0 (as the game draws it) or blend
-    "update": True,           # use <data>/update/DATA.TPA when it exists
+    "edition": "auto",        # the edition played last (kr100, kr102, jp, us100, us101, us200); auto = KR 1.00 (round 51)
+    "update_notice": False,   # the one-time note that the 1.02 mix (<data>/update/) is gone and became the kr102 edition
 }
 
 REFRESH_VALUES = ("native", "auto", "60", "120")
@@ -92,6 +94,40 @@ def load_config(data: Path) -> dict:
 
 
 GAME_EXIT_OPEN_LAUNCHER = 75    # the game's exit code for "Abrir o launcher" in its options dialog (game/exit_dialog.c, docs/options-dialog.md)
+
+
+def last_edition(data: Path, cfg: dict, kit: Path) -> str:
+    """The edition the app opens: the one played last (launcher.json `edition`) when it is still prepared, else KR 1.00
+    (what `auto` meant before the editions)."""
+    import es_prepare
+    key = str(cfg.get("edition", "auto"))
+    if key != es_edition.DEFAULT and key in es_edition.EDITIONS and es_edition.EDITIONS[key].supported:
+        try:
+            if es_prepare.Preparer(es_prepare.PrepareOptions(
+                    iso=Path("."), data_dir=es_edition.edition_dir(data, key), kit_dir=kit, edition=key, root=data)).is_prepared():
+                return key
+        except Exception:                                   # noqa: BLE001  a damaged folder must not stop the app
+            pass
+    return es_edition.DEFAULT
+
+
+def remember_edition(data: Path, cfg: dict, key: str) -> None:
+    """Record `key` as the edition played last, keeping what the game's options dialog wrote since the last read."""
+    reload_config(data, cfg)
+    if cfg.get("edition") != key:
+        cfg["edition"] = key
+        save_config(data, cfg)
+
+
+def update_notice(data: Path, cfg: dict) -> Optional[str]:
+    """The one-time text for a player who had the old 1.02 mix (<data>/update/DATA.TPA): the update is now the kr102
+    edition, prepared from its PBOOT.PBP. None when there is nothing to say or it was said. The folder is never deleted."""
+    import es_prepare
+    if cfg.get("update_notice") or es_prepare.old_update_dir(data) is None:
+        return None
+    cfg["update_notice"] = True
+    save_config(data, cfg)
+    return t("update.moved", path=str(data / "update"))
 
 
 def startup_action(ready: bool, back_to_launcher: bool = False) -> str:
@@ -242,7 +278,6 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
     # The game's own prompts (exit confirmation) follow the launcher language.
     env["EMOTIONALSENSE_LANG"] = es_i18n.language()
     env["EMOTIONALSENSE_BGA_SMOOTH"] = "blend" if str(cfg.get("bga_smooth", "0")) == "blend" else "0"
-    env["EMOTIONALSENSE_UPDATE"] = "1" if cfg.get("update", True) else "0"
     env["EMOTIONALSENSE_UNLOCK"] = "1" if cfg.get("unlock", True) else "0"
     env["EMOTIONALSENSE_UNLOCK_ITEMS"] = "1" if cfg.get("unlock_items", True) else "0"
     if cfg.get("key_trim", "default") != "default":
@@ -453,16 +488,19 @@ def main(argv=None) -> int:
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--gui-smoke", action="store_true", help="open the window briefly, press keys, exit")
     ap.add_argument("--data", type=Path)
-    ap.add_argument("--edition", default=es_edition.DEFAULT, metavar="KEY",
+    ap.add_argument("--edition", default=None, metavar="KEY",
                     help="which edition's folder to prepare or run (kr100, kr102, jp, us100, us101, us200); "
-                         "kr100 is the data folder itself, the others live in <data>/editions/<key>")
+                         "kr100 is the data folder itself, the others live in <data>/editions/<key>. Default: kr100 "
+                         "to prepare, the edition played last to run")
     ap.add_argument("--kit", type=Path)
     ap.add_argument("--lang", default=None)
     ap.add_argument("--confirm", choices=CONFIRM_VALUES, default="",
                     help="which button confirms in the game's menus (default: the saved option; auto follows the language)")
-    ap.add_argument("--update", type=Path, metavar="FOLDER",
-                    help="install the optional 1.02 data update (the folder that holds PSP/GAME/ULKS46236/DATA.TPA)")
-    ap.add_argument("--remove-update", action="store_true", help="remove the installed data update")
+    ap.add_argument("--update", type=Path, metavar="PBOOT",
+                    help="prepare an update as its own edition (kr102, us101): the PBOOT.PBP, or the folder that holds PSP/GAME/<ID>/PBOOT.PBP "
+                         "and DATA.TPA; its base edition (kr100, us100) must be prepared first")
+    ap.add_argument("--remove-update", action="store_true",
+                    help="with --edition kr102 or us101: remove the update edition's game, code and files (saves and scores stay)")
     ap.add_argument("--build-textures", action="store_true", help="build the AI texture pack from your disc (downloads the tools, about 120 MB), or, if it exists, add the textures the game queued")
     ap.add_argument("--migrate-legacy", action="store_true",
                     help="copy (never move) data of older versions from their old folders into the data folder")
@@ -489,6 +527,9 @@ def main(argv=None) -> int:
     refuse_real_data(data)
     cfg = load_config(data)
     es_i18n.set_language(a.lang or cfg["language"])
+    kit = a.kit or es_prepare.default_kit()
+    if a.edition is None:       # no edition asked: running opens the one played last, everything else is KR 1.00
+        a.edition = last_edition(data, cfg, kit) if a.run and not a.prepare and not a.update else es_edition.DEFAULT
     try:
         es_edition.check_key(a.edition)
     except es_edition.EditionError as e:
@@ -513,7 +554,6 @@ def main(argv=None) -> int:
         n = es_portable.migrate(old, data, log=vlog)
         print(t("portable.migrated", count=n, path=old))
         return 0
-    kit = a.kit or es_prepare.default_kit()
     import es_chd
     es_chd.configure(kit)
 
@@ -541,25 +581,36 @@ def main(argv=None) -> int:
             return 1
     if a.build_textures and not a.prepare:      # with --prepare it runs after the preparation, below
         return _build_textures(data, kit, cfg, a)
-    if a.update or a.remove_update:
-        from es_pipeline import PipelineError
-        if a.remove_update:
-            es_prepare.remove_update(data)
-            print(t("update.removed"))
-            return 0
-        try:
-            n = es_prepare.install_update(data, a.update)
-        except PipelineError as e:
-            print(str(e), file=sys.stderr)
+    if a.remove_update:
+        if not es_edition.is_update(a.edition):
+            print(t("update.remove_which"), file=sys.stderr)
             return 1
-        print(t("update.installed", count=n))
+        gone = es_prepare.remove_update_edition(edata)
+        print(t("update.removed", edition=a.edition, count=len(gone)))
         return 0
+    if a.update:
+        from es_pipeline import PipelineError
+        try:
+            pb = es_prepare.find_pboot(a.update)
+            e = es_prepare.update_edition(pb)
+        except PipelineError as ex:
+            print(str(ex), file=sys.stderr)
+            return 1
+        if a.edition not in (es_edition.DEFAULT, e.key):     # --edition names the update edition too, but only the right one
+            print(t("err.edition_mismatch", found=e.key, edition=a.edition), file=sys.stderr)
+            return 1
+        a.edition, a.prepare, a.iso = e.key, True, None
+        edata = es_edition.edition_dir(data, e.key)
+        a.update = pb
+    note = update_notice(data, cfg)
+    if note:
+        print(note, file=sys.stderr)
     if a.prepare or a.run:
         both = a.prepare and a.build_textures
         lines = ProgressLines(lo=0.0, hi=0.5 if both else 1.0) if a.progress_lines and a.prepare else None
         prep = es_prepare.Preparer(es_prepare.PrepareOptions(
             iso=a.iso or Path("."), data_dir=edata, kit_dir=kit, jobs=a.jobs, force=a.force,
-            edition=a.edition),
+            edition=a.edition, update_src=a.update, root=data),
             log=vlog,
             progress=lines.progress if lines else
             (lambda f, s: print(f"\r{f * 100:5.1f}%", end="", file=sys.stderr, flush=True)) if a.verbose
@@ -575,7 +626,7 @@ def main(argv=None) -> int:
                 if prep.is_prepared():
                     vlog(t("cli.prepared", path=prep.game_exe()))
                     return textures()
-                if es_prepare.data_ready(edata, a.edition):          # the disc is already extracted here: no image needed
+                if es_edition.is_update(a.edition) or es_prepare.data_ready(edata, a.edition):   # an update, or the disc is already extracted here: no image needed
                     prep.o.iso = None
                 else:
                     import es_portable
@@ -593,6 +644,10 @@ def main(argv=None) -> int:
                 print(("\n" if a.verbose else "") + t("prepare.failed", error=str(e)), file=sys.stderr)
                 return 1
             vlog(f"\n{t('cli.prepared', path=exe)} ({time.time() - t0:.0f} s)")
+            if es_edition.is_update(a.edition):
+                saved = es_prepare.copy_base_save(data, es_edition.EDITIONS[a.edition])
+                if saved:
+                    print(t("update.save_copied", edition=a.edition, base=es_edition.EDITIONS[a.edition].base), file=sys.stderr)
             if both:
                 rc = textures()
                 if rc:
@@ -604,6 +659,7 @@ def main(argv=None) -> int:
                 print(t("cli.not_prepared"), file=sys.stderr)
                 return 2
             cmd, env = game_command(prep.game_exe(), data, cfg, a.game_args, a.confirm, a.verbose, a.edition)
+            remember_edition(data, cfg, a.edition)
             t_start = time.time()
             p = spawn_game(cmd, env, data, a.sync_log)
             code = p.wait()

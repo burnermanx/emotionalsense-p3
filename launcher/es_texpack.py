@@ -526,9 +526,6 @@ def scratch_data(data: Path, scratch: Path, ms: Optional[Path] = None) -> Path:
         shutil.copytree(ms, scratch / "ms")
     else:
         (scratch / "ms").mkdir()
-    for extra in ("update",):                       # the 1.02 data update, when installed
-        if (data / extra).exists():
-            _link_dir(data / extra, scratch / extra)
     return scratch
 
 
@@ -539,7 +536,6 @@ def _run_game(game_exe: Path, scratch: Path, data: Path, cfg: dict, env_extra: d
     env.update({
         "EMOTIONALSENSE_CONFIRM": "circle", "EMOTIONALSENSE_POLL": "scene", "EMOTIONALSENSE_CLOCK": "virtual",
         "EMOTIONALSENSE_TEX_PACK": str(data / DISABLED_DIR),            # dump the originals
-        "EMOTIONALSENSE_UPDATE": "1" if cfg.get("update", True) else "0",
         "EMOTIONALSENSE_CRASH": "0", "SDL_AUDIODRIVER": "dummy", "SDL_VIDEODRIVER": "dummy",
     })
     env.update(env_extra)

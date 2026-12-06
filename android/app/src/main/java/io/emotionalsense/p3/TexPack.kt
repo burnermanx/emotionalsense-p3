@@ -124,7 +124,7 @@ object TexPack {
     private fun makeScratch(c: Context, scratch: File, ms: File?): File {
         rmScratch(scratch)
         scratch.mkdirs()
-        for (n in listOf("disc", "module", "update")) {
+        for (n in listOf("disc", "module")) {
             val src = File(c.filesDir, n)
             if (src.exists()) Files.createSymbolicLink(File(scratch, n).toPath(), src.toPath())
         }

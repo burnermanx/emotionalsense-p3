@@ -18,16 +18,14 @@ class Edition(unittest.TestCase):
         for e in es_edition.EDITIONS.values():
             self.assertEqual(es_edition.identify(sfo(e.disc_id, e.disc_version, e.app_ver)), e)
 
-    def test_kr100_us100_us200_jp_are_supported_and_the_rest_is_refused(self):
+    def test_every_edition_is_supported_and_an_unknown_one_is_refused(self):
         self.assertEqual(es_edition.require_supported(sfo("ULKS46236", "1.08", "01.00")).key, "kr100")
         self.assertEqual(es_edition.require_supported(sfo("ULUS10538", "1.01", "01.00")).key, "us100")
         self.assertEqual(es_edition.require_supported(sfo("ULUS10538", "2.00", "02.00")).key, "us200")
         self.assertEqual(es_edition.require_supported(sfo("ULJM05836", "1.01", "01.00")).key, "jp")
+        self.assertEqual(es_edition.require_supported(sfo("ULKS46236", "1.01", "01.02")).key, "kr102")
+        self.assertEqual(es_edition.require_supported(sfo("ULUS10538", "1.00", "01.01")).key, "us101")
         es_i18n.set_language("en")
-        for s in (sfo("ULUS10538", "1.00", "01.01"), sfo("ULKS46236", "1.01", "01.02")):
-            with self.assertRaises(es_edition.EditionError) as c:
-                es_edition.require_supported(s)
-            self.assertIn("not supported yet", str(c.exception))
         with self.assertRaises(es_edition.EditionError) as c:
             es_edition.require_supported(sfo("ULKS46236", "9.99", "09.99"))
         self.assertIn("does not know", str(c.exception).replace("not a version of DJMAX Portable 3 the launcher knows", "does not know"))
@@ -86,6 +84,13 @@ class Edition(unittest.TestCase):
         for key, e in es_edition.EDITIONS.items():     # the supported editions have a table the kit can build
             if e.supported:
                 self.assertIn(key, ed)
+
+    def test_the_updates_run_on_their_own_base_edition(self):
+        self.assertEqual({k: e.base for k, e in es_edition.EDITIONS.items() if e.base}, {"kr102": "kr100", "us101": "us100"})
+        self.assertTrue(es_edition.is_update("kr102") and not es_edition.is_update("us200"))
+        for k in ("kr102", "us101"):    # the host table names the disc's edition (psp_io_set_disc_root)
+            t = (Path(__file__).resolve().parents[2] / "game" / "editions" / f"{k}.h").read_text()
+            self.assertIn(f'#define ES_DISC_EDITION "{es_edition.EDITIONS[k].base}"', t)
 
     def test_the_three_disc_ids(self):
         self.assertEqual(es_edition.DISC_IDS, ("ULJM05836", "ULKS46236", "ULUS10538"))
