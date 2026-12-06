@@ -22,7 +22,7 @@ else()
     pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavcodec libavutil)
 endif()
 
-set(_game_srcs host.c crash.c app_icon.c update_overlay.c exit_dialog.c exit_text.c opt_text.c opt_json.c hle_djmax.c guest_patches.c buttons.c score.c speed.c hfps.c speed_glyphs.c at3_dec.c avc_dec.c avc_csc.c ${gen_srcs})
+set(_game_srcs host.c crash.c app_icon.c exit_dialog.c exit_text.c opt_text.c opt_json.c hle_djmax.c guest_patches.c buttons.c score.c speed.c hfps.c speed_glyphs.c at3_dec.c avc_dec.c avc_csc.c ${gen_srcs})
 if(ANDROID)
     add_library(emotionalsense SHARED ${_game_srcs})
     set_target_properties(emotionalsense PROPERTIES OUTPUT_NAME "emotionalsense_game")

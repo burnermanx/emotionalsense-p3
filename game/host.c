@@ -55,7 +55,6 @@ Java_io_emotionalsense_p3_GameActivity_nativeSetTouchState(
 #include "app_icon.h"
 #include "crash.h"
 #include "crash_scrub.h"
-#include "update_overlay.h"
 #include "host_compat.h"
 #include "version.h"
 
@@ -563,6 +562,8 @@ int main(int argc, char **argv) {
         es_opt_seed("start_mode", fs && !strcmp(fs, "1") ? "fullscreen" : fs && !strcmp(fs, "0") ? "window" : "last");
     }
     /* kr100 is the data folder itself (the player's files stay where they are); the others live in <data>/editions/<key> */
+    static char data_root[1024];
+    snprintf(data_root, sizeof data_root, "%s", data);
     if (strcmp(edition, "kr100")) {
         size_t n = strlen(data);
         snprintf(data + n, sizeof data - n, "/editions/%s", edition);
@@ -646,14 +647,16 @@ int main(int argc, char **argv) {
     }
     psp_io_set_root(data);           /* disc0:/ -> <data>/disc, ms0:/ -> <data>/ms */
     djmax_write_glyph_keys(data);
-    {   /* Optional 1.02 data update: <data>/update/DATA.TPA; EMOTIONALSENSE_UPDATE=0 turns it off. */
-        const char *u = getenv("EMOTIONALSENSE_UPDATE");
-        static char combined[1200];
-        if (!(u && !strcmp(u, "0")) && es_update_prepare(data, combined, sizeof combined) == 1) {
-            psp_io_set_overlay("disc0:/PSP_GAME/INSDIR/DATA.TPA", combined);
-            psp_out("data: update 1.02 overlay active\n");
-        }
+#ifdef ES_DISC_EDITION
+    {   /* An update edition (kr102, us101): the disc is the base edition's, kept once; the update's DATA.TPA and PBOOT.PBP sit under
+         * <data>/ms/PSP/GAME/<DISC_ID>/ like on a memory stick, where the new code finds them by itself (docs/editions.md section 14). */
+        static char disc_root[1200];
+        if (strcmp(ES_DISC_EDITION, "kr100")) snprintf(disc_root, sizeof disc_root, "%s/editions/%s", data_root, ES_DISC_EDITION);
+        else snprintf(disc_root, sizeof disc_root, "%s", data_root);
+        psp_io_set_disc_root(disc_root);
+        psp_out("disc: %s\n", disc_root);
     }
+#endif
     psp_recomp_register();
     /* The scene word, so the audio trace can tell a gameplay underrun from a
      * scene-change one. */

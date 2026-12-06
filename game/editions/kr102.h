@@ -4,6 +4,7 @@
 
 
 #define ES_EDITION_KEY "kr102"
+#define ES_DISC_EDITION "kr100"   /* the disc is the KR 1.00 disc's (docs/editions.md section 14) */
 
 /* The glyph rules of the button styles (Xbox, Steam Deck, Switch): a list of psp_glyph_rule rows, included by game/hle_djmax.c */
 #define ES_GLYPH_RULES_INC "editions/kr100_glyphs.inc"

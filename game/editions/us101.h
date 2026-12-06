@@ -4,6 +4,7 @@
 
 
 #define ES_EDITION_KEY "us101"
+#define ES_DISC_EDITION "us100"   /* the disc is the US 1.00 disc's (docs/editions.md section 14) */
 
 /* The glyph rules of the button styles (Xbox, Steam Deck, Switch): a list of psp_glyph_rule rows, included by game/hle_djmax.c */
 #define ES_GLYPH_RULES_INC "editions/us100_glyphs.inc"
