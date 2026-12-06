@@ -84,6 +84,30 @@ over the screen. A rule that draws a letter there would tint them. `glyph_fill` 
 span up to 6 texels, 20 pixels or more on screen, inside a rule rectangle) and gives it the unrepainted copy of the texture (cache variant `gv` 2).
 `scripts/check_scripts.sh` samples the panel (Xbox, and PlayStation with the confirm swap) and fails if it is not dark.
 
+### Rules per edition (round 48b)
+
+The rules are the edition's, not one table for all: `game/editions/<key>_glyphs.inc` is a list of rows (`psp_glyph_rule`: key, size, rectangle,
+symbol, `rot`), named by `ES_GLYPH_RULES_INC` in the edition's table and included by `game/hle_djmax.c`. `kr100_glyphs.inc` is the old table moved
+as it was (36 rows). Numbers only; no texel of the game is in the repository.
+
+| Edition | File | Rows | What differs from KR |
+|---|---|---|---|
+| kr100 | `kr100_glyphs.inc` | 36 (27 discs, 9 pill boxes) | |
+| us100 | `us100_glyphs.inc` (+ `us_discs_glyphs.inc`) | 27 discs + 7 pill boxes | 9 of the 10 disc atlases have **another key** with KR's layout (the same rectangles); circle and cross trade places in them (the US build confirms with cross); `0fba947c8ba1f2b9` (PLAY MODE SELECT) is the same texture and the same rows |
+| us200 | `us200_glyphs.inc` (+ `us_discs_glyphs.inc`) | the same | the speed pill (list header, pause menu) is the texture `02abb1336968ad36` and its words are **L / R** (the US disc has LB / RB); the word box is the same |
+
+How they were found: a texture dump of each edition (`EMOTIONALSENSE_TEX_DUMP` with the routes of `scripts/dump/`, run on the edition's host with the
+edition's scene pointer in the `.poke` files) and `find_glyphs.py catalog <dump> --templates <dir with the KR strip texture>` (the `--templates` option is new:
+a dump of another edition may not hold the texture the templates are cut from). The rows are the KR rectangles with the symbol the US art holds there
+(the nearest hit within 3 texels; the hits sit 1 texel off the KR rows because the template is cut 1 texel lower, as in KR). The US disc and the PSN
+dumps give the same disc hits in the same places (`us100` and `us200` share the disc rows). Proof by capture (1x, Vulkan, dummy video, every 45 vblanks of
+the routes modes, menu, option, lounge, list, studio, result_c4t, result_h62; `find_glyphs.py screens` at 0.85 and `pillscreens`): in the PlayStation
+style the original discs are found 57 to 447 times per route (and 106 pill words in the list route); in Xbox, with circle confirming, **0** in
+both editions; in Steam Deck and Switch **0** in modes, list, studio, result_c4t, option and lounge. Not seen on any capture: the two stored-turned
+atlases (`ed12e9999bb448ed`, `c7c29da188b09e7c`), as in KR.
+
+`scripts/check_scripts.sh` runs the button-style capture check (footer colours, panel darkness) in **every** supported edition now.
+
 ### The catalogue (`scripts/find_glyphs.py`)
 
 Template matching of the four disc symbols over the texture dump of every route in `scripts/dump/` (276 textures) found **27 discs in 10 textures**:

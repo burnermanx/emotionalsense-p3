@@ -490,11 +490,8 @@ check_first_play_notice
 
 # --- B: button style. The PLAY MODE SELECT footer (No / Yes) is repainted: Xbox letters are green (A) and red (B); the PlayStation
 # footer has no such colours. Needs PIL and Vulkan (skipped otherwise).
-# The glyph rules (game/hle_djmax.c) are KR's: a US dump shows 3 of their 14 textures and the footer glyphs come from other atlases, so
-# the check is KR-only until the other editions get rules of their own (docs/editions.md, section 12).
-if [ "$ed" != kr100 ]; then
-    echo "SKIP: button style capture (the glyph rules are the KR ones; $ed has none yet)"
-elif python3 -c "import PIL" 2>/dev/null && [ "${ES_CHECK_NO_VULKAN:-0}" != 1 ]; then
+# The glyph rules are the edition's (game/editions/<key>_glyphs.inc, round 48b), so the check runs in every supported edition.
+if python3 -c "import PIL" 2>/dev/null && [ "${ES_CHECK_NO_VULKAN:-0}" != 1 ]; then
     footer_colors() {   # style -> "green red" pixel counts of the footer, 480x272 capture at vblank 1000 of the modes route
         sdata=$(fresh_data); shots=$(mktemp -d)
         EMOTIONALSENSE_BUTTONS=$1 EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_CLOCK=virtual EMOTIONALSENSE_SHOT=1000 EMOTIONALSENSE_SHOT_DIR="$shots" \

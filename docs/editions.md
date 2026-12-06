@@ -447,10 +447,10 @@ the other way round it stays on the title). `ES_NATIVE_CONFIRM_CROSS` (0, 1, 1) 
 and swaps circle and cross on the pad value when it differs from the edition's; the exit dialog's confirm and cancel are the game's own
 (after the swap). The default `auto` (locale) still means "cross confirms unless the system is Japanese or Korean": in the US builds that is no
 swap. The prompts the game draws (O / X sprites) are the edition's own art.
-**Button style (Xbox, Switch, ...):** the glyph rules in `game/hle_djmax.c` are KR's. A dump of the US build shows 3 of their 14 textures; the
-"Yes / No" footer of PLAY MODE SELECT comes from another atlas (cross on the left, circle on the right), so the Xbox and Switch looks do not
-repaint the US menus yet (the PlayStation look is the game's own art). Rules for the US builds need a dump of those builds and
-`scripts/find_glyphs.py`; the button-style capture check is skipped for them.
+**Button style (Xbox, Steam Deck, Switch):** the glyph rules are per edition now (round 48b; `game/editions/<key>_glyphs.inc`, see `docs/buttons.md`).
+The round 48 reading did not hold: the US atlases are KR layouts under other keys, and
+the "Yes / No" footer is the same texture as KR's (`0fba947c8ba1f2b9`), repainted by the same two rows. All 10 disc atlases and the pills were found
+in `us100` and `us200`; in the PSN build the speed pill (`02abb1336968ad36`) reads L / R instead of LB / RB.
 
 ### 12.3 Disc layout (anti-copy)
 
@@ -474,7 +474,7 @@ with the edition layout, and the poll label of the scene stays `0x0805E874`. The
 Variants: `rt` in `check_scripts.sh` takes `scripts/<route>_<edition>.script` when it exists. `speed_play_32t_us200.script` is the only one:
 in the PSN build the KR route's five presses of the mode list land on 6T (the song then has 7 steps instead of 5), and two presses reach
 3.2T (captured: the three-lane highlight). Why the list differs from the KR / US disc one was not isolated beyond that;
-the other styles use the KR route (3 presses = 4.2T) unchanged. The Xbox/Switch button-style capture check is skipped for the US builds
+the other styles use the KR route (3 presses = 4.2T) unchanged. The button-style capture check runs in the US builds too (round 48b)
 (section 12.2). `speed in px/s` is the same unstable check as in KR.
 
 Capture comparison on KR (the 8 comparison routes of round 47 with the round 48 host): identical md5 for all captures and `es_scores.json`,
