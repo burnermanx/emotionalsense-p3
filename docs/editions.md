@@ -281,7 +281,7 @@ entry holding them has to be checked after the first JP run.
   difference of the save-defaults routine, routes per edition. PSN 2.00 needs the 7 unlock return addresses redone and the 0x163C/0x7F438
   wraps found by hand; no anti-copy work.
 - **49 (JP)**: 14/18 wraps unique, 0x163C and 0x7F438 by hand, unlock code (0x413xx..0x432xx) by hand, JP song order and `es_scores.json`.
-- **50 (updates and launcher)**: (decrypt problem solved in 46b, section 10) recompile the update executables, apply `DATA.TPA` (the KR 1.02 study of
+- **51 (updates and launcher; was 50)**: (decrypt problem solved in 46b, section 10) recompile the update executables (done, section 14), apply `DATA.TPA` (the KR 1.02 study of
   `docs/update-1.02.md` is wrong about the empty executable), edition picker (PC, Android, `recomplauncher.json` with a `dumps` entry
   per disc).
 
@@ -365,9 +365,9 @@ US 1.01: 5 entries replacing disc entries 0, 1, 46, 54, 55 (deltas +1376, 0, +32
 ### 10.4 Applying an update (what the prepare step has to do)
 
 The update's `DISC_ID` (from the `PBOOT.PBP`'s `PARAM.SFO`) has to equal the prepared disc's: KR 1.02 only on ULKS46236 and US 1.01 only on a ULUS10538
-**disc** (the PSN 2.00 edition already has these entries). Prepare = the disc's `module` replaced by the update module (relocated, recompiled),
-the update's `DATA.TPA` overlaid as `docs/update-1.02.md` describes; everything else (STREAM*.TPA, system files) comes from the disc.
-Each is a different edition (its own table, section 10.1), so the update executable has a table of its own, not the disc's.
+**disc** (the PSN 2.00 edition already has these entries). Prepare = the update module (relocated, recompiled) in an edition of its own; its `DATA.TPA` is **not** overlaid by the host: the new
+code opens it itself (section 14). Everything else (STREAM*.TPA, system files) comes from the disc. Each is a different edition (its own table,
+section 10.1), so the update executable has a table of its own, not the disc's. Done in round 51, section 14.
 
 ### 10.5 How the kit gets the `pspdecrypt` patch (proposal; nothing changed in the kit)
 
@@ -519,3 +519,64 @@ KR. Against the PSN the match is nearly complete, where against KR it left 13 ap
 - Confirm button: **circle**, like KR (`ES_NATIVE_CONFIRM_CROSS 0`): a route that presses circle at the title advances with no swap.
 - Save: `ms/PSP/SAVEDATA/ULJM05836<>/SD.BIN`; the KR save copied there is accepted (unlocks, speed and scores work).
 - Routes: every KR route runs unchanged (no `*_jp.script` variant was needed: the mode list and the cursor positions are KR's).
+
+## 14. The updates as editions: Korea 1.02 (`kr102`) and USA 1.01 (`us101`) (round 51, V4a)
+
+`kr102` (ULKS46236, DISC_VERSION 1.01, APP_VER 01.02) and `us101` (ULUS10538, DISC_VERSION 1.00, APP_VER 01.01) are supported. Use and
+files: `docs/update-1.02.md`. The update runs on its base edition's disc (`kr102` on `kr100`'s, `us101` on `us100`'s).
+
+### 14.1 The tables
+
+`game/editions/kr102.h` and `us101.h` are written by `scripts/edition_study/s13_table.py` (the generalisation of `s13_jp.py`):
+every address of a reference table is mapped to the update's executable by the signature match of `s3_match.py`. **The reference is `us200.h`**
+(the PSN build): the two updates are of the PSN/JP code generation (section 10.2), and the match against it is much better than against the
+disc they update.
+
+| Reference | Edition | unique | context | similar | order | none |
+|---|---|---|---|---|---|---|
+| `us200.h` | `kr102` (58 addresses) | 49 (incl. 1 shifted data table) | 2 | 5 | 1 | 0 |
+| `us200.h` | `us101` (58) | 49 (incl. 1 shifted) | 2 | 5 | 1 | 0 |
+| `kr100.h` | `kr102` | 34 (33 + 1 shifted) | 2 (+1 by callees) | 16 + 3 bracket | 1 | 1 |
+| `us100.h` | `us101` | 35 (34 + 1 shifted) | 2 | 16 + 3 bracket | 1 | 1 |
+
+Per kind (both editions are the same): the 18 wraps are 14 unique, 2 by callees (`ES_FN_PLAY_MARK`, `ES_FN_GET_SCORE`), 1 similar 1.0
+(`ES_FN_JUDGE_INIT`: only the relocated immediates differ) and 1 by link order (`ES_FN_SOUND_START_B`, below); the 29 code addresses are 25
+unique and 4 similar (`ES_CALL_DEQUE_ERASE` 0.936 and the three that keep the call context: `ES_RA_LIST_L/R`, `ES_RA_SCORE_PANEL`); the 11
+data addresses are 10 unique and 1 by shift (`ES_MODE_TABLE`, 78 of 78 nearby references). By hand: `ES_FN_SOUND_START_B` (`0x7825C` in `kr102`,
+`0x78148` in `us101`), the `jal` target of the call site that corresponds to PSN `0x1F738`: the match's order pick is the first of the three stubs
+(traces only). Offsets (`ES_O_*`) and the poke paths are copied from `us200.h` (the scene pointer moves: `0xCA330` / `0xCA1B0`).
+`ES_UMD_FMT_LO/HI` are 0 as in the PSN table (the trace filter stays off).
+
+Glyph rules: `kr102` uses `kr100_glyphs.inc` and `us101` uses `us100_glyphs.inc`. This is an **assumption** (the update's executable and
+its 6 / 5 replaced entries could in principle change a texture key); no texture dump of the update editions was made in this round. The
+button-style capture check of `check_scripts.sh` is the test (section 14.4).
+
+### 14.2 Boot: the hypothesis of the plan, measured
+
+The plan's hypothesis was that the update's code opens its `DATA.TPA` by a relative path under the `PBOOT.PBP`'s directory (the PPSSPP
+boots `DATA.PSP` with that directory current and the `PBOOT.PBP` as `argv[0]`). Measured: **it opens it by an absolute path it builds itself**
+(`ms0:/PSP/GAME/%s/DATA.TPA`, `%s` = the `DISC_ID`; the string is in both update modules and in `us200`'s, not in `kr100`'s), and it needs no
+current directory and no `argv[0]`. `PSPRECOMP_TRACE_IO=1`, `--frames 900 --renderer null`, a copy of the data (the first io lines; the ID is
+`ULKS46236` in `kr102`, `ULUS10538` in `us101`):
+
+    io: open disc0:/PSP_GAME/INSDIR/DATA.TPA  -> <base>/disc/...       read 12, read 1472 (the disc's table, 92 entries)
+    io: open disc0:/PSP_GAME/INSDIR/STREAMS.TPA, USRDIR/STREAMV.TPA, INSDIR/STREAMI.TPA   (the base's disc)
+    io: open ms0:/PSP/GAME/<ID>/DATA.TPA -> <edition>/ms/PSP/GAME/<ID>/DATA.TPA   read 12, read 96 (kr102: 6 entries; us101: read 80: 5 entries)
+    io: read fd 7 at <offset of an updated entry> ...   (the updated entries are read from the update's file; 3 reads of 18284 B and one of 163916 B in kr102)
+    io: open ms0:/PSP/GAME/<ID>/DATA.TPA   (again, later: read 12, read 96)
+
+So the update's own `DATA.TPA` is read for the entries it replaces and the disc's for the rest, by the new code: no overlay, no `DATA.combined.TPA`,
+no mix. `game/update_overlay.c` and `host.c:618-622` are gone. Only `psp_io_set_disc_root` was added (`psprecomp`): `disc0:` lives in
+the base edition's folder (`ES_DISC_EDITION` in the table), with that folder's `disc_lba.txt`. The raw-sector anti-copy check works on it
+(section 4; the update modules have the check, the routes reach gameplay).
+
+### 14.3 The save
+
+The update uses its own folder `ms/PSP/SAVEDATA/<ID><>/SD.BIN`. The base edition's `SD.BIN` is accepted (a copy made by the first preparation, with a
+backup of the base's; see `docs/update-1.02.md`): the routes that read the save (unlock, speed, scores) run on it.
+
+### 14.4 Routes (`scripts/check_scripts.sh`)
+
+`ES_CHECK_EDITION=kr102|us101 ES_CHECK_DATA=<folder prepared by es_main.py --update>`: the game is `<folder>/editions/<key>/game/`
+and the scratch copy links the base edition's disc as well. Results: see the report of round 51 (`DEVOLUTIVA.md`) and the CHANGELOG.
+

@@ -15,6 +15,15 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Added
 
+- Updates as editions (round 51, v0.4 step V4a, launcher side; the pickers in the PC and Android windows come next): the Korean update 1.02 (`kr102`) and the US update 1.01 (`us101`) run with the update's own code and data.
+  - `game/editions/kr102.h` and `us101.h` (addresses only), written by `scripts/edition_study/s13_table.py` (generalises `s13_jp.py`) from `us200.h` through the signature match: 49 of 58 addresses unique, 2 by callees, 5 similar (3 of them with the call context confirmed), 1 by link order (by hand: `ES_FN_SOUND_START_B`); `docs/editions.md` section 14.
+  - `es_main.py --update <folder or PBOOT.PBP>` prepares an update: the `PARAM.SFO` of the `PBOOT.PBP` says which one it is (unknown, the patcher `.exe` and a base edition that is not prepared are refused, in five languages), `pspdecrypt` (with `packaging/pspdecrypt-pboot-seed.patch`, as a separate process) decrypts its `DATA.PSP`, the sha256 of the module is checked, the C is generated and compiled into `<data>/editions/<key>/`. The update's `PBOOT.PBP` and `DATA.TPA` go to `<edition>/ms/PSP/GAME/<DISC_ID>/`, as on a PSP.
+  - The update has no copy of the disc: `ES_DISC_EDITION` in its table names the base edition (`kr102` on `kr100`'s disc, `us101` on `us100`'s) and `psprecomp` gets `psp_io_set_disc_root` (`disc0:` and `disc_lba.txt` of another folder). Works the same on Windows and Android (no links).
+  - The update's executable opens `ms0:/PSP/GAME/<DISC_ID>/DATA.TPA` by itself and combines it with the disc's: measured with `PSPRECOMP_TRACE_IO=1`, no overlay, no working directory, no `argv[0]` needed.
+  - The first preparation copies the base edition's save and `es_scores.json` to the update (a backup of the base's in `save-backups/`; never over a save the update has). `--edition kr102|us101 --remove-update` removes the game, the code and the update's files and keeps the saves.
+  - The app remembers the edition played last (`edition` in `launcher.json`) and opens it; if it is gone, KR 1.00 as before. One note, said once, for whoever had the old `<data>/update/` folder (not deleted).
+  - `scripts/check_scripts.sh` with `ES_CHECK_EDITION=kr102|us101`; tests in `test_update.py` (PBOOT lookup, edition by SFO, base missing, the other edition's PBOOT, bad `DATA.TPA`, save copy, removal, last edition, the notice).
+
 - Version and options on the title (round 50): the version (`0.4`) at the top left of the title with the hint "Press [SELECT] for options" under it (the symbol follows the button style), and SELECT opens an options dialog (`docs/options-dialog.md`).
   - `game/exit_dialog.c`, `game/opt_json.c`, `scripts/gen_opt_text.py` (texts from the launcher locales): 15 options, button symbols apply at once, the others say they need a restart; every change is written to `launcher.json` (atomic, other keys kept); the PC launcher rereads it when the game ends; Android applies it in `onResume`.
   - Opening the app starts a ready game at once (PC Tk launcher; Android already did); the dialog's last row "Open the launcher" leaves with exit code 75 and shows the launcher; a normal exit closes everything, an error or crash keeps the launcher with the message.
@@ -36,6 +45,10 @@ release notes on GitHub. The technical list under `###` headings stays here.
   - `scripts/check_scripts.sh` runs the routes of one edition (`ES_CHECK_EDITION`, `ES_CHECK_DATA`): the KR addresses of the pokes and polls are moved with the table; the button-style capture checks stay KR-only (the glyph rules are KR's).
   - `check_scripts.sh` takes `scripts/<route>_<edition>.script` when it exists: `speed_play_32t_us200.script` (the PSN mode list reaches 3.2T in two presses, not five).
   - Not yet: the Xbox/Switch button looks do not repaint the US menus (rules need a dump of those builds); `jp`, `kr102`, `us101` are still refused; no selector in the launcher or the Android app (round 50).
+
+### Removed
+
+- The 1.02 mix: `game/update_overlay.c`, `EMOTIONALSENSE_UPDATE`, `EMOTIONALSENSE_UPDATE_MASK`, the `update` option (launcher, `recomplauncher.json`, texture scratch folders, Android) and `<data>/update/`. The update is the `kr102` edition now.
 
 ### Fixed
 
