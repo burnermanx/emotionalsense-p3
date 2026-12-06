@@ -4,7 +4,7 @@
 
 
 #define ES_EDITION_KEY "us101"
-#define ES_DISC_EDITION "us100"   /* the disc is the US 1.00 disc's (docs/editions.md section 14) */
+#define ES_DISC_EDITION "us100"   /* the disc is the US100 disc's */
 
 /* The glyph rules of the button styles (Xbox, Steam Deck, Switch): a list of psp_glyph_rule rows, included by game/hle_djmax.c */
 #define ES_GLYPH_RULES_INC "editions/us100_glyphs.inc"
@@ -56,23 +56,23 @@
 #define ES_RA_LEVEL_A        0x00027E7Cu  /* player level queried by the 4.2T gate [US101: match from us200: unique] */
 #define ES_RA_LEVEL_B        0x0002DB34u  /* US101: match from us200: unique */
 #define ES_RA_ITEM_MSG_A     0x00041848u  /* "you got an item" notices [US101: match from us200: unique] */
-#define ES_RA_ITEM_MSG_B     0x000436E8u  /* similar match [US101: match from us200: unique] */
-#define ES_RA_ITEM_MSG_C     0x0004373Cu  /* similar match [US101: match from us200: unique] */
+#define ES_RA_ITEM_MSG_B     0x000436E8u  /* US101: match from us200: unique */
+#define ES_RA_ITEM_MSG_C     0x0004373Cu  /* US101: match from us200: unique */
 #define ES_RA_UNLOCK_MSG_A   0x000418A0u  /* unlock notices [US101: match from us200: unique] */
-#define ES_RA_UNLOCK_MSG_B   0x000418D4u  /* bracket match [US101: match from us200: unique] */
+#define ES_RA_UNLOCK_MSG_B   0x000418D4u  /* US101: match from us200: unique */
 #define ES_RA_PATTERN_MSG_A  0x00043594u  /* "new HD / SS pattern" [US101: match from us200: unique] */
-#define ES_RA_PATTERN_MSG_B  0x000435B8u  /* similar match [US101: match from us200: unique] */
-#define ES_RA_MSG_PROBE      0x000434DCu  /* similar match [US101: match from us200: unique] */
+#define ES_RA_PATTERN_MSG_B  0x000435B8u  /* US101: match from us200: unique */
+#define ES_RA_MSG_PROBE      0x000434DCu  /* US101: match from us200: unique */
 #define ES_RA_SONG_START_A   0x00020714u  /* 0x20578: judge initialisation [US101: match from us200: unique] */
 #define ES_RA_SONG_START_B   0x00021250u  /* 0x210CC: judge restart (retry) [US101: match from us200: unique] */
 #define ES_RA_FEVER_UP_A     0x000257ACu  /* Fever x4 / x5 speed the lane up [US101: match from us200: unique] */
-#define ES_RA_FEVER_UP_B     0x000257DCu  /* similar match [US101: match from us200: unique] */
+#define ES_RA_FEVER_UP_B     0x000257DCu  /* US101: match from us200: unique */
 #define ES_RA_FEVER_DOWN_A   0x000246FCu  /* the Fever's scroll back, six call sites [US101: match from us200: unique] */
 #define ES_RA_FEVER_DOWN_B   0x00024710u  /* US101: match from us200: unique */
-#define ES_RA_FEVER_DOWN_C   0x00025360u  /* similar match [US101: match from us200: unique] */
-#define ES_RA_FEVER_DOWN_D   0x00025380u  /* similar match [US101: match from us200: unique] */
-#define ES_RA_FEVER_DOWN_E   0x000254FCu  /* similar match [US101: match from us200: unique] */
-#define ES_RA_FEVER_DOWN_F   0x0002551Cu  /* similar match [US101: match from us200: unique] */
+#define ES_RA_FEVER_DOWN_C   0x00025360u  /* US101: match from us200: unique */
+#define ES_RA_FEVER_DOWN_D   0x00025380u  /* US101: match from us200: unique */
+#define ES_RA_FEVER_DOWN_E   0x000254FCu  /* US101: match from us200: unique */
+#define ES_RA_FEVER_DOWN_F   0x0002551Cu  /* US101: match from us200: unique */
 #define ES_RA_LIST_L         0x0003119Cu  /* after the list's "L pressed?" test [US101: match from us200: similar, 0.987 call-context ok] */
 #define ES_RA_LIST_R         0x00031250u  /* after the "R pressed?" test [US101: match from us200: similar, 0.987 call-context ok] */
 #define ES_RA_EFF_UP         0x0003169Cu  /* US101: match from us200: unique */

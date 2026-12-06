@@ -38,6 +38,7 @@ print("TOTAL", KEY, "from", REF, dict(collections.Counter(r["status"] for r in r
 
 # ---- game/editions/<key>.h from the reference's table and the match above (only with --write) ----
 # per key: the edition's one-line description, its glyph rules file, the confirm button (measured), the hand-made addresses
+DISC_OF = {"kr102": "kr100", "us101": "us100"}
 PRO = {
  "jp": ("jp: Japan disc 1.01 (ULJM05836, DISC_VERSION 1.01, APP_VER 01.00)", "jp_glyphs.inc", (0, "measured: the menus confirm with circle like KR (the routes that press circle at the title pass with no swap)")),
  "kr102": ("kr102: Korea update 1.02 (ULKS46236, PBOOT.PBP, APP_VER 01.02)", "kr100_glyphs.inc", (0, "KR code lineage; to be measured by the routes")),
@@ -74,6 +75,7 @@ if "--write" in sys.argv:
             rest = re.sub(r"^\s*/\*\s*", "", rest)
             rest = re.split(r" -- |; | similar match| bracket match|, same order|\bno signature", rest)[0].strip() if name not in OVERRIDES else ""
             rest = re.sub(r"\s*\[(JP|KR102|US101):.*", "", rest)
+            rest = re.sub(r"^(similar|bracket) match\s*", "", rest)      # the reference's own note on how it was matched; the new one follows
             tag = KEY.upper()
             line = "#define %-20s %s  /* %s [%s: %s] */" % (name, val, rest, tag, note) if rest else "#define %-20s %s  /* %s: %s */" % (name, val, tag, note)
         line = line.replace("%X" % appptr_old, "%X" % appptr_new) if line.startswith("#define ES_PATH") else line
@@ -85,6 +87,8 @@ if "--write" in sys.argv:
 """
     txt = head_c + txt[txt.index("\n\n#define ES_EDITION_KEY"):]
     txt = re.sub(r'ES_EDITION_KEY "\w+"', f'ES_EDITION_KEY "{KEY}"', txt)
+    if KEY in DISC_OF:   # an update runs on its base edition's disc (psp_io_set_disc_root; docs/editions.md section 14)
+        txt = txt.replace(f'#define ES_EDITION_KEY "{KEY}"', f'#define ES_EDITION_KEY "{KEY}"\n#define ES_DISC_EDITION "{DISC_OF[KEY]}"   /* the disc is the {DISC_OF[KEY].upper()} disc\'s */')
     txt = re.sub(r'editions/\w+_glyphs\.inc', "editions/" + glyphs, txt)
     if confirm:
         txt = re.sub(r"(#define ES_NATIVE_CONFIRM_CROSS \d).*", lambda m_: "#define ES_NATIVE_CONFIRM_CROSS %d   /* %s */" % confirm, txt)
