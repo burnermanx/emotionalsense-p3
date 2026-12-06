@@ -60,5 +60,5 @@ if "--write" in sys.argv:
 """
     txt = head + txt[txt.index("\n\n#define ES_EDITION_KEY"):]
     txt = txt.replace('ES_EDITION_KEY "us200"', 'ES_EDITION_KEY "jp"').replace("us200_glyphs.inc", "jp_glyphs.inc")
-    txt = re.sub(r"(#define ES_NATIVE_CONFIRM_CROSS 1).*", r"#define ES_NATIVE_CONFIRM_CROSS 0   /* to be measured: the JP disc is expected to confirm with circle like KR */", txt)
+    txt = re.sub(r"(#define ES_NATIVE_CONFIRM_CROSS 1).*", r"#define ES_NATIVE_CONFIRM_CROSS 0   /* measured: the menus confirm with circle like KR (the routes that press circle at the title pass with no swap) */", txt)
     (REPO / "game/editions/jp.h").write_text(txt)

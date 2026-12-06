@@ -11,7 +11,7 @@
 
 /* Which face button the game itself confirms with in its menus (KR 1.00: circle, 0; the US builds: cross, 1). The host's
  * confirm option is the player's wish; the circle/cross swap on the pad value is on when the two differ. */
-#define ES_NATIVE_CONFIRM_CROSS 0   /* to be measured: the JP disc is expected to confirm with circle like KR */
+#define ES_NATIVE_CONFIRM_CROSS 0   /* measured: the menus confirm with circle like KR (the routes that press circle at the title pass with no swap) */
 
 /* ---- wrapped guest functions ---- */
 #define ES_FN_PACK_LOAD      00080490  /* texture pack / resident package loader [JP: match from us200: unique] */

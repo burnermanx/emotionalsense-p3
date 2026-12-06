@@ -27,8 +27,8 @@
     { 0x92a108fbcd642f11ull, 128,  64, 109,   1, 18, 18, 'x', 0 },  /* a column of three */
     { 0x92a108fbcd642f11ull, 128,  64, 109,  21, 18, 18, 'o', 0 },
     { 0x92a108fbcd642f11ull, 128,  64, 109,  41, 18, 18, 't', 0 },
-    { 0x3537fbb8378a7b0eull, 256, 256, 181, 146, 18, 18, 'x', 3 },
-    { 0x3537fbb8378a7b0eull, 256, 256, 181, 206, 18, 18, 'o', 3 },
+    { 0x3537fbb8378a7b0eull, 256, 256, 181, 146, 18, 18, 'x', 1 },
+    { 0x3537fbb8378a7b0eull, 256, 256, 181, 206, 18, 18, 'o', 1 },
     /* Button pills (round 36b): the text box inside each pill, sym S START, E SELECT, l / r shoulders. The pill's
      * own shape and gradient stay; only the word is replaced (scripts/find_glyphs.py pills). */
     { 0xa8fb042a8b1754dbull, 128,  32,   8,   4, 32,  7, 'E', 0 },  /* song list: SELECT Change Trax */
