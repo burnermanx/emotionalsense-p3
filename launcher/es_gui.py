@@ -86,6 +86,28 @@ def open_folder(p: Path) -> None:
                          env=es_env.child_env())
 
 
+PSP_SYMBOLS = ("up", "down", "left", "right", "cross", "circle", "square", "triangle")
+
+
+def draw_psp_symbol(d, act: str, x: int, y: int, s: int, col) -> None:
+    """A PSP button as its symbol, in an s x s box at (x, y): the d-pad arrows and the four face shapes."""
+    w = max(2, s // 8)
+    if act == "cross":
+        d.line([x + 3, y + 3, x + s - 3, y + s - 3], fill=col, width=w)
+        d.line([x + s - 3, y + 3, x + 3, y + s - 3], fill=col, width=w)
+    elif act == "circle":
+        d.ellipse([x + 2, y + 2, x + s - 2, y + s - 2], outline=col, width=w)
+    elif act == "square":
+        d.rectangle([x + 3, y + 3, x + s - 3, y + s - 3], outline=col, width=w)
+    elif act == "triangle":
+        d.polygon([(x + s // 2, y + 2), (x + s - 2, y + s - 4), (x + 2, y + s - 4)], outline=col, width=w)
+    else:                                   # a filled arrow head pointing the d-pad's way
+        c = s // 2
+        pts = {"up": [(c, 2), (s - 2, c + 4), (2, c + 4)], "down": [(c, s - 2), (s - 2, c - 4), (2, c - 4)],
+               "left": [(2, c), (c + 4, 2), (c + 4, s - 2)], "right": [(s - 2, c), (c - 4, 2), (c - 4, s - 2)]}[act]
+        d.polygon([(x + px, y + py) for px, py in pts], fill=col)
+
+
 # The option tabs (round 41e): name, rows. LB/RB and LT/RT (pad), Q/E or Ctrl+Tab (keyboard) switch.
 OPTION_TABS = (
     ("video", ("scale", "present_filter", "aa", "start_mode", "refresh", "vrr", "high_fps", "high_fps_effects",
@@ -473,8 +495,6 @@ class Ui:
         rows = []
         for a in es_keymap.ACTIONS:
             lab = t("keymap.action." + a)
-            if a in ("cross", "circle", "square", "triangle") and not any(c in lab for c in "○×□△"):
-                lab += " (" + self.button_name(a) + ")"
             rows.append((a, lab, t("options.keyboard.none") if m[a] == "none" else m[a]))
         rows.append(("reset", t("options.keyboard.reset"), ""))
         return rows
@@ -499,14 +519,17 @@ class Ui:
         a = self.assets()
         rows = self.km_rows()
         sel = min(self.sel["keymap"], len(rows) - 1)
-        vis = 8
+        vis = 7
         top = max(0, min(sel - 3, len(rows) - vis))
         for j, (act, label, key) in enumerate(rows[top:top + vis]):
             i, y = top + j, 192 + j * 34
             if i == sel:
                 img.alpha_composite(a["band"].resize((848, a["band"].height - 6)), (32, y - 14))
             col = th.WHITE if i == sel else th.DIM
-            img.alpha_composite(self.text(label, 24, col), (56, y - 2))
+            if act in PSP_SYMBOLS:          # the PSP's own symbol, drawn: the Latin face has no ×○□△ or arrows
+                draw_psp_symbol(ImageDraw.Draw(img), act, 58, y + 1, 24, col)
+            else:
+                img.alpha_composite(self.text(label, 24, col), (56, y - 2))
             if key:
                 shown = t("options.keyboard.press") if (self.km_capture and i == sel) else key
                 v = self.text(shown, 24, th.LIME if i == sel else th.DIM)

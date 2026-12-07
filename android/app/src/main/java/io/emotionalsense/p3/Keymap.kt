@@ -12,9 +12,9 @@ object Keymap {
         "up", "down", "left", "right", "cross", "circle", "square", "triangle", "l", "r",
         "start", "select", "stick_left", "stick_right", "trigger_left", "trigger_right"
     )
-    /** pt-BR, the words of launcher/locales/pt-BR.json (keymap.action.*): the Android launcher has no other language yet. */
+    /** launcher/locales/pt-BR.json (keymap.action.*): the PSP symbols for the d-pad and the faces; the Android launcher has no other language yet. */
     val LABELS = listOf(
-        "Cima", "Baixo", "Esquerda", "Direita", "Xis (✕)", "Bola (○)", "Quadrado (□)", "Triângulo (△)", "L", "R",
+        "↑", "↓", "←", "→", "×", "○", "□", "△", "L", "R",
         "START", "SELECT", "Analógico esquerdo", "Analógico direito", "Gatilho L (LT)", "Gatilho R (RT)"
     )
     val DEFAULTS = mapOf(
