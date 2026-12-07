@@ -40,6 +40,11 @@ class Manifest(unittest.TestCase):
                 self.assertIn(v, vals, sid)
             self.assertEqual(json.loads(self.by_id[sid]["defaults"][sid]), es_main.CONFIG_DEFAULTS[sid], sid)
 
+    def test_keymap_setting_only_restores_the_default(self):
+        # the schema cannot capture a key: the one choice sets keymap to "", the launcher's default
+        self.assertEqual([json.loads(c["set"]["keymap"]) for c in self.by_id["keymap"]["choices"]], [""])
+        self.assertEqual(json.loads(self.by_id["keymap"]["defaults"]["keymap"]), es_main.CONFIG_DEFAULTS["keymap"])
+
     def test_edition_setting_lists_every_edition_and_there_is_no_update_option(self):
         got = [json.loads(c["set"]["edition"]) for c in self.by_id["edition"]["choices"]]
         self.assertEqual(got, ["auto"] + list(es_edition.EDITIONS))

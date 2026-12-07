@@ -164,6 +164,29 @@ check_options() {
 }
 check_options
 
+# --- The keyboard map in the options dialog (round 53): UP on the first row wraps to "Keyboard", confirm opens the list, confirm on "Up"
+# waits for a key; EMOTIONALSENSE_TEST_CAPTURE_KEY presses K then (the window hands it over, nothing reaches the game); the map is applied and
+# written to launcher.json as "keymap". Then confirm on "Restore default" (DOWN 16 times is too many frames: UP once wraps to it) writes it empty.
+check_keymap() {
+    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
+    log=$(mktemp)
+    rm -f "$tmp/launcher.json"
+    printf '400:%s:5\n600:0001:6\n680:0010:5\n720:%s:5\n780:%s:5\n900:0010:5\n940:%s:5\n' "$k" "$k" "$k" "$k" > "$wrap/keymap.script"
+    rc=0
+    EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_TEST_CAPTURE_KEY=k EMOTIONALSENSE_SCRIPT="@$wrap/keymap.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames 1100 --renderer null >"$log" 2>&1 || rc=$?
+    ok=1
+    [ "$rc" = 0 ] || ok=0
+    grep -q "options: keyboard list opened" "$log" || ok=0
+    grep -q "options: keymap = 'up=k' (saved)" "$log" || ok=0
+    grep -q "options: keymap = '' (saved)" "$log" || ok=0
+    grep -q '"keymap": ""' "$tmp/launcher.json" || ok=0
+    if [ "$ok" != 1 ]; then echo "FAIL: keyboard map in the options dialog (rc=$rc)" >&2; grep -E 'options:|title:' "$log" | tail -8 >&2; rm -f "$log"; return 1; fi
+    rm -f "$log" "$tmp/launcher.json"
+    echo "OK: options dialog: the Keyboard list captured K for Up, saved keymap, Restore default cleared it"
+}
+check_keymap
+
 # --- "Open the launcher" (round 50): the last row of the options dialog, shown when a launcher started the game
 # (EMOTIONALSENSE_LAUNCHER_BACK=1), leaves with the exit code 75 (launcher/es_main.py GAME_EXIT_OPEN_LAUNCHER).
 check_launcher_back() {

@@ -13,6 +13,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Added:** you can choose the keyboard keys for each button (USB or Bluetooth keyboard too), in the launcher (Options, Controls, Keyboard) and in the game (SELECT on the title, Keyboard); there is a "restore default keys" and the triggers can have keys too.
+
 - **Added:** the program tells you when a new version is out and updates itself with one click (you can turn the check off in the options); your saves and settings are never touched. On Android the app now has internet access, used only for this.
 
 - **Fixed:** making the AI texture pack could stall for up to 10 minutes on one song; the game could also freeze the same way on a rare loading path.
@@ -22,6 +24,9 @@ release notes on GitHub. The technical list under `###` headings stays here.
 - **Added:** the AI texture pack now works with whichever version of the game you have (Korea, Japan, USA, PSN or the updates): it is made from your own disc, one pack is shared by all versions you prepare, and what another version draws that the pack lacks is added later like any new texture.
 
 ### Added
+
+- Keyboard map (round 53, `docs/buttons.md`): psprecomp `psp_window_set_key` / `set_keymap` / `get_keymap` / `keymap_reset` / `capture` / `capture_key` / `keymap_bits` (the key table of `window.c` is now data; scancodes from SDL key names; Escape, F9, F11 and F12 refused; a taken key swaps; triggers bindable), host `EMOTIONALSENSE_KEYMAP` / `--keymap`, `launcher.json` `keymap` (a string), `launcher/es_keymap.py` (Tk keysym to SDL name, swap, reserved), PC launcher screen and `--keymap` CLI, in-game "Keyboard" list (glyph atlas for key names in `gen_opt_text.py`, 5 languages), Android `Keymap.kt` and "Teclado…" dialog, `recomplauncher.json` `keymap` (restores the default only), ctest `keymap`, `launcher/tests/test_keymap.py`, `check_scripts.sh` `check_keymap`.
+- `game/opt_json.c` keeps a nested value (`app_update_info`) instead of treating the file as unreadable, escapes `"` and `\` when it writes, and takes values up to 1 KB.
 
 - Program update checker (round 52, `docs/app-update.md`):
   - `launcher/es_appupdate.py`: the latest final release (never a `-rc`) from the GitHub API at most once a day, in a thread, errors only logged; version compare, player notes (the top of the release body), the package of the platform and its sha256 from the release's `SHA256SUMS`; cached in `launcher.json`.

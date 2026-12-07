@@ -231,5 +231,14 @@
  "prepare.step.appupdate": "Downloading the update",
  "options.app_update": "Check for updates",
  "options.hint_app_update": "Looks once a day for a new version of this program and tells you. It only downloads and installs when you click Update. Your saves and settings are never touched.",
- "appupdate.open": "Update available: {version}"
+ "appupdate.open": "Update available: {version}",
+ "options.keyboard": "Keyboard",
+ "options.keyboard.reset": "Restore default keys",
+ "options.keyboard.press": "Press a key (Esc cancels)",
+ "options.keyboard.none": "none",
+ "options.keyboard.reserved": "That key is reserved",
+ "options.hint_keyboard": "Choose the keyboard keys for each PSP button. Enter on a row, then press the new key; a key that another button already uses swaps places with it. Esc, F9, F11 and F12 are reserved. Gamepads are not affected.",
+ "keymap.title": "KEYBOARD",
+ "options.keyboard.default": "Default",
+ "options.keyboard.custom": "{count} changed"
 }

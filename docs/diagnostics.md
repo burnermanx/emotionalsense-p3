@@ -102,6 +102,8 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.3.1-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_SPEED` / `--speed` | `respect` (default) or `original` | see `speed.md` |
 | `EMOTIONALSENSE_BUTTONS` / `--buttons` | `auto` (default), `playstation`, `xbox`, `steamdeck`, `switch` | see `buttons.md` |
 | `EMOTIONALSENSE_TRIGGERS_2T` / `--triggers-2t` | `stick` (default) or `lr` | see `buttons.md` |
+| `EMOTIONALSENSE_KEYMAP` / `--keymap` | `cross=z,circle=x,...` (what differs from the default) | keyboard keys per PSP action; see `buttons.md` |
+| `EMOTIONALSENSE_TEST_CAPTURE_KEY` | a key name (`k`) | test only: presses that key once when the host starts waiting for one (the options dialog's keyboard list) |
 | `EMOTIONALSENSE_APP_UPDATE_CHECK` / `--app-update-check`, `--check-update`, `EMOTIONALSENSE_APP_UPDATE_URL` | `on` (default) or `off`; prints current / available; a test URL for the release JSON | see `app-update.md` |
 | `EMOTIONALSENSE_TRACE_PAD` | logs every controller the window opens: name, SDL type, vendor:product and the button style it maps to | what Steam Input reports on a Deck |
 | `PSPRECOMP_GE_CENSUS=1` | the GE report at exit lists every command the interpreter does not decode (and BEZIER, SPLINE, BJUMP, SIGNAL, TEXLEVEL, which it decodes only to ignore) per game scene: total / with a non-zero argument, and the first distinct arguments | a command that only ever carries 0 is the hardware default being re-sent, not a use of the feature; needs `EMOTIONALSENSE_LOG=1` |

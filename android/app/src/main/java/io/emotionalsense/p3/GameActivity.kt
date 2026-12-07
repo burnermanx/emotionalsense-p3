@@ -33,6 +33,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_SCORE = "score"
         const val EXTRA_BUTTONS = "buttons"
         const val EXTRA_TRIGGERS_2T = "triggers_2t"
+        const val EXTRA_KEYMAP = "keymap"
         const val EXTRA_UNLOCK = "unlock"
         const val EXTRA_UNLOCK_ITEMS = "unlock_items"
         const val EXTRA_AUDIO_LATENCY_MS = "audio_latency_ms"
@@ -364,6 +365,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "--buttons", buttons,
             "--triggers-2t", triggers2t
         )
+        Keymap.normalize(intent?.getStringExtra(EXTRA_KEYMAP)).takeIf { it.isNotEmpty() }?.let { args.add("--keymap"); args.add(it) }
         if (edition != Edition.DEFAULT) {
             args.add("--edition")
             args.add(edition)

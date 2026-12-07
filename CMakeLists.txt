@@ -71,6 +71,12 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_test(NAME vrr_probe COMMAND test_vrr_probe)
     add_test(NAME tex_compress COMMAND test_tex_compress)
 
+    if(PSPRECOMP_SDL2)
+        add_executable(test_keymap ${PSPRECOMP_DIR}/tests/test_keymap.c)
+        target_link_libraries(test_keymap PRIVATE psprecomp)
+        add_test(NAME keymap COMMAND test_keymap)
+    endif()
+
     add_executable(test_emit ${PSPRECOMP_DIR}/tests/test_emit.c)
     target_link_libraries(test_emit PRIVATE allegrex_core)
     add_test(NAME emit COMMAND test_emit)

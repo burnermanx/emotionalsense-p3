@@ -152,3 +152,34 @@ letters are turned by `rot` from the direction of their stored text, so their or
   `djmax_playing()` and the style byte in 2..4), in both the SDL and the XInput paths. The E / R keys are handled in the window layer.
 * Tests (`scripts/check_scripts.sh`; test script masks `0x10000` LT, `0x20000` RT, `0x40000` E, `0x80000` R): in 4.2T with LT / RT hammered and no lane button the
   judge's weight sum (judge `+0x814`) is 206 with `stick` and 6 with `lr` (where the 180 speed steps show LT / RT being L / R); the E / R keys reach 106 and 206; in 4T LT is L whatever the option says (15 speed steps).
+
+
+## Keyboard map (round 53): `keymap` (`EMOTIONALSENSE_KEYMAP`, `--keymap`)
+
+One key per action; the default is the one the game always had.
+
+| action | default | action | default |
+|---|---|---|---|
+| `up` `down` `left` `right` | arrows | `l` / `r` | Q / W |
+| `cross` / `circle` | Z / X | `start` / `select` | Enter / Backspace |
+| `square` / `triangle` | A / S | `stick_left` / `stick_right` | E / R (the .2T side notes) |
+| `trigger_left` / `trigger_right` | none (LT / RT: the same as the pad's, used by the `triggers_2t` option) | | |
+
+* **Text:** `cross=z,circle=x`: only what differs from the default (the host starts from the default and applies each pair; a refused pair is
+  counted in the log, the rest stands). Names are SDL's key names for the player's layout (`SDL_GetKeyName`: the character, so `z` is wherever the
+  player's Z is, even on AZERTY; `Return`, `Left`, `Left Shift`, `Keypad 5`, `PageUp`...). Letters are lower case. `none` unbinds a trigger.
+  A comma cannot be a key (it separates the pairs); the rest of the keys are fine.
+* **Reserved:** Escape, F9, F11 and F12 are refused; Alt+Enter stays the full screen toggle (with START on Enter, Alt held does not press START).
+* **A key another action holds swaps places** with the action being changed (so nothing is left unbound by accident). Only the triggers may have no key.
+* **Where to set it:** PC launcher, Options > Controls > Keyboard (a list of the 16 actions; Enter, then the new key; Esc cancels; "Restore default keys");
+  the game, SELECT on the title > Keyboard (the same list, applied at once and written to `launcher.json` as `keymap`); Android launcher, Controls > Keyboard
+  (a USB or Bluetooth keyboard; the key codes are named as SDL names them); CLI `EmotionalSense-P3 --keymap cross=z,... | default`.
+  `launcher.json` keeps `keymap` as that text (a string, not an object: the game's editor of the file only handles flat keys).
+  `recomplauncher.json` has one choice, "Default keys", which restores the default (its schema cannot capture a key).
+* **The gamepad does not change**, nor does the launcher's own navigation (arrows, Enter, Esc, and Q / E for tabs).
+* **How it works (psprecomp `window.c`):** `psp_window_set_key`, `psp_window_set_keymap`, `psp_window_get_keymap`, `psp_window_keymap_reset`; names are
+  converted to scancodes when applied. For the game's list, `psp_window_capture(1)` makes the next key press go to `psp_window_capture_key` instead of
+  the game or the reserved keys (the key stays hidden from the game until it is let go). `psp_window_keymap_bits` is the pure function the `keymap` ctest checks
+  (a remapped press gives the right PSP button, the old key no longer does).
+* **Test:** `ctest` (`keymap`), `launcher/tests/test_keymap.py`, `scripts/check_scripts.sh` (`check_keymap`: the list opens by a scripted pad, `EMOTIONALSENSE_TEST_CAPTURE_KEY=k`
+  presses K when the host waits for a key, the log and `launcher.json` show `keymap`).

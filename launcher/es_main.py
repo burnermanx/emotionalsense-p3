@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import es_edition  # noqa: E402
 import es_i18n  # noqa: E402
+import es_keymap  # noqa: E402
 from es_i18n import t  # noqa: E402
 
 CONFIG_DEFAULTS = {
@@ -49,6 +50,7 @@ CONFIG_DEFAULTS = {
     "speed": "respect",       # speed system: respect (Auto Velocity, steps of 0.1, 1.0x-7.0x) or original (PSP, 0.5x-7.0x)
     "button_style": "auto",   # button symbols: auto (follows the controller), playstation, xbox, steamdeck, switch
     "triggers_2t": "stick",   # LT/RT in 3.2T, 4.2T and 6.2T songs: stick (the side notes) or lr (L/R, the speed)
+    "keymap": "",             # keyboard keys that differ from the default, "cross=z,circle=x" (es_keymap; "" = the default)
     "start_mode": "last",     # start in: last (remembered by the game), window, fullscreen (borderless)
     "bga_smooth": "0",        # background video: 0 (as the game draws it) or blend
     "edition": "auto",        # the edition played last (kr100, kr102, jp, us100, us101, us200); auto = KR 1.00 (round 51)
@@ -325,6 +327,10 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
     env["EMOTIONALSENSE_BUTTONS"] = style if style in BUTTON_STYLE_VALUES else "auto"
     trig = cfg.get("triggers_2t", "stick")
     env["EMOTIONALSENSE_TRIGGERS_2T"] = trig if trig in TRIGGERS_2T_VALUES else "stick"
+    keymap = es_keymap.normalize(str(cfg.get("keymap", "") or ""))
+    if keymap:
+        env["EMOTIONALSENSE_KEYMAP"] = keymap
+        argv += ["--keymap", keymap]
     start_mode = str(cfg.get("start_mode", "last"))
     env["EMOTIONALSENSE_FULLSCREEN"] = {"window": "0", "fullscreen": "1"}.get(start_mode, "auto")
     # RecompLauncher's Big Picture mode: "Last" opens in full screen (a named window/fullscreen option still wins).
@@ -578,6 +584,9 @@ def main(argv=None) -> int:
                     help="look for a new version of this program (on, default) or not (off); also EMOTIONALSENSE_APP_UPDATE_CHECK")
     ap.add_argument("--check-update", action="store_true",
                     help="print the current and the available version of this program (asks the release page now) and exit")
+    ap.add_argument("--keymap", default=None, metavar="SPEC",
+                    help="save the keyboard keys (\"cross=z,circle=x\": what differs from the default; \"default\" restores it) and exit; "
+                         "actions: " + ", ".join(es_keymap.ACTIONS) + "; Escape, F9, F11 and F12 are reserved")
     ap.add_argument("game_args", nargs="*")
     a = ap.parse_args(argv)
     vlog = (lambda s: print(s, file=sys.stderr)) if a.verbose else (lambda s: None)
@@ -612,6 +621,12 @@ def main(argv=None) -> int:
             return 1
     if a.app_update_check:
         os.environ["EMOTIONALSENSE_APP_UPDATE_CHECK"] = a.app_update_check
+    if a.keymap is not None:
+        spec = "" if a.keymap.strip().lower() == "default" else a.keymap
+        cfg["keymap"] = es_keymap.normalize(spec)
+        save_config(data, cfg)
+        print(f"keymap: {cfg['keymap'] or 'default'}")
+        return 0
     if a.check_update:
         import es_appupdate
         cur = _program_version(kit)

@@ -95,6 +95,19 @@ def render(text, kind="label"):
     return im.resize((max(1, im.width // 4), H // 4), Image.LANCZOS)
 
 
+def render_glyph(ch):
+    """One printable ASCII character on a fixed-advance canvas (no cropping), for the key names the game draws at run time."""
+    font = font_for("label")
+    asc = font.getmetrics()[0]
+    cap = font.getbbox("H")[3] - font.getbbox("H")[1]
+    adv = font.getlength(ch) + TRACK * g.S * 4
+    wm = max(1, int(round(adv / 4)))
+    H = CANVAS_H * g.S * 4
+    im = Image.new("L", (wm * 4, H), 0)
+    ImageDraw.Draw(im).text((0, H // 2 + cap // 2 - asc), ch, font=font, fill=255)
+    return im.resize((wm, H // 4), Image.LANCZOS)
+
+
 def fit(texts, kind):   # a text too wide for its column loses its parenthesis (the launcher keeps the full one)
     out = []
     for t in texts:
@@ -127,6 +140,8 @@ def main():
     title, note = sid(EXTRA["title"], "label"), sid(EXTRA["note"], "note")
     hpre, hpost, hsel = sid(EXTRA["hint_pre"], "hint"), sid(EXTRA["hint_post"], "hint"), sid(EXTRA["select"], "hint")
     olaunch = sid(loc("options.open_launcher"), "label")
+    kb = [sid(loc("options.keyboard"), "label"), sid(loc("options.keyboard.reset"), "label"), sid(loc("options.keyboard.press"), "note"),
+          sid(loc("options.keyboard.none"), "value"), sid(loc("options.keyboard.reserved"), "note")]
     rows = []
     for key, label, vals, live, andn in OPTS:
         rows.append((key, sid(loc(label), "label"), [(v, sid(short(t), "value")) for v, t in vals], live, andn))
@@ -145,6 +160,16 @@ def main():
             body.append("static const unsigned char s%d_%d[] = {%s};\n" % (i, li, ",".join(str(b) for b in pk)))
             row.append("{ %d, %d, s%d_%d }" % (im.width, im.height, i, li))
         cells.append("    { %s },\n" % ", ".join(row))
+    gl = []
+    for c in range(32, 127):
+        im = render_glyph(chr(c))
+        px = im.tobytes()
+        if len(px) % 2:
+            px += b"\0"
+        pk = bytes(((px[k] >> 4) << 4) | (px[k + 1] >> 4) for k in range(0, len(px), 2))
+        body.append("static const unsigned char g%d[] = {%s};\n" % (c, ",".join(str(b) for b in pk)))
+        gl.append("    { %d, %d, g%d },\n" % (im.width, im.height, c))
+    body.append("\n/* printable ASCII 32..126, one fixed-advance mask each (w = the advance), for the key names drawn at run time */\nconst es_opt_mask es_opt_glyphs[95] = {\n" + "".join(gl) + "};\n")
     body.append("\nconst es_opt_mask es_opt_masks[ES_OPT_NSTR][ES_OPT_LANGS] = {\n" + "".join(cells) + "};\n\n")
     out = []
     for key, lab, vals, live, andn in rows:
@@ -166,6 +191,11 @@ def main():
 #define ES_OPT_HINT_POST %d
 #define ES_OPT_HINT_SELECT %d
 #define ES_OPT_LAUNCHER %d      /* the last row: open the launcher */
+#define ES_OPT_KEYBOARD %d      /* the keyboard map: the row, "Restore default", "Press a key", "none", "reserved" */
+#define ES_OPT_KB_RESET %d
+#define ES_OPT_KB_PRESS %d
+#define ES_OPT_KB_NONE %d
+#define ES_OPT_KB_RESERVED %d
 
 typedef struct { int w, h; const unsigned char *a; } es_opt_mask;     /* w x h pixels, 4 bits each, packed */
 
@@ -180,10 +210,11 @@ typedef struct {
 } es_opt_def;
 
 extern const es_opt_mask es_opt_masks[ES_OPT_NSTR][ES_OPT_LANGS];
+extern const es_opt_mask es_opt_glyphs[95];
 extern const es_opt_def es_opt_defs[ES_OPT_N];
 
 #endif
-""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch))
+""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch, *kb))
     print("wrote game/opt_text.[ch]: %d strings, %d options" % (len(strs), len(rows)))
 
 

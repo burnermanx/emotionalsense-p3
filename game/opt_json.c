@@ -46,7 +46,17 @@ static int parse(const char *s, pair *out) {
         s = ws(s);
         const char *ve;
         if (*s == '"') ve = str_end(s);
-        else {
+        else if (*s == '{' || *s == '[') {      /* a nested value (app_update_info, round 52) is kept as it is */
+            int depth = 0;
+            ve = s;
+            do {
+                if (*ve == '"') { ve = str_end(ve); if (!ve) break; continue; }
+                if (*ve == '{' || *ve == '[') depth++;
+                else if (*ve == '}' || *ve == ']') depth--;
+                ve++;
+            } while (depth > 0 && *ve);
+            if (ve && depth > 0) ve = NULL;
+        } else {
             ve = s;
             while (*ve && strchr("+-.0123456789eEtruefalsn", *ve)) ve++;     /* number, true, false, null */
             if (ve == s) ve = NULL;
@@ -111,9 +121,17 @@ int es_json_set(const char *root, const char *key, const char *value) {
     char *b = slurp(path, &miss);
     if (b) { n = parse(b, pr); if (n < 0) { free(b); return -1; } }
     else if (!miss) return -1;                           /* too big or unreadable: leave it */
-    char q[160], v[160];
+    char q[160], v[1100];
     snprintf(q, sizeof q, "\"%s\"", key);
-    snprintf(v, sizeof v, "\"%s\"", value);
+    {   /* a key name can be a quote or a backslash (the keyboard map): escape them */
+        size_t o = 0;
+        v[o++] = '"';
+        for (const char *c = value; *c && o < sizeof v - 3; c++) {
+            if (*c == '"' || *c == '\\') v[o++] = '\\';
+            v[o++] = *c;
+        }
+        v[o++] = '"'; v[o] = 0;
+    }
     int at = -1;
     for (int i = 0; i < n; i++) if (!strcmp(pr[i].k, q)) at = i;
     if (at >= 0) { free(pr[at].v); pr[at].v = dupn_s(v); }

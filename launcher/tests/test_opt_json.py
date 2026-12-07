@@ -43,10 +43,20 @@ class OptJson(unittest.TestCase):
 
     def test_damaged_file_is_left_alone(self):
         d = Path(tempfile.mkdtemp())
-        for bad in ('{"a": ', '{"a": {"b": 1}}', "[1]", '{"a": 1} x'):
+        for bad in ('{"a": ', '{"a": {"b": 1', "[1]", '{"a": 1} x'):
             (d / "launcher.json").write_text(bad)
             self.assertEqual(self.run_set(d, "k", "v"), 3)
             self.assertEqual((d / "launcher.json").read_text(), bad)
+
+    def test_nested_value_is_kept_and_special_characters_are_escaped(self):
+        # round 53: the launcher's app_update_info is an object; a quote or backslash is a valid key name of the keyboard map
+        d = Path(tempfile.mkdtemp())
+        cfg = {"a": 1, "app_update_info": {"version": "0.4.0", "notes": "a } \" { b", "list": [1, {"x": "]"}]}, "b": "c"}
+        (d / "launcher.json").write_text(json.dumps(cfg, indent=1))
+        spec = 'cross=\\,circle=\"'
+        self.assertEqual(subprocess.run([str(self.exe), str(d), "keymap", spec, "x"]).returncode, 0)
+        cfg["keymap"] = spec
+        self.assertEqual(json.loads((d / "launcher.json").read_text()), cfg)
 
     def test_missing_file_is_created(self):
         d = Path(tempfile.mkdtemp())

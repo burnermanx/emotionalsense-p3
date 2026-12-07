@@ -231,5 +231,14 @@
  "prepare.step.appupdate": "Descargando la actualización",
  "options.app_update": "Buscar actualizaciones",
  "options.hint_app_update": "Busca una vez al día una versión nueva de este programa y te avisa. Solo descarga e instala cuando pulsas Actualizar. Tus partidas guardadas y opciones nunca se tocan.",
- "appupdate.open": "Actualización disponible: {version}"
+ "appupdate.open": "Actualización disponible: {version}",
+ "options.keyboard": "Teclado",
+ "options.keyboard.reset": "Restaurar teclas predeterminadas",
+ "options.keyboard.press": "Pulsa una tecla (Esc cancela)",
+ "options.keyboard.none": "ninguna",
+ "options.keyboard.reserved": "Esa tecla está reservada",
+ "options.hint_keyboard": "Elige las teclas del teclado para cada botón de la PSP. Pulsa Enter en una fila y luego la nueva tecla; si otro botón ya usa esa tecla, se intercambian. Esc, F9, F11 y F12 están reservadas. Los mandos no cambian.",
+ "keymap.title": "TECLADO",
+ "options.keyboard.default": "Predeterminado",
+ "options.keyboard.custom": "{count} cambiada(s)"
 }

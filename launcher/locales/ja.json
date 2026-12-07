@@ -231,5 +231,14 @@
  "prepare.step.appupdate": "更新をダウンロード中",
  "options.app_update": "更新の確認",
  "options.hint_app_update": "1日1回、このプログラムの新しいバージョンを確認して知らせます。「更新」を押したときだけダウンロードとインストールを行います。セーブデータと設定には触れません。",
- "appupdate.open": "更新があります: {version}"
+ "appupdate.open": "更新があります: {version}",
+ "options.keyboard": "キーボード",
+ "options.keyboard.reset": "キーを初期設定に戻す",
+ "options.keyboard.press": "キーを押してください(Escで取消)",
+ "options.keyboard.none": "なし",
+ "options.keyboard.reserved": "そのキーは予約されています",
+ "options.hint_keyboard": "PSPの各ボタンに割り当てるキーボードのキーを選びます。行でEnterを押してから新しいキーを押します。他のボタンが使っているキーは入れ替わります。Esc、F9、F11、F12は予約済みです。ゲームパッドは変わりません。",
+ "keymap.title": "キーボード",
+ "options.keyboard.default": "初期設定",
+ "options.keyboard.custom": "{count}件変更"
 }

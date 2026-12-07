@@ -4,7 +4,7 @@
 
 #define ES_OPT_LANGS 5
 #define ES_OPT_N 15
-#define ES_OPT_NSTR 55
+#define ES_OPT_NSTR 60
 #define ES_OPT_MAXV 10
 #define ES_OPT_TITLE 0       /* string ids */
 #define ES_OPT_NOTE 1
@@ -12,6 +12,11 @@
 #define ES_OPT_HINT_POST 3
 #define ES_OPT_HINT_SELECT 4
 #define ES_OPT_LAUNCHER 5      /* the last row: open the launcher */
+#define ES_OPT_KEYBOARD 6      /* the keyboard map: the row, "Restore default", "Press a key", "none", "reserved" */
+#define ES_OPT_KB_RESET 7
+#define ES_OPT_KB_PRESS 8
+#define ES_OPT_KB_NONE 9
+#define ES_OPT_KB_RESERVED 10
 
 typedef struct { int w, h; const unsigned char *a; } es_opt_mask;     /* w x h pixels, 4 bits each, packed */
 
@@ -26,6 +31,7 @@ typedef struct {
 } es_opt_def;
 
 extern const es_opt_mask es_opt_masks[ES_OPT_NSTR][ES_OPT_LANGS];
+extern const es_opt_mask es_opt_glyphs[95];
 extern const es_opt_def es_opt_defs[ES_OPT_N];
 
 #endif

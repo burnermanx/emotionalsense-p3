@@ -32,6 +32,7 @@ from typing import Callable, List, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import es_appupdate  # noqa: E402
 import es_edition  # noqa: E402
+import es_keymap  # noqa: E402
 import es_i18n  # noqa: E402
 import es_theme as th  # noqa: E402
 from es_i18n import t  # noqa: E402
@@ -90,7 +91,7 @@ OPTION_TABS = (
     ("video", ("scale", "present_filter", "aa", "start_mode", "refresh", "vrr", "high_fps", "high_fps_effects",
                "bga_smooth", "renderer")),
     ("textures", ("texpack", "texpack_model", "tex_upscale")),
-    ("controls", ("confirm", "button_style", "triggers_2t", "key_trim")),
+    ("controls", ("confirm", "button_style", "triggers_2t", "keymap", "key_trim")),
     ("rules", ("speed", "score", "fever", "unlock", "unlock_items")),
     ("general", ("language", "app_update_check", "restore")),
 )
@@ -114,7 +115,8 @@ class Ui:
         self.prep_edition = es_edition.DEFAULT
         self.iso_edition = es_edition.DEFAULT      # set_iso: the edition of the chosen image
         self.screen = "setup"
-        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0, "appupdate": 0}
+        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0, "appupdate": 0, "keymap": 0}
+        self.km_capture = False             # keymap screen: the next key pressed is the answer
         self.tab = 0                        # options tab (index in OPTION_TABS)
         self.iso: Optional[Path] = None
         self.iso_status = ("", "")          # (kind ok|err|"", text)
@@ -448,6 +450,7 @@ class Ui:
             ("fever", t("options.fever"), t("options.fever." + str(c.get("fever", "respect")))),
             ("score", t("options.score"), t("options.score." + str(c.get("score", "respect")))),
             ("speed", t("options.speed"), t("options.speed." + str(c.get("speed", "respect")))),
+            ("keymap", t("options.keyboard"), self.keymap_summary()),
             ("triggers_2t", t("options.triggers"), t("options.triggers." + str(c.get("triggers_2t", "stick")))),
             ("bga_smooth", t("options.bga"), t("options.bga." + str(c.get("bga_smooth", "0")))),
             ("renderer", t("options.renderer"), t("options.auto") if c["renderer"] == "auto" else c["renderer"]),
@@ -457,6 +460,61 @@ class Ui:
         rows.append(("texpack", t("options.texpack"), self.texpack_label()))
         rows.append(("texpack_model", t("options.texpack_model"), t("options.texpack_model." + es_texpack_model(c))))
         return rows
+
+    # -- keyboard map (round 53) ------------------------------------------------
+
+    def keymap_summary(self) -> str:
+        n = len(es_keymap.serialize(es_keymap.parse(str(self.cfg.get("keymap", "")))).split(",")) if self.cfg.get("keymap") else 0
+        return t("options.keyboard.custom", count=n) if n else t("options.keyboard.default")
+
+    def km_rows(self):
+        """(action, label, key shown) for each action, then the restore row."""
+        m = es_keymap.parse(str(self.cfg.get("keymap", "")))
+        rows = []
+        for a in es_keymap.ACTIONS:
+            lab = es_keymap.LABELS[a]
+            if a in ("cross", "circle", "square", "triangle"):
+                lab += " (" + self.button_name(a) + ")"
+            rows.append((a, lab, t("options.keyboard.none") if m[a] == "none" else m[a]))
+        rows.append(("reset", t("options.keyboard.reset"), ""))
+        return rows
+
+    def km_got(self, name) -> None:
+        """The key pressed while the keymap screen waits for one (an SDL name, None when unknown)."""
+        self.km_capture, self.dirty = False, True
+        if name is None:
+            self.message = t("options.keyboard.reserved")
+            return
+        act = self.km_rows()[self.sel["keymap"]][0]
+        m = es_keymap.parse(str(self.cfg.get("keymap", "")))
+        if es_keymap.set_key(m, act, name) == es_keymap.OK:
+            self.cfg["keymap"] = es_keymap.serialize(m)
+            self.es_main.save_config(self.data, self.cfg)
+            self.message = ""
+        else:
+            self.message = t("options.keyboard.reserved")
+
+    def draw_keymap(self, img):
+        self._title(img, "KEYBOARD", "KEY ", "MAP", th.MAGENTA)
+        a = self.assets()
+        rows = self.km_rows()
+        sel = min(self.sel["keymap"], len(rows) - 1)
+        vis = 8
+        top = max(0, min(sel - 3, len(rows) - vis))
+        for j, (act, label, key) in enumerate(rows[top:top + vis]):
+            i, y = top + j, 192 + j * 34
+            if i == sel:
+                img.alpha_composite(a["band"].resize((848, a["band"].height - 6)), (32, y - 14))
+            col = th.WHITE if i == sel else th.DIM
+            img.alpha_composite(self.text(label, 24, col), (56, y - 2))
+            if key:
+                shown = t("options.keyboard.press") if (self.km_capture and i == sel) else key
+                v = self.text(shown, 24, th.LIME if i == sel else th.DIM)
+                img.alpha_composite(v, (860 - v.width - 28, y - 2))
+        hint = self.message or t("options.hint_keyboard")
+        for j, ln in enumerate(self.wrap(hint, 15, 860)[:3]):
+            img.alpha_composite(self.text(ln, 15, th.DIM if not self.message else th.LIME), (56, 447 + j * 18))
+        self._footer(img)
 
     def confirm_label(self) -> str:
         """The confirm row: "Circle confirms" in the PlayStation style, the letter of that button in the others."""
@@ -670,6 +728,23 @@ class Ui:
         elif s == "loading":
             if k == "back":
                 self.cancel_flag = True
+        elif s == "keymap":
+            rows = self.km_rows()
+            if self.km_capture:
+                if k == "back":
+                    self.km_capture = False
+            elif k == "back":
+                self.goto("options")
+            elif k in ("up", "down"):
+                self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
+                self.message = ""
+            elif k == "ok":
+                if rows[self.sel[s]][0] == "reset":
+                    self.cfg["keymap"] = ""
+                    self.es_main.save_config(self.data, self.cfg)
+                    self.message = ""
+                else:
+                    self.km_capture, self.message = True, ""
         elif s == "texpack":
             if self.tp_state == "confirm":
                 if k == "back":
@@ -774,6 +849,10 @@ class Ui:
             c[key] = not c[key]
         elif key == "key_trim":
             c["key_trim"] = cyc(KEY_TRIMS, str(c["key_trim"]))
+        elif key == "keymap":
+            self.sel["keymap"], self.km_capture, self.message = 0, False, ""
+            self.goto("keymap")
+            return
         elif key == "texpack":
             import es_texpack
             self.message = ""
@@ -924,11 +1003,12 @@ class App:
         names = {"Up": "up", "Down": "down", "Left": "left", "Right": "right", "Return": "ok",
                  "KP_Enter": "ok", "space": "ok", "Escape": "back", "BackSpace": "back"}
         for ks, nm in names.items():
-            self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
+            self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm, e))
         for ks, nm in (("q", "tab_prev"), ("Q", "tab_prev"), ("e", "tab_next"), ("E", "tab_next"),
                        ("Control-Tab", "tab_next"), ("Control-Shift-Tab", "tab_prev"),
                        ("Control-ISO_Left_Tab", "tab_prev")):
-            self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
+            self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm, e))
+        self.root.bind("<Key>", lambda e: self.press("", e))      # any other key: only the keymap screen waiting for one wants it
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         import es_pad
         self.pad = es_pad.Pad(ui.kit)
@@ -998,9 +1078,19 @@ class App:
         self.thread = threading.Thread(target=work, daemon=True)
         self.thread.start()
 
-    def press(self, k: str):
+    def press(self, k: str, ev=None):
         """A key (keyboard or pad): act now and redraw at once (idle callbacks coalesce a burst
         into one frame), not at the next timer tick."""
+        if ev is not None and self.ui.screen == "keymap" and self.ui.km_capture:
+            if ev.keysym == "Escape":
+                self.ui.km_capture = False
+            else:
+                self.ui.km_got(es_keymap.from_tk(ev.keysym, ev.char))
+            self.ui.dirty = True
+            self.root.after_idle(self.redraw)
+            return
+        if not k:
+            return
         self.ui.key(k, self)
         self.ui.dirty = True       # a system dialog inside key() may have redrawn (and cleared it) meanwhile
         self.root.after_idle(self.redraw)

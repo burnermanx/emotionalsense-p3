@@ -28,6 +28,12 @@ rereads the file when the game ends (`es_main.reload_config`) before any `save_c
 `LauncherActivity.applyGameOptionChanges()` (`onResume`) takes the keys into the preferences and deletes the file. The RecompLauncher reads
 `launcher.json` through the CLI: no change in `recomplauncher.json` (no new launcher option).
 
+**Keyboard (round 53).** One more row, "Keyboard", before "Open the launcher" (also on Android): RIGHT or confirm opens a list of the 16 actions and
+"Restore default keys" (`exit_dialog.c`, `g_kb`). Confirm on an action waits for a key (`psp_window_capture`), Esc or the cancel button cancels, a reserved
+key shows a note; the change is applied at once and `keymap` is written to `launcher.json`. The key names are drawn from an ASCII glyph atlas
+(`es_opt_glyphs`, generated like the other texts); the action names are English literals, like "PlayStation". `opt_json.c` now also keeps a nested value
+(the launcher's `app_update_info`) as it is: before, one cached update made the file "unreadable" and no option of the dialog was saved.
+
 ## Live or after a restart (measured)
 
 | option (launcher.json key) | class | proof |

@@ -231,5 +231,14 @@
  "prepare.step.appupdate": "업데이트 내려받는 중",
  "options.app_update": "업데이트 확인",
  "options.hint_app_update": "하루에 한 번 이 프로그램의 새 버전을 확인하고 알려 줍니다. 업데이트를 누를 때만 내려받고 설치합니다. 저장 데이터와 설정은 건드리지 않습니다.",
- "appupdate.open": "업데이트 있음: {version}"
+ "appupdate.open": "업데이트 있음: {version}",
+ "options.keyboard": "키보드",
+ "options.keyboard.reset": "기본 키로 복원",
+ "options.keyboard.press": "키를 누르세요 (Esc로 취소)",
+ "options.keyboard.none": "없음",
+ "options.keyboard.reserved": "예약된 키입니다",
+ "options.hint_keyboard": "PSP 각 버튼에 쓸 키보드 키를 고릅니다. 줄에서 Enter를 누른 다음 새 키를 누르세요. 다른 버튼이 쓰는 키는 서로 바뀝니다. Esc, F9, F11, F12는 예약되어 있습니다. 게임패드는 바뀌지 않습니다.",
+ "keymap.title": "키보드",
+ "options.keyboard.default": "기본",
+ "options.keyboard.custom": "{count}개 변경"
 }

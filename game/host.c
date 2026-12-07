@@ -479,6 +479,8 @@ int main(int argc, char **argv) {
     const char *buttons_mode = getenv("EMOTIONALSENSE_BUTTONS");
     /* EMOTIONALSENSE_TRIGGERS_2T / --triggers-2t: stick (default) | lr. */
     const char *trig_mode = getenv("EMOTIONALSENSE_TRIGGERS_2T");
+    /* EMOTIONALSENSE_KEYMAP / --keymap "cross=z,circle=x": the keyboard keys that differ from the default (docs/buttons.md). */
+    const char *keymap = getenv("EMOTIONALSENSE_KEYMAP");
     const char *confirm = getenv("EMOTIONALSENSE_CONFIRM");   /* NULL/""/"auto" -> follow the system language */
     setvbuf(stdout, NULL, _IOLBF, 0);    /* keep log order intact if the game traps */
     const char *edition = ES_EDITION_KEY; /* --edition <key>: which edition's folder (the host is built for one: ES_EDITION_KEY) */
@@ -512,6 +514,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--speed") && i + 1 < argc)    speed_mode = argv[++i];
         else if (!strcmp(argv[i], "--buttons") && i + 1 < argc)  buttons_mode = argv[++i];
         else if (!strcmp(argv[i], "--triggers-2t") && i + 1 < argc) trig_mode = argv[++i];
+        else if (!strcmp(argv[i], "--keymap") && i + 1 < argc) keymap = argv[++i];
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
             printf("EmotionalSense-P3-game %s (psprecomp %s)\n",
@@ -519,7 +522,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
@@ -559,6 +562,10 @@ int main(int argc, char **argv) {
         int found = 0;
         for (int k = 0; k < 5; k++) if (!strcmp(buttons_mode, names[k])) { djmax_button_style = k; found = 1; }
         if (!found) psp_log("emotionalsense: unknown buttons style '%s', using auto\n", buttons_mode);
+    }
+    if (keymap && *keymap) {                      /* before the window: the map is plain data */
+        int bad = psp_window_set_keymap(keymap);
+        if (bad) psp_log("emotionalsense: keymap: %d entries refused (unknown action or key, or a reserved key)\n", bad);
     }
     djmax_triggers_stick = 1;                     /* the default */
     if (trig_mode && *trig_mode) {

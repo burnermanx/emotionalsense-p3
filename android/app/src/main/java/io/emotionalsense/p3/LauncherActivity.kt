@@ -285,6 +285,46 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private var pendingAppUpdate = false
     private var appUpdateCancel = false
 
+    /**
+     * Round 53: the keyboard keys of each PSP action (USB or Bluetooth keyboard). The list shows the current keys; a tap waits for the
+     * next key (onKeyDown of the dialog) and Esc/Back cancels. Stored as the preference "keymap" ("cross=z,..."), passed to the game as --keymap.
+     */
+    private fun showKeymapList() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val m = Keymap.parse(prefs.getString("keymap", ""))
+        val items = Keymap.ACTIONS.indices.map { "${Keymap.LABELS[it]}:  ${m[Keymap.ACTIONS[it]].let { k -> if (k == "none") "nenhuma" else k }}" } +
+            "Restaurar teclas padrão"
+        AlertDialog.Builder(this)
+            .setTitle("Teclado")
+            .setItems(items.toTypedArray()) { _, which ->
+                if (which >= Keymap.ACTIONS.size) {
+                    prefs.edit().putString("keymap", "").apply()
+                    showKeymapList()
+                } else captureKey(Keymap.ACTIONS[which], Keymap.LABELS[which])
+            }
+            .setNegativeButton("Fechar", null)
+            .show()
+    }
+
+    private fun captureKey(action: String, label: String) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val dlg = AlertDialog.Builder(this).setTitle(label)
+            .setMessage("Pressione uma tecla do teclado (Esc cancela). Esc, F9, F11 e F12 são reservadas; uma tecla que outro botão já usa troca de lugar com ele.")
+            .create()
+        dlg.setOnKeyListener { d, code, ev ->
+            if (ev.action != KeyEvent.ACTION_DOWN || ev.repeatCount > 0) return@setOnKeyListener code != KeyEvent.KEYCODE_BACK
+            if (code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BACK) { d.dismiss(); showKeymapList(); return@setOnKeyListener true }
+            val name = Keymap.nameOf(code) ?: return@setOnKeyListener false      // not a keyboard key (gamepad button, volume...): leave it to the system
+            val m = Keymap.parse(prefs.getString("keymap", ""))
+            if (Keymap.set(m, action, name)) {
+                prefs.edit().putString("keymap", Keymap.serialize(m)).apply()
+                d.dismiss(); showKeymapList()
+            } else dlg.setMessage("Essa tecla não pode ser usada ($name). Tente outra, ou Esc para cancelar.")
+            true
+        }
+        dlg.show()
+    }
+
     /** Round 52: one dialog per run when a newer release is known (Update / Later / Skip this version). */
     private fun showAppUpdate() {
         val info = AppUpdate.pending(this) ?: return
@@ -363,6 +403,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
                     val v = j.optString(k, "")
                     if (v in pv.second) putString(pv.first, v)
                 }
+                if (j.has("keymap")) putString("keymap", Keymap.normalize(j.optString("keymap", "")))   // round 53: the game's Keyboard list
             }
         } catch (_: Exception) {
             // damaged: dropped below, so it cannot be tried again at every resume
@@ -863,6 +904,10 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         spTriggers = addSpinnerRow(controlsCard, "Gatilhos nos modos .2T", TRIGGERS_LABELS) { pos ->
             savePref { putString("triggers_2t", TRIGGERS_VALUES.getOrElse(pos) { "stick" }) }
         }
+        val btnKeyboard = Button(this).apply { setOnClickListener { showKeymapList() } }
+        styleActionButton(btnKeyboard, "Teclado…", COLOR_PANEL_BORDER)
+        controlsCard.addView(btnKeyboard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         cbUnlock = addCheckBoxRow(rulesCard, "Desbloquear músicas e modos") { checked ->
             savePref { putBoolean("unlock", checked) }
         }
@@ -1259,6 +1304,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             putExtra(GameActivity.EXTRA_SCORE, prefs.getString("score", "respect") ?: "respect")
             putExtra(GameActivity.EXTRA_BUTTONS, prefs.getString("buttons", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_TRIGGERS_2T, prefs.getString("triggers_2t", "stick") ?: "stick")
+            putExtra(GameActivity.EXTRA_KEYMAP, Keymap.normalize(prefs.getString("keymap", "")))
             putExtra(GameActivity.EXTRA_UNLOCK, prefs.getBoolean("unlock", true))
             putExtra(GameActivity.EXTRA_UNLOCK_ITEMS, prefs.getBoolean("unlock_items", true))
             putExtra(GameActivity.EXTRA_AUDIO_LATENCY_MS, prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500))

@@ -166,6 +166,7 @@ extern int djmax_button_style;           /* buttons.c: the one live option so fa
 
 static atomic_int g_opt_open;
 static int g_opt_row, g_opt_top;         /* selected row; first visible row (indexes into g_vis) */
+static int g_kb;                         /* the keyboard list is open (below) */
 static int g_launcher_row;               /* one more row at the end: "Open the launcher" (only when a launcher started the game) */
 int es_exit_code;                        /* the process exit code the host leaves with (0, or ES_EXIT_OPEN_LAUNCHER) */
 #define ES_EXIT_OPEN_LAUNCHER 75         /* = launcher/es_main.py GAME_EXIT_OPEN_LAUNCHER */
@@ -226,15 +227,39 @@ static void open_options(void) {
         if (i < 0) i = opt_find(o, g_seed[o]);
         g_val[o] = i < 0 ? 0 : i;            /* not told: the launcher's default, always the first value (gen_opt_text.py) */
     }
-    g_opt_row = 0; g_opt_top = 0;
+    g_opt_row = 0; g_opt_top = 0; g_kb = 0;
     atomic_store(&g_opt_open, 1);
     psp_log("options: dialog opened at vblank %llu\n", (unsigned long long)psp_display_vblanks());
 }
 
-static int opt_rows(void) { return g_nvis + g_launcher_row; }
+/* The keyboard map (round 53): one more row, "Keyboard", before "Open the launcher"; it opens a list of the 16 actions and
+ * "Restore default". OK on an action waits for a key (the window hands it over, nothing reaches the game), Esc cancels. */
+#define KB_ACTIONS 16
+#define KB_ROWS (KB_ACTIONS + 1)
+static int g_kb, g_kb_row, g_kb_top;     /* the list is open; its selected row; its first visible row */
+static int g_kb_cap;                     /* waiting for a key */
+static int g_kb_msg;                     /* frames left of "That key is reserved" */
+static const char *const k_kb_label[KB_ACTIONS] = { "Up", "Down", "Left", "Right", "Cross", "Circle", "Square", "Triangle",
+    "L", "R", "START", "SELECT", "Stick left", "Stick right", "Trigger L (LT)", "Trigger R (RT)" };
+
+static int opt_rows(void) { return g_nvis + 1 + g_launcher_row; }
+
+static void kb_save(void) {              /* the map is applied already; launcher.json keeps it for the next start and for the launcher */
+    char spec[1100];
+    if (psp_window_get_keymap(spec, sizeof spec) == 0 && g_root[0]) {
+        int w = es_json_set(g_root, "keymap", spec);
+        psp_log("options: keymap = '%s' (%s)\n", spec, w == 0 ? "saved" : "not saved");
+    }
+}
+
+static void kb_apply(const char *name) {
+    if (g_kb_row >= KB_ACTIONS) { psp_window_keymap_reset(); kb_save(); return; }
+    if (psp_window_set_key(psp_window_action_name(g_kb_row), name) == 0) kb_save();
+    else g_kb_msg = 150;
+}
 
 static void opt_change(int row, int dir) {
-    if (row >= g_nvis) return;                          /* the launcher row has no value */
+    if (row >= g_nvis) return;      /* the keyboard and launcher rows have no value */                          /* the launcher row has no value */
     const int o = g_vis[row], n = opt_nvals(o);
     int i = g_val[o] < 0 ? (dir > 0 ? 0 : n - 1) : (g_val[o] + dir + n) % n;
     while (opt_hidden(o, i)) i = (i + dir + n) % n;
@@ -268,6 +293,31 @@ uint32_t es_exit_filter(uint32_t btns) {
     int esc = psp_window_take_escape() > 0;
     uint32_t cancel = btns & PAD_CANCEL;
 
+    if (atomic_load(&g_opt_open) && g_kb) {   /* the keyboard list */
+        int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
+        int nd = dir & ~prev_dir;
+        const int cf = (btns & PAD_CONFIRM) && !prev_confirm, ce = (cancel && !prev_cancel) || esc;
+        const int sel = (btns & PAD_SELECT) != 0;
+        if (g_kb_msg > 0) g_kb_msg--;
+        if (g_kb_cap) {
+            char nm[64];
+            if (psp_window_capture_key(nm, sizeof nm)) {
+                psp_window_capture(0); g_kb_cap = 0;
+                if (strcmp(nm, "Escape")) kb_apply(nm);
+            } else if (cancel && !prev_cancel) { psp_window_capture(0); g_kb_cap = 0; }
+        } else {
+            if (nd & PAD_UP) g_kb_row = (g_kb_row + KB_ROWS - 1) % KB_ROWS;
+            if (nd & PAD_DOWN) g_kb_row = (g_kb_row + 1) % KB_ROWS;
+            if (g_kb_row < g_kb_top) g_kb_top = g_kb_row;
+            if (g_kb_row >= g_kb_top + OPT_ROWS) g_kb_top = g_kb_row - OPT_ROWS + 1;
+            if (cf) {
+                if (g_kb_row >= KB_ACTIONS) kb_apply(NULL);
+                else { g_kb_cap = 1; g_kb_msg = 0; psp_window_capture(1); }
+            } else if ((sel && !prev_select) || ce) { g_kb = 0; }
+        }
+        prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
+        return 0;
+    }
     if (atomic_load(&g_opt_open)) {      /* the options dialog: the game sees nothing */
         int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
         int nd = dir & ~prev_dir, sel = (btns & PAD_SELECT) != 0;
@@ -275,10 +325,16 @@ uint32_t es_exit_filter(uint32_t btns) {
         if (nd & PAD_DOWN) g_opt_row = (g_opt_row + 1) % opt_rows();
         if (nd & PAD_LEFT) opt_change(g_opt_row, -1);
         if (nd & PAD_RIGHT) opt_change(g_opt_row, 1);
+        if (g_opt_row == g_nvis && ((nd & PAD_RIGHT) || ((btns & PAD_CONFIRM) && !prev_confirm))) {   /* "Keyboard" */
+            g_kb = 1; g_kb_row = 0; g_kb_top = 0; g_kb_cap = 0; g_kb_msg = 0;
+            psp_log("options: keyboard list opened\n");
+            prev_dir = dir; prev_confirm = 1;
+            return 0;
+        }
         if (g_opt_row < g_opt_top) g_opt_top = g_opt_row;
         if (g_opt_row >= g_opt_top + OPT_ROWS) g_opt_top = g_opt_row - OPT_ROWS + 1;
         const int cf = (btns & PAD_CONFIRM) && !prev_confirm;
-        if (cf && g_launcher_row && g_opt_row == g_nvis) {     /* "Open the launcher": a clean exit with its own code */
+        if (cf && g_launcher_row && g_opt_row == g_nvis + 1) {     /* "Open the launcher": a clean exit with its own code */
             psp_log("options: open the launcher (exit code %d)\n", ES_EXIT_OPEN_LAUNCHER);
             es_exit_code = ES_EXIT_OPEN_LAUNCHER;
             atomic_store(&g_opt_open, 0);
@@ -430,6 +486,26 @@ static const es_exit_text *opt_text(int id) {
     return t;
 }
 
+/* a run of printable ASCII (key names, action names) from the glyph atlas of opt_text.c, left edge at x, centred on cy; returns its width in pixels */
+static float draw_ascii(uint32_t *px, int w, int h, const char *str, float x, float cy, float s, unsigned rgb, float alpha, int draw) {
+    static es_exit_text cache[95];
+    float cx = x;
+    for (const unsigned char *c = (const unsigned char *)str; *c; c++) {
+        int gi = (*c >= 32 && *c <= 126) ? *c - 32 : '?' - 32;
+        es_exit_text *t = &cache[gi];
+        const es_opt_mask *m = &es_opt_glyphs[gi];
+        if (!t->a) {
+            unsigned char *a = (unsigned char *)malloc((size_t)m->w * (size_t)m->h);
+            if (!a) continue;
+            for (int i = 0; i < m->w * m->h; i++) a[i] = (unsigned char)(((m->a[i >> 1] >> ((i & 1) ? 0 : 4)) & 15u) * 17u);
+            t->w = m->w; t->h = m->h; t->a = a;
+        }
+        if (draw && gi != 0) draw_text(px, w, h, t, cx + (float)t->w * s * 0.25f, cy, s, rgb, alpha);
+        cx += (float)t->w * s * 0.5f;
+    }
+    return cx - x;
+}
+
 /* left-aligned at x (pixels), vertically centred on cy */
 static void draw_text_left(uint32_t *px, int w, int h, const es_exit_text *t, float x, float cy, float s, unsigned rgb, float alpha) {
     if (t) draw_text(px, w, h, t, x + (float)t->w * s * 0.25f, cy, s, rgb, alpha);
@@ -462,14 +538,13 @@ static void draw_options(uint32_t *px, int w, int h) {
             float gr = 255.0f, gg = 214.0f - 70.0f * t, gb = 70.0f - 70.0f * t;
             put(px, w, x, y, gr * (1 - inner), gg * (1 - inner), gb * (1 - inner), cover);
         }
-    draw_text(px, w, h, opt_text(ES_OPT_TITLE) ? opt_text(ES_OPT_TITLE) : NULL, pcx, top + 17.0f * S, s, 0xFFFFFF, 1.0f);
+    draw_text(px, w, h, g_kb ? opt_text(ES_OPT_KEYBOARD) : opt_text(ES_OPT_TITLE), pcx, top + 17.0f * S, s, 0xFFFFFF, 1.0f);
     const float row0 = top + 36.0f * S, rh = 16.5f * S, colv = left + 330.0f * S;
-    for (int r = 0; r < OPT_ROWS && g_opt_top + r < opt_rows(); r++) {
-        const int vi = g_opt_top + r, o = vi < g_nvis ? g_vis[vi] : 0;
-        const es_opt_def *d = &es_opt_defs[o];
-        const int is_launcher = vi >= g_nvis;
+    const int nrows = g_kb ? KB_ROWS : opt_rows(), rtop = g_kb ? g_kb_top : g_opt_top, rsel = g_kb ? g_kb_row : g_opt_row;
+    for (int r = 0; r < OPT_ROWS && rtop + r < nrows; r++) {
+        const int vi = rtop + r;
         const float cy = row0 + ((float)r + 0.5f) * rh;
-        const int on = vi == g_opt_row;
+        const int on = vi == rsel;
         if (on)
             for (int y = (int)(cy - rh * 0.5f + 1); y < (int)(cy + rh * 0.5f - 1); y++)
                 for (int x = (int)(left + 10.0f * S); x < (int)(left + pw - 10.0f * S); x++) {
@@ -479,19 +554,37 @@ static void draw_options(uint32_t *px, int w, int h) {
                     put(px, w, x, y, 255.0f - 145.0f * m, 154.0f - 70.0f * m, 0.0f, 1.0f);
                 }
         const unsigned col = on ? 0xFFFFFF : 0xB0B0B0;
-        draw_text_left(px, w, h, opt_text(is_launcher ? ES_OPT_LAUNCHER : d->label), left + 18.0f * S, cy, s, col, 1.0f);
-        if (is_launcher) continue;
+        if (g_kb) {                        /* the keyboard list: an action and its key, or "Restore default" */
+            if (vi >= KB_ACTIONS) { draw_text_left(px, w, h, opt_text(ES_OPT_KB_RESET), left + 18.0f * S, cy, s, col, 1.0f); continue; }
+            draw_ascii(px, w, h, k_kb_label[vi], left + 18.0f * S, cy, s, col, 1.0f, 1);
+            char nm[64];
+            psp_window_key_name(psp_window_action_name(vi), nm, sizeof nm);
+            const char *shown = (on && g_kb_cap) ? "..." : nm;
+            const float kw = !strcmp(shown, "none") ? 0.0f : draw_ascii(px, w, h, shown, 0, cy, s, col, 1.0f, 0);
+            if (!strcmp(shown, "none")) draw_text(px, w, h, opt_text(ES_OPT_KB_NONE), colv + 55.0f * S, cy, s, col, 1.0f);
+            else draw_ascii(px, w, h, shown, colv + 55.0f * S - kw * 0.5f, cy, s, col, 1.0f, 1);
+            continue;
+        }
+        const int is_kb = vi == g_nvis, is_launcher = vi > g_nvis;
+        const int o = vi < g_nvis ? g_vis[vi] : 0;
+        const es_opt_def *d = &es_opt_defs[o];
+        draw_text_left(px, w, h, opt_text(is_launcher ? ES_OPT_LAUNCHER : is_kb ? ES_OPT_KEYBOARD : d->label), left + 18.0f * S, cy, s, col, 1.0f);
+        if (is_kb && on) draw_tri(px, w, h, left + pw - 30.0f * S, cy, 5.0f * S, 1, 0xFFFFFF);
+        if (is_kb || is_launcher) continue;
         if (g_val[o] >= 0) draw_text(px, w, h, opt_text(d->str[g_val[o]]), colv + 55.0f * S, cy, s, col, 1.0f);
         if (on) {
             draw_tri(px, w, h, colv - 4.0f * S, cy, 5.0f * S, -1, 0xFFFFFF);
             draw_tri(px, w, h, colv + 114.0f * S, cy, 5.0f * S, 1, 0xFFFFFF);
         }
     }
-    if (opt_rows() > OPT_ROWS) {       /* a scroll hint: small marks at the right edge */
-        if (g_opt_top > 0) draw_tri(px, w, h, left + pw - 14.0f * S, row0 - 5.0f * S, 4.0f * S, 1, 0x909090);
-        if (g_opt_top + OPT_ROWS < opt_rows()) draw_tri(px, w, h, left + pw - 14.0f * S, row0 + (float)OPT_ROWS * rh + 5.0f * S, 4.0f * S, -1, 0x909090);
+    if (nrows > OPT_ROWS) {            /* a scroll hint: small marks at the right edge */
+        if (rtop > 0) draw_tri(px, w, h, left + pw - 14.0f * S, row0 - 5.0f * S, 4.0f * S, 1, 0x909090);
+        if (rtop + OPT_ROWS < nrows) draw_tri(px, w, h, left + pw - 14.0f * S, row0 + (float)OPT_ROWS * rh + 5.0f * S, 4.0f * S, -1, 0x909090);
     }
-    if (g_opt_row < g_nvis && !es_opt_defs[g_vis[g_opt_row]].live)
+    if (g_kb) {
+        if (g_kb_msg > 0) draw_text(px, w, h, opt_text(ES_OPT_KB_RESERVED), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
+        else if (g_kb_cap) draw_text(px, w, h, opt_text(ES_OPT_KB_PRESS), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
+    } else if (g_opt_row < g_nvis && !es_opt_defs[g_vis[g_opt_row]].live)
         draw_text(px, w, h, opt_text(ES_OPT_NOTE), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
 }
 
