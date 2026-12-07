@@ -15,8 +15,15 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 - **Added:** you can pick which version of the game to play (Korea, Japan, USA, PSN and the Korean 1.02 and USA 1.01 updates) in the launcher, and prepare an update from its folder there; the save of the base version is copied over the first time.
 
+- **Added:** the AI texture pack now works with whichever version of the game you have (Korea, Japan, USA, PSN or the updates): it is made from your own disc, one pack is shared by all versions you prepare, and what another version draws that the pack lacks is added later like any new texture.
+
 ### Added
 
+- AI texture pack for every edition (round 51d):
+  - The dump runs the routes of `scripts/dump/` with the game of the edition the player has (the one on screen or last played; `--build-textures --edition <key>`; Android: the one selected). The scratch folder is laid out like the player's (`--data <scratch> --edition <key>`, an update edition with its base's disc linked where the host looks for it, its `PBOOT.PBP` and `DATA.TPA` carried in `ms`), a route may have a `<route>_<edition>.script` variant (none was needed: every route reaches the same scenes in the six editions, the circle press works in the US editions through the confirm swap), and the `.poke` files' scene machine pointer is swapped per edition (`es_texpack.APP_PTR`, `Edition.APP_PTR`, tests compare both with `game/editions/*.h`).
+  - One pack for every edition: `<data>/textures`, `<data>/texqueue` and the pack's tools stay in the data root; the game of any edition is handed them with `EMOTIONALSENSE_TEX_PACK` / `EMOTIONALSENSE_TEX_QUEUE` (Android too). The dump of a non-KR edition is `textures-dump-<edition>/` (`release_guard` refuses it). A pack made before this round (KR 1.00) is valid as is.
+  - Button-rule textures stay PNG in every edition: the converter keeps the union of every edition's `glyph_keys.txt` (new `EMOTIONALSENSE_KEEP_PNG=<file>` for `--compress-textures`; the game still adds its own).
+  - A data folder with only one non-KR edition prepared now opens that edition when none was played yet. `ES_DUMP_SCENELOG=1` writes each route's scene log (how the routes are proved).
 - Android with every edition and the RecompLauncher marker (round 51c, V4c):
   - The Android app prepares and runs all six editions (Korea 1.00 and 1.02, Japan, USA 1.00 and 1.01, USA PSN 2.00): the disc image says which one it is (`Edition.kt`, a port of `es_edition.py`: same SFO triples and sha256 of the decrypted module, checked against the Python table by `launcher/tests/test_android_edition.py`), `disc_lba.txt` is written for the non-KR discs, and each edition has its folder as on the PC (`filesDir` for kr100, `filesDir/editions/<key>` for the rest).
   - Updates (kr102, us101): "Preparar uma atualização..." takes a folder through the Storage Access Framework (the one that holds `PSP/GAME/<ID>/PBOOT.PBP` and `DATA.TPA`), needs the base disc prepared, keeps only its two files (the edition points at the base's disc, `ES_DISC_EDITION`), and copies the base's save and records once, with a backup in `save-backups/`.

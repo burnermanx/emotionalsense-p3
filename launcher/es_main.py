@@ -482,6 +482,7 @@ def _open_window(data: Path, kit: Path, jobs: int) -> bool:
 def _build_textures(data: Path, kit: Path, cfg: dict, a, lines=None) -> int:
     """`--build-textures`: the AI pack from the player's disc (or the textures the game queued). With
     `lines` (a ProgressLines) the progress goes to stdout as RecompLauncher's `progress` lines."""
+    import es_prepare
     import es_texpack
     ed = a.edition or es_edition.DEFAULT       # the pack is shared; the dump is made with this edition's game
     prep = es_prepare.Preparer(es_prepare.PrepareOptions(iso=Path("."), data_dir=es_edition.edition_dir(data, ed), kit_dir=kit,

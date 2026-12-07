@@ -343,3 +343,10 @@ class SharedPackTest(unittest.TestCase):
             h = Path(__file__).resolve().parents[2] / "game" / "editions" / (key + ".h")
             m = re.search(r"#define ES_APP_PTR\s+0x([0-9A-Fa-f]+)u", h.read_text())
             self.assertEqual(int(m.group(1), 16), ptr, key)
+
+    def test_build_textures_cli_reaches_the_prepared_check(self):
+        """`--build-textures` on a folder with nothing prepared answers "not ready" (it used to die on a missing import)."""
+        import es_main
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(es_main, "t", lambda k, **kw: k):
+            a = type("A", (), {"edition": "jp"})()
+            self.assertEqual(es_main._build_textures(Path(d), Path(d), {}, a), 2)

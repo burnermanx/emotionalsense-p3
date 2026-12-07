@@ -676,6 +676,9 @@ def dump_textures(data: Path, game_exe: Path, cfg: dict, out: Path,
             if not any(rdir.glob("*.png")) and name != "boot":
                 log(f"route {name}: no textures (exit {rc})")
             (rdir / ".done").write_text("ok\n")
+            gk = es_edition.edition_dir(scratch, edition) / "glyph_keys.txt"      # the game wrote its button-rule keys there:
+            if gk.is_file() and not (es_edition.edition_dir(data, edition) / "glyph_keys.txt").exists():   # keep them where the pack
+                shutil.copy2(gk, es_edition.edition_dir(data, edition) / "glyph_keys.txt")                  # code looks, before a first play
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
 
