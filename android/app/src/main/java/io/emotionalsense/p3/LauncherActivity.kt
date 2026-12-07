@@ -1405,7 +1405,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             }
             return
         }
-        if (ModuleState.evaluate(this).readiness != ReadinessState.READY) {
+        if (ModuleState.evaluate(this, edition).readiness != ReadinessState.READY) {
             appendLog("Prepare e instale o jogo antes de montar o pacote de texturas.")
             setLogExpanded(true)
             return
@@ -1413,12 +1413,13 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         requestNotificationPermission()
         val queue = TexPack.isBuilt(this) && TexPack.queueCount(this) > 0
         val convert = !queue && TexPack.isBuilt(this) && TexPack.convertCount(this) > 0
+        val dumpEdition = edition
         val started = PrepareJob.start(this, PrepareJob.Kind.TEXPACK) { ctx ->
             val progress = { f: Float, label: String -> PrepareJob.progress(ctx, f, label) }
             val cancelled = { PrepareJob.cancelRequested.get() }
             val n = if (queue) TexPack.processQueue(ctx, progress, cancelled) { PrepareJob.log(it) }
             else if (convert) TexPack.convert(ctx, progress, cancelled) { PrepareJob.log(it) }
-            else TexPack.build(ctx, progress, cancelled) { PrepareJob.log(it) }
+            else TexPack.build(ctx, dumpEdition, progress, cancelled) { PrepareJob.log(it) }
             PrepareJob.log("Texturas de IA: $n texturas.")
         }
         if (!started) return
@@ -1495,7 +1496,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         if (busy) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val status = ModuleState.evaluate(this, edition)
-        val krReady = ModuleState.evaluate(this).readiness == ReadinessState.READY   // the texture pack is made with the KR 1.00 game
+        val krReady = status.readiness == ReadinessState.READY   // the pack is shared; the dump runs the game of the edition on screen
         val hasKit = File(filesDir, "kit/kit_manifest.json").isFile
 
         val abi = try {

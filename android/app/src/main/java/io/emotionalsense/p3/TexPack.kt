@@ -26,7 +26,8 @@ object TexPack {
 
     fun packDir(c: Context) = File(c.filesDir, "textures")
     fun queueDir(c: Context) = File(c.filesDir, "texqueue")
-    private fun dumpRoot(c: Context) = File(c.filesDir, "textures-dump")
+    private fun dumpRoot(c: Context, edition: String) =
+        File(c.filesDir, if (edition == Edition.DEFAULT) "textures-dump" else "textures-dump-$edition")
     private fun toolsDir(c: Context) = File(c.filesDir, "tools")
 
     fun isBuilt(c: Context) = File(packDir(c), MARKER).isFile
@@ -35,13 +36,24 @@ object TexPack {
     fun packCount(c: Context) = packDir(c).listFiles { f -> f.name.endsWith(".png") || f.name.endsWith(".estx") }
         ?.map { it.name.substringBefore('.') }?.toSet()?.size ?: 0
 
-    /** The game writes this: the textures its button rules repaint (RGBA only), which stay PNG. */
-    private fun glyphKeysFile(c: Context) = File(c.filesDir, "glyph_keys.txt")
+    /** The textures the button rules of any edition repaint (RGBA only), which stay PNG. Each edition's game writes its
+     *  own glyph_keys.txt in its folder; the pack is shared, so this is the union. */
+    private fun glyphKeys(c: Context): Set<String> =
+        (listOf(File(c.filesDir, "glyph_keys.txt")) + (File(c.filesDir, "editions").listFiles()?.sortedBy { it.name }
+            ?.map { File(it, "glyph_keys.txt") } ?: emptyList()))
+            .filter { it.isFile }.flatMap { f -> f.readLines().map { it.trim() }.filter { it.isNotEmpty() } }.toSet()
+
+    /** The union written to a file for es_texup's --keep (null when no edition has written one yet). */
+    private fun glyphKeysFile(c: Context): File? {
+        val keys = glyphKeys(c)
+        if (keys.isEmpty()) return null
+        return File(toolsDir(c), "glyph_keys_all.txt").also { it.parentFile?.mkdirs(); it.writeText(keys.sorted().joinToString("\n", postfix = "\n")) }
+    }
 
     /** PNG files of the pack that [convert] would turn into ASTC .estx (a pack made before round 41g is all PNG). */
     fun convertCount(c: Context): Int {
         if (!available(c)) return 0
-        val keep = glyphKeysFile(c).takeIf { it.isFile }?.readLines()?.map { it.trim() }?.toSet() ?: emptySet()
+        val keep = glyphKeys(c)
         val pack = packDir(c)
         val png = pack.listFiles { f -> f.name.endsWith(".png") }
             ?.count { val k = it.name.substringBefore('.'); k !in keep && !File(pack, "$k.estx").exists() } ?: 0
@@ -121,15 +133,24 @@ object TexPack {
 
     private fun hasSave(ms: File) = File(ms, "PSP/SAVEDATA").listFiles()?.any { File(it, "SD.BIN").isFile } == true
 
-    private fun makeScratch(c: Context, scratch: File, ms: File?): File {
+    /** A scratch data root laid out like the player's (`--data <scratch> --edition <key>`; an update edition runs on its
+     *  base edition's disc, linked where the host looks for it, with its own PBOOT.PBP and DATA.TPA in ms). Returns the
+     *  edition's folder inside it. */
+    private fun makeScratch(c: Context, scratch: File, ms: File?, edition: String): File {
         rmScratch(scratch)
         scratch.mkdirs()
-        for (n in listOf("disc", "module")) {
-            val src = File(c.filesDir, n)
-            if (src.exists()) Files.createSymbolicLink(File(scratch, n).toPath(), src.toPath())
-        }
-        if (ms != null && ms.exists()) ms.copyRecursively(File(scratch, "ms"), overwrite = true) else File(scratch, "ms").mkdirs()
-        return scratch
+        val base = Edition.get(edition)?.base
+        val src = Edition.dir(c.filesDir, edition)
+        val dst = Edition.dir(scratch, edition).apply { mkdirs() }
+        val discSrc = if (base != null) Edition.dir(c.filesDir, base) else src
+        val discDst = if (base != null) Edition.dir(scratch, base).apply { mkdirs() } else dst
+        if (File(discSrc, "disc").exists()) Files.createSymbolicLink(File(discDst, "disc").toPath(), File(discSrc, "disc").toPath())
+        if (File(src, "module").exists()) Files.createSymbolicLink(File(dst, "module").toPath(), File(src, "module").toPath())
+        for ((a, b) in listOf(src to dst, discSrc to discDst))
+            File(a, "disc_lba.txt").takeIf { it.isFile }?.copyTo(File(b, "disc_lba.txt"), overwrite = true)
+        if (ms != null && ms.exists()) ms.copyRecursively(File(dst, "ms"), overwrite = true) else File(dst, "ms").mkdirs()
+        if (base != null) File(src, "ms/PSP/GAME").takeIf { it.isDirectory }?.copyRecursively(File(dst, "ms/PSP/GAME"), overwrite = true)
+        return dst
     }
 
     private fun gameRunning(c: Context): Boolean =
@@ -137,15 +158,19 @@ object TexPack {
 
     /** One route in a fresh game process; true when it ran to its end (false: timed out or cancelled). */
     private fun runRoute(c: Context, name: String, frames: Int, scratch: File, out: File, routes: File,
-                         cancelled: () -> Boolean, log: (String) -> Unit): Boolean {
+                         cancelled: () -> Boolean, log: (String) -> Unit, edition: String): Boolean {
         out.mkdirs()
         File(out, GameActivity.DUMP_FINISHED).delete()
-        val poke = File(routes, "$name.poke").takeIf { it.isFile }?.readText()?.trim() ?: ""
+        // the route's variant for this edition when it has one; the pokes name KR 1.00's scene machine pointer
+        val script = File(routes, "${name}_$edition.script").takeIf { it.isFile } ?: File(routes, "$name.script")
+        val poke = (File(routes, "$name.poke").takeIf { it.isFile }?.readText()?.trim() ?: "")
+            .replace("0xC8B30", "0x%X".format(Edition.APP_PTR[edition] ?: 0xC8B30L))
         log("route $name ($frames frames)")
         c.startActivity(Intent(c, GameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(GameActivity.EXTRA_EDITION, edition)
             .putExtra(GameActivity.EXTRA_DUMP_DATA, scratch.absolutePath)
             .putExtra(GameActivity.EXTRA_DUMP_OUT, out.absolutePath)
-            .putExtra(GameActivity.EXTRA_DUMP_SCRIPT, File(routes, "$name.script").absolutePath)
+            .putExtra(GameActivity.EXTRA_DUMP_SCRIPT, script.absolutePath)
             .putExtra(GameActivity.EXTRA_DUMP_POKE, poke)
             .putExtra(GameActivity.EXTRA_DUMP_FRAMES, frames))
         val t0 = System.currentTimeMillis()
@@ -188,28 +213,28 @@ object TexPack {
         return all.listFiles { f -> f.name.endsWith(".png") }?.size ?: 0
     }
 
-    private fun dump(c: Context, progress: (Float) -> Unit, cancelled: () -> Boolean, log: (String) -> Unit): Int {
+    private fun dump(c: Context, edition: String, progress: (Float) -> Unit, cancelled: () -> Boolean, log: (String) -> Unit): Int {
         val routesDir = ensureRoutes(c)
         val routes = readRoutes(routesDir)
-        val root = dumpRoot(c).apply { mkdirs() }
+        val root = dumpRoot(c, edition).apply { mkdirs() }
         val scratch = File(c.filesDir, "texdump-scratch")
         try {
             // The routes finish songs, which makes the game write the save: they run on a copy. With no save
             // yet the game would ask for a player name and block every route: a throwaway profile is made first.
-            var ms: File? = File(c.filesDir, "ms")
+            var ms: File? = File(Edition.dir(c.filesDir, edition), "ms")
             if (ms == null || !hasSave(ms)) {
                 val prof = File(root, ".profile/ms")
                 if (!hasSave(prof)) {
                     log("no save yet: registering a throwaway profile for the dump")
-                    val s = makeScratch(c, scratch, null)
-                    runRoute(c, "profile", 2700, s, File(root, ".profile-out"), routesDir, cancelled, log)
+                    val s = makeScratch(c, scratch, null, edition)
+                    runRoute(c, "profile", 2700, scratch, File(root, ".profile-out"), routesDir, cancelled, log, edition)
                     if (!hasSave(File(s, "ms"))) throw IOException("the game did not register a profile")
                     prof.parentFile?.mkdirs()
                     File(s, "ms").copyRecursively(prof, overwrite = true)
                 }
                 ms = prof
             }
-            makeScratch(c, scratch, ms)
+            makeScratch(c, scratch, ms, edition)
             for ((i, r) in routes.withIndex()) {
                 val (name, frames) = r
                 progress(i.toFloat() / routes.size)
@@ -217,7 +242,7 @@ object TexPack {
                 if (File(out, ".done").isFile) continue
                 if (cancelled()) throw Cancelled()
                 out.deleteRecursively()
-                runRoute(c, name, frames, scratch, out, routesDir, cancelled, log)
+                runRoute(c, name, frames, scratch, out, routesDir, cancelled, log, edition)
                 // a route that ended by itself is done; a cancelled one is redone next time
                 if (cancelled()) throw Cancelled()
                 File(out, ".done").writeText("ok\n")
@@ -240,7 +265,7 @@ object TexPack {
         File(pack, MARKER).delete()
         val cmd = mutableListOf(File(lib, "libes_texup.so").absolutePath, param.absolutePath, bin.absolutePath,
             src.absolutePath, pack.absolutePath, "4", "--astc")          // ASTC 4x4 .estx: loaded without decoding, a quarter of the memory
-        if (glyphKeysFile(c).isFile) cmd += listOf("--keep", glyphKeysFile(c).absolutePath)
+        glyphKeysFile(c)?.let { cmd += listOf("--keep", it.absolutePath) }
         val pb = ProcessBuilder(cmd)
         pb.environment()["LD_LIBRARY_PATH"] = lib.absolutePath
         pb.redirectErrorStream(true)
@@ -278,7 +303,7 @@ object TexPack {
         val lib = File(c.applicationInfo.nativeLibraryDir)
         val pack = packDir(c)
         val cmd = mutableListOf(File(lib, "libes_texup.so").absolutePath, "--compress", pack.absolutePath)
-        if (glyphKeysFile(c).isFile) cmd += listOf("--keep", glyphKeysFile(c).absolutePath)
+        glyphKeysFile(c)?.let { cmd += listOf("--keep", it.absolutePath) }
         val pb = ProcessBuilder(cmd)
         pb.environment()["LD_LIBRARY_PATH"] = lib.absolutePath
         pb.redirectErrorStream(true)
@@ -310,17 +335,17 @@ object TexPack {
         File(packDir(c), MARKER).writeText("{\"textures\": ${packCount(c)}, \"model\": \"avideo4\"}\n")
     }
 
-    /** The whole pack: dump the routes, upscale. Resumable; the queue is left alone. */
-    fun build(c: Context, progress: (Float, String) -> Unit, cancelled: () -> Boolean, log: (String) -> Unit): Int {
+    /** The whole pack: dump the routes with the game of [edition], upscale. Resumable; the queue is left alone. */
+    fun build(c: Context, edition: String, progress: (Float, String) -> Unit, cancelled: () -> Boolean, log: (String) -> Unit): Int {
         if (!available(c)) throw IOException("this build has no texture upscaler")
         val t0 = System.currentTimeMillis()
-        val fresh = dumpRoot(c).listFiles()?.none { File(it, ".done").isFile } != false      // a resumed run would time only its tail
+        val fresh = dumpRoot(c, edition).listFiles()?.none { File(it, ".done").isFile } != false      // a resumed run would time only its tail
         progress(0f, "Coletando texturas do jogo")
-        val n = dump(c, { progress(0.85f * it, "Coletando texturas do jogo") }, cancelled, log)
+        val n = dump(c, edition, { progress(0.85f * it, "Coletando texturas do jogo") }, cancelled, log)
         if (n == 0) throw IOException("the game produced no textures (is there a Vulkan device?)")
         log("$n textures collected in ${(System.currentTimeMillis() - t0) / 1000} s")
         val t1 = System.currentTimeMillis()
-        val (done, failed) = upscale(c, File(dumpRoot(c), "all"), { f, l -> progress(0.85f + 0.15f * f, l) }, cancelled, log)
+        val (done, failed) = upscale(c, File(dumpRoot(c, edition), "all"), { f, l -> progress(0.85f + 0.15f * f, l) }, cancelled, log)
         mark(c, failed)
         log("$done textures upscaled in ${(System.currentTimeMillis() - t1) / 1000} s; whole pack ${(System.currentTimeMillis() - t0) / 1000} s")
         progress(1f, "Pronto")

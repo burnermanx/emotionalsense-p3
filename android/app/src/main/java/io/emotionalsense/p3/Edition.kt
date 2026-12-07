@@ -50,6 +50,9 @@ object Edition {
     /** kr100 is the data folder itself (the files stay where they are); the others are <root>/editions/<key>. */
     fun dir(root: File, key: String): File = if (key == DEFAULT) root else File(File(root, "editions"), key)
 
+    /** ES_APP_PTR of each edition (game/editions/<key>.h; a test keeps them equal): the dump routes' .poke files hold KR 1.00's. */
+    val APP_PTR = mapOf("kr100" to 0xC8B30L, "kr102" to 0xCA330L, "jp" to 0xCA72CL, "us100" to 0xC89F0L, "us101" to 0xCA1B0L, "us200" to 0xC9F2CL)
+
     /** The game module's library for an edition (kr100 keeps the original name). */
     fun soName(key: String): String = if (key == DEFAULT) "libemotionalsense_game.so" else "libemotionalsense_game_$key.so"
 

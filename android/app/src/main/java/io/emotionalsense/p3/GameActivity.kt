@@ -168,6 +168,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             val queue = java.io.File(filesDir, "texqueue")
             queue.mkdirs()
             nativeSetenv("EMOTIONALSENSE_TEX_QUEUE", queue.absolutePath)
+            // one pack for every edition: the game's own folder is editions/<key>, so name the shared one
+            nativeSetenv("EMOTIONALSENSE_TEX_PACK", java.io.File(filesDir, "textures").absolutePath)
         }
 
         val bgaSmooth = intent?.getStringExtra(EXTRA_BGA_SMOOTH) ?: "0"
@@ -328,7 +330,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         if (dumpOut != null) {
             return arrayOf("--data", intent?.getStringExtra(EXTRA_DUMP_DATA) ?: filesDir.absolutePath,
                 "--renderer", "vulkan", "--internal-scale", "1",
-                "--frames", (intent?.getIntExtra(EXTRA_DUMP_FRAMES, 600) ?: 600).toString())
+                "--frames", (intent?.getIntExtra(EXTRA_DUMP_FRAMES, 600) ?: 600).toString()) +
+                (if (edition != Edition.DEFAULT) arrayOf("--edition", edition) else emptyArray())
         }
         val renderer = intent?.getStringExtra(EXTRA_RENDERER) ?: "vulkan"
         val internalScale = intent?.getStringExtra(EXTRA_INTERNAL_SCALE) ?: "auto"
