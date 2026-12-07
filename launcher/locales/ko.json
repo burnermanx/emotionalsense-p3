@@ -219,5 +219,17 @@
  "update.base_missing": "{update} 업데이트는 {edition} 디스크에서 실행되므로 먼저 {edition} 을(를) 준비해야 합니다. 그런 다음 이 업데이트를 준비하세요.",
  "update.remove_which": "제거할 업데이트를 지정하세요: --edition kr102 또는 --edition us101.",
  "update.moved": "1.02 업데이트는 이제 독립된 에디션 (kr102)이며 업데이트 자체의 코드와 데이터를 씁니다. 이전 폴더 {path} 는 더 이상 쓰이지 않으며 삭제하지 않았습니다. 1.02 를 하려면 업데이트의 PBOOT.PBP 가 있는 폴더에서 준비하세요.",
- "update.save_copied": "{base} 의 세이브와 점수를 {edition} 로 복사했습니다 (원본은 {base} 의 save-backups 폴더에 백업)."
+ "update.save_copied": "{base} 의 세이브와 점수를 {edition} 로 복사했습니다 (원본은 {base} 의 save-backups 폴더에 백업).",
+ "appupdate.current": "현재 버전",
+ "appupdate.available": "사용 가능한 버전",
+ "appupdate.update": "{version}(으)로 업데이트",
+ "appupdate.later": "나중에",
+ "appupdate.skip": "이 버전 건너뛰기",
+ "appupdate.banner": "버전 {version}을(를) 사용할 수 있습니다(현재 {current}).",
+ "appupdate.cancelled": "업데이트를 취소했습니다. 바뀐 것은 없습니다.",
+ "appupdate.failed": "업데이트에 실패했고 바뀐 것은 없습니다: {error}",
+ "prepare.step.appupdate": "업데이트 내려받는 중",
+ "options.app_update": "업데이트 확인",
+ "options.hint_app_update": "하루에 한 번 이 프로그램의 새 버전을 확인하고 알려 줍니다. 업데이트를 누를 때만 내려받고 설치합니다. 저장 데이터와 설정은 건드리지 않습니다.",
+ "appupdate.open": "업데이트 있음: {version}"
 }

@@ -219,5 +219,17 @@
  "update.base_missing": "The {update} update runs on the {edition} disc, which has to be prepared first. Prepare {edition}, then this update.",
  "update.remove_which": "Say which update to remove: --edition kr102 or --edition us101.",
  "update.moved": "The 1.02 update is now its own edition (kr102), with the update's own code and data. The old folder {path} is no longer used and was not deleted. To play 1.02, prepare it from the folder that holds the update's PBOOT.PBP.",
- "update.save_copied": "The {base} save and scores were copied to {edition} (the original is backed up in the save-backups folder of {base})."
+ "update.save_copied": "The {base} save and scores were copied to {edition} (the original is backed up in the save-backups folder of {base}).",
+ "appupdate.current": "Current version",
+ "appupdate.available": "Available version",
+ "appupdate.update": "Update to {version}",
+ "appupdate.later": "Later",
+ "appupdate.skip": "Skip this version",
+ "appupdate.banner": "Version {version} is available (you have {current}).",
+ "appupdate.cancelled": "The update was cancelled. Nothing was changed.",
+ "appupdate.failed": "The update failed and nothing was changed: {error}",
+ "prepare.step.appupdate": "Downloading the update",
+ "options.app_update": "Check for updates",
+ "options.hint_app_update": "Looks once a day for a new version of this program and tells you. It only downloads and installs when you click Update. Your saves and settings are never touched.",
+ "appupdate.open": "Update available: {version}"
 }

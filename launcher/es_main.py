@@ -52,6 +52,11 @@ CONFIG_DEFAULTS = {
     "start_mode": "last",     # start in: last (remembered by the game), window, fullscreen (borderless)
     "bga_smooth": "0",        # background video: 0 (as the game draws it) or blend
     "edition": "auto",        # the edition played last (kr100, kr102, jp, us100, us101, us200); auto = KR 1.00 (round 51)
+    "app_update_check": "on", # look for a new version of this program (at most once a day): on or off (es_appupdate)
+    "app_update_last": 0,     # the last check (epoch seconds), the answer it got and what the player did with it
+    "app_update_info": None,
+    "app_update_skipped": "",
+    "app_update_shown": "",
     "update_notice": False,   # the one-time note that the 1.02 mix (<data>/update/) is gone and became the kr102 edition
 }
 
@@ -61,6 +66,7 @@ SCORE_VALUES = ("respect", "original")
 SPEED_VALUES = ("respect", "original")
 BUTTON_STYLE_VALUES = ("auto", "playstation", "xbox", "steamdeck", "switch")
 TRIGGERS_2T_VALUES = ("stick", "lr")
+APP_UPDATE_VALUES = ("on", "off")
 START_MODE_VALUES = ("last", "window", "fullscreen")
 BGA_VALUES = ("0", "blend")
 PRESENT_FILTER_VALUES = ("sharp", "nearest", "linear")
@@ -168,9 +174,10 @@ def update_notice(data: Path, cfg: dict) -> Optional[str]:
     return t("update.moved", path=str(data / "update"))
 
 
-def startup_action(ready: bool, back_to_launcher: bool = False) -> str:
-    """What opening the app does: "game" when the game is ready to run (prepared, nothing to rebuild, no error), else "launcher"."""
-    return "game" if ready and not back_to_launcher else "launcher"
+def startup_action(ready: bool, back_to_launcher: bool = False, app_update: bool = False) -> str:
+    """What opening the app does: "game" when the game is ready to run (prepared, nothing to rebuild, no error, no new
+    version of the program to announce), else "launcher"."""
+    return "game" if ready and not back_to_launcher and not app_update else "launcher"
 
 
 def after_game(code: int, auto_started: bool) -> str:
@@ -182,6 +189,16 @@ def after_game(code: int, auto_started: bool) -> str:
     if code != 0:
         return "launcher_error"
     return "quit" if auto_started else "launcher"
+
+
+def _program_version(kit: Path) -> str:
+    """The version number of this program, plain (0.4.0): the kit's manifest, else the launcher's own."""
+    import es_version
+    try:
+        v = json.loads((kit / "manifest.json").read_text())["version_full"]
+    except (OSError, ValueError, KeyError):
+        v = es_version.VERSION
+    return str(v).split("-")[0].split("+")[0]
 
 
 def reload_config(data: Path, cfg: dict) -> None:
@@ -557,6 +574,10 @@ def main(argv=None) -> int:
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--version", action="store_true")
+    ap.add_argument("--app-update-check", choices=APP_UPDATE_VALUES, default=None,
+                    help="look for a new version of this program (on, default) or not (off); also EMOTIONALSENSE_APP_UPDATE_CHECK")
+    ap.add_argument("--check-update", action="store_true",
+                    help="print the current and the available version of this program (asks the release page now) and exit")
     ap.add_argument("game_args", nargs="*")
     a = ap.parse_args(argv)
     vlog = (lambda s: print(s, file=sys.stderr)) if a.verbose else (lambda s: None)
@@ -589,6 +610,14 @@ def main(argv=None) -> int:
                     or a.migrate_legacy):
                 _show_error(str(e))
             return 1
+    if a.app_update_check:
+        os.environ["EMOTIONALSENSE_APP_UPDATE_CHECK"] = a.app_update_check
+    if a.check_update:
+        import es_appupdate
+        cur = _program_version(kit)
+        info = es_appupdate.check(cfg, cur, force=True, log=vlog)
+        print(f"{t('appupdate.current')}: {cur}\n{t('appupdate.available')}: {info['version'] if info else '-'}")
+        return 0
     if a.migrate_legacy:
         old = es_portable.find_legacy(data)
         if not old:

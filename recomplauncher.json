@@ -127,6 +127,15 @@
       "defaults": { "triggers_2t": "\"stick\"" }
     },
     {
+      "id": "app_update_check", "label": "Check for program updates", "group": "Advanced",
+      "help": "Shows a notice when a new version of EmotionalSense-P3 is out (once a day at most). RecompLauncher installs the update itself; this only turns the notice off.",
+      "choices": [
+        { "label": "On", "set": { "app_update_check": "\"on\"" } },
+        { "label": "Off", "set": { "app_update_check": "\"off\"" } }
+      ],
+      "defaults": { "app_update_check": "\"on\"" }
+    },
+    {
       "id": "unlock", "label": "Unlock all songs", "group": "Gameplay",
       "help": "Every chart and the 4.2T and 6.2T modes. What the game saves while it's on stays unlocked.",
       "choices": [

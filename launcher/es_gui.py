@@ -21,6 +21,7 @@ import json
 import re
 import os
 import queue
+import shutil
 import subprocess
 import sys
 import threading
@@ -29,6 +30,7 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import es_appupdate  # noqa: E402
 import es_edition  # noqa: E402
 import es_i18n  # noqa: E402
 import es_theme as th  # noqa: E402
@@ -90,7 +92,7 @@ OPTION_TABS = (
     ("textures", ("texpack", "texpack_model", "tex_upscale")),
     ("controls", ("confirm", "button_style", "triggers_2t", "key_trim")),
     ("rules", ("speed", "score", "fever", "unlock", "unlock_items")),
-    ("general", ("language", "restore")),
+    ("general", ("language", "app_update_check", "restore")),
 )
 
 
@@ -112,7 +114,7 @@ class Ui:
         self.prep_edition = es_edition.DEFAULT
         self.iso_edition = es_edition.DEFAULT      # set_iso: the edition of the chosen image
         self.screen = "setup"
-        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0}
+        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0, "appupdate": 0}
         self.tab = 0                        # options tab (index in OPTION_TABS)
         self.iso: Optional[Path] = None
         self.iso_status = ("", "")          # (kind ok|err|"", text)
@@ -128,6 +130,7 @@ class Ui:
         self.cancel_flag = False
         self.tp_state = "confirm"           # texpack screen: confirm, working, done
         self.tp_text = ""
+        self.au_later = False               # "Later": the notice is off until the next start
         self.tp_mode = "build"              # "build": the whole pack; "queue": only the textures the game queued
 
     # -- assets ---------------------------------------------------------------
@@ -323,7 +326,7 @@ class Ui:
             img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(6)), (x0 - 10, y - 12))
         step = t("prepare.step." + self.step) if self.step else ""
         img.alpha_composite(self.text(step, 32, th.WHITE), (56, 270))
-        lines = [(ln, th.WHITE) for ln in self.wrap(t("prepare.first_run"), 19, 800)]
+        lines = [] if self.step == "appupdate" else [(ln, th.WHITE) for ln in self.wrap(t("prepare.first_run"), 19, 800)]
         if self.message:
             lines += [(ln, (255, 110, 110)) for ln in self.wrap(self.message, 19, 800)]
         self._panel(img, 56, 372, 848, 24 + len(lines) * 28, lines)
@@ -335,11 +338,36 @@ class Ui:
     def play_items(self) -> list:
         """(id, label) of the play screen's rows: the edition picker and the update row only when they have something to offer."""
         rows = [("play", t("main.play"))]
+        au = self.app_update_offer()
+        if au:
+            rows.append(("au_open", t("appupdate.open", version=au["version"])))
         if len(self.es_main.prepared_editions(self.data, self.kit)) > 1:
             rows.append(("edition", t("main.edition", name=self.edition_name(self.edition))))
         if self.es_main.preparable_updates(self.data, self.kit):
             rows.append(("update", t("main.update")))
         return rows + [("options", t("main.options")), ("save", t("main.save")), ("open_save", t("main.open_save")), ("quit", t("main.quit"))]
+
+    def app_update_offer(self) -> Optional[dict]:
+        """The new version of this program to announce on the play screen (round 52): known, not skipped, not put off."""
+        return None if self.au_later else es_appupdate.pending(self.cfg, self.program_version())
+
+    def au_rows(self) -> list:
+        """(id, label) of the update screen: Update (unless the RecompLauncher or a source checkout installs), Later, Skip this version."""
+        au = self.app_update_offer()
+        rows = [("au_update", t("appupdate.update", version=au["version"]))] if au and es_appupdate.can_apply() and au.get("url") else []
+        return rows + [("au_later", t("appupdate.later")), ("au_skip", t("appupdate.skip"))]
+
+    def draw_appupdate(self, img):
+        self._title(img, "UPDATE", "EMOTIONALSENSE-", "P3", th.CYAN)
+        au = self.app_update_offer() or {}
+        lines = [(t("appupdate.banner", version=au.get("version", ""), current=self.program_version()), th.LIME)]
+        lines += [(ln, th.WHITE) for ln in self.wrap(au.get("notes", "").replace("\n", " "), 17, 800)[:5]]
+        self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
+        self._items(img, [(label, True) for _, label in self.au_rows()], self.sel["appupdate"], y0=210 + len(lines) * 28 + 40, step=42)
+        self._footer(img, back=True)
+
+    def program_version(self) -> str:
+        return self.es_main._program_version(self.kit)
 
     def save_of(self) -> Path:
         return self.es_prepare.save_file(self.edata(), es_edition.EDITIONS[self.edition].disc_id)
@@ -423,6 +451,7 @@ class Ui:
             ("triggers_2t", t("options.triggers"), t("options.triggers." + str(c.get("triggers_2t", "stick")))),
             ("bga_smooth", t("options.bga"), t("options.bga." + str(c.get("bga_smooth", "0")))),
             ("renderer", t("options.renderer"), t("options.auto") if c["renderer"] == "auto" else c["renderer"]),
+            ("app_update_check", t("options.app_update"), t("options." + str(c.get("app_update_check", "on")))),
             ("restore", t("options.restore"), ""),
         ]
         rows.append(("texpack", t("options.texpack"), self.texpack_label()))
@@ -523,6 +552,7 @@ class Ui:
                 else t("options.hint_texpack", size=self._tp().download_size_mb(es_texpack_model(self.cfg)),
                        minutes=self._tp().estimate_minutes(es_texpack_model(self.cfg))) if key == "texpack"
                 else t("options.hint_texpack_model") if key == "texpack_model"
+                else t("options.hint_app_update") if key == "app_update_check"
                 else t("options.hint_save"))
         # three lines of 15 px fit between the last row and the footer (the hints of Fever, Scoring and Speed
         # end with "in MISSION the Original rules apply")
@@ -668,6 +698,9 @@ class Ui:
                     host.launch()
                 elif cur == "options":
                     self.goto("options")
+                elif cur == "au_open":
+                    self.sel["appupdate"] = 0
+                    self.goto("appupdate")
                 elif cur == "update":
                     p = host.ask_dir()
                     if p and self.set_update(Path(p)):
@@ -685,6 +718,21 @@ class Ui:
                         self.message = t("main.open_failed", error=str(e))
                 else:
                     host.quit()
+        elif s == "appupdate":
+            rows = [r for r, _ in self.au_rows()]
+            self.sel[s] = min(self.sel[s], len(rows) - 1)
+            if k in ("up", "down"):
+                self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
+            elif k == "back" or (k == "ok" and rows[self.sel[s]] == "au_later"):
+                self.au_later = True
+                self.goto("play")
+            elif k == "ok" and rows[self.sel[s]] == "au_update":
+                host.start_app_update()
+            elif k == "ok":                                   # au_skip
+                au = self.app_update_offer()
+                self.cfg["app_update_skipped"] = au["version"] if au else ""
+                self.es_main.save_config(self.data, self.cfg)
+                self.goto("play")
         elif s == "invite":
             if k in ("up", "down"):
                 self.sel[s] = 1 - self.sel[s]
@@ -761,6 +809,8 @@ class Ui:
         elif key == "button_style":
             c["button_style"] = cyc(list(self.es_main.BUTTON_STYLE_VALUES), str(c.get("button_style", "auto")))
             host.set_confirm(self.confirm_mode())
+        elif key == "app_update_check":
+            c[key] = cyc(list(self.es_main.APP_UPDATE_VALUES), str(c.get(key, "on")))
         elif key == "triggers_2t":
             c["triggers_2t"] = cyc(list(self.es_main.TRIGGERS_2T_VALUES), str(c.get("triggers_2t", "stick")))
         elif key == "start_mode":
@@ -782,9 +832,9 @@ class Ui:
         elif key == "renderer":
             c["renderer"] = cyc(RENDERERS, c["renderer"])
         elif key == "restore":
-            lang = c["language"]
+            keep = {k: v for k, v in c.items() if k in ("language", "app_update_last", "app_update_info", "app_update_skipped", "app_update_shown")}
             c.update(self.es_main.CONFIG_DEFAULTS)
-            c["language"] = lang
+            c.update(keep)
             host.set_confirm(self.confirm_mode())
         self.es_main.save_config(self.data, c)
 
@@ -888,7 +938,13 @@ class App:
             ui.screen = "play"
             note = ui.es_main.update_notice(ui.data, ui.cfg)      # the old 1.02 mix: say it once, on the launcher
             ui.message = note or ""
-            if ui.es_main.startup_action(True, back_to_launcher=bool(note)) == "game":      # ready: open the game itself (round 50)
+            news = es_appupdate.opens_launcher(ui.cfg, ui.program_version())     # a new version known from an earlier check: say it once
+            if news:
+                ui.cfg["app_update_shown"] = es_appupdate.pending(ui.cfg, ui.program_version())["version"]
+                ui.es_main.save_config(ui.data, ui.cfg)
+                if not note:
+                    ui.screen = "appupdate"
+            if ui.es_main.startup_action(True, back_to_launcher=bool(note), app_update=news) == "game":      # ready: open the game itself (round 50)
                 self.root.after(0, self.launch_auto)
         else:
             try:
@@ -897,9 +953,50 @@ class App:
                 src = None
             if src == "data":                  # the disc is already extracted here: no image, no extraction
                 self.root.after(50, lambda: self.start_prepare(None))
+        self.after_update_start()
         self.tick()
         if self.pad.available:
             self.pad_tick()
+
+    def after_update_start(self):
+        """Round 52: delete what the last update left behind, then look for a new version in a thread (silent on any error)."""
+        ui = self.ui
+        own = Path(os.environ["APPIMAGE"]).name if os.environ.get("APPIMAGE") else None
+        try:
+            es_appupdate.cleanup_old(es_portable_app_dir(), own)
+        except Exception:                      # noqa: BLE001
+            pass
+        if not es_appupdate.enabled(ui.cfg) or not es_appupdate.package_suffix() and not os.environ.get(es_appupdate.API_ENV):
+            return
+        cfg, cur = dict(ui.cfg), ui.program_version()
+
+        def work():
+            info = es_appupdate.check(cfg, cur, log=lambda s: print(s, file=sys.stderr))
+            self.q.put(("au_info", (cfg.get("app_update_last"), cfg.get("app_update_info"), info)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def start_app_update(self):
+        """The player's click: download (progress, cancel on Back), check the sha256, swap the files, start the new program."""
+        ui = self.ui
+        info = es_appupdate.pending(ui.cfg, ui.program_version())
+        if not info or not es_appupdate.can_apply() or not info.get("url"):
+            return
+        ui.progress, ui.step, ui.message, ui.cancel_flag = 0.0, "appupdate", "", False
+        ui.goto("loading")
+        appdir = es_portable_app_dir()
+        appimage = os.environ.get("APPIMAGE")
+
+        import es_texpack
+
+        def work():
+            try:
+                self.q.put(("au_done", es_appupdate.apply(info, appdir, appimage, lambda f: self.q.put(("p", f)), lambda: ui.cancel_flag)))
+            except es_texpack.Cancelled:
+                self.q.put(("au_fail", t("appupdate.cancelled")))
+            except Exception as e:             # noqa: BLE001
+                self.q.put(("au_fail", t("appupdate.failed", error=str(e))))
+        self.thread = threading.Thread(target=work, daemon=True)
+        self.thread.start()
 
     def press(self, k: str):
         """A key (keyboard or pad): act now and redraw at once (idle callbacks coalesce a burst
@@ -1075,6 +1172,18 @@ class App:
                     ui.message = ""
                     ui.goto("invite" if ui.invite_wanted() else "play")
                     ui.finish_prepare()          # after goto, which clears the message
+                elif kind == "au_info":
+                    last, cached, info = v
+                    ui.es_main.reload_config(ui.data, ui.cfg)
+                    ui.cfg.update(app_update_last=last, app_update_info=cached)
+                    ui.es_main.save_config(ui.data, ui.cfg)
+                elif kind == "au_done":
+                    es_appupdate.restart(v)
+                    self.quit()
+                    return
+                elif kind == "au_fail":
+                    ui.goto("play")
+                    ui.message = v
                 elif kind == "fail":
                     cancelled = ui.cancel_flag
                     ui.message = t("prepare.cancelled") if cancelled else t("prepare.failed", error=v)
@@ -1283,6 +1392,11 @@ def offer_migration(data: Path) -> None:
         root.destroy()
 
 
+def es_portable_app_dir() -> Path:
+    import es_portable
+    return es_portable.app_dir()
+
+
 def run_gui(data: Path, kit: Path, jobs: int) -> int:
     try:
         offer_migration(data)
@@ -1307,7 +1421,7 @@ def shots(out: Path, data: Path, kit: Path, langs=None, confirm=None) -> None:
         ui.progress, ui.step = 0.42, "recomp"
         ui.message = ""
         sfx = '-' + confirm if confirm else ''
-        for name in ("setup", "loading", "play", "options", "texpack", "invite"):
+        for name in ("setup", "loading", "play", "options", "texpack", "invite", "appupdate"):
             ui.screen = name
             ui.prev_img = None
             if name == "options":

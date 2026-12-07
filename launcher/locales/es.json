@@ -219,5 +219,17 @@
  "update.base_missing": "La actualización {update} funciona sobre el disco {edition}, que debe estar preparado antes. Prepara {edition} y luego esta actualización.",
  "update.remove_which": "Indica qué actualización quitar: --edition kr102 o --edition us101.",
  "update.moved": "La actualización 1.02 es ahora una edición propia (kr102), con el código y los datos de la propia actualización. La carpeta antigua {path} ya no se usa y no se borró. Para jugar la 1.02, prepárala desde la carpeta que tiene el PBOOT.PBP de la actualización.",
- "update.save_copied": "La partida y las puntuaciones de {base} se copiaron a {edition} (el original tiene copia en la carpeta save-backups de {base})."
+ "update.save_copied": "La partida y las puntuaciones de {base} se copiaron a {edition} (el original tiene copia en la carpeta save-backups de {base}).",
+ "appupdate.current": "Versión actual",
+ "appupdate.available": "Versión disponible",
+ "appupdate.update": "Actualizar a {version}",
+ "appupdate.later": "Más tarde",
+ "appupdate.skip": "Omitir esta versión",
+ "appupdate.banner": "La versión {version} está disponible (tienes la {current}).",
+ "appupdate.cancelled": "Se canceló la actualización. No se cambió nada.",
+ "appupdate.failed": "La actualización falló y no se cambió nada: {error}",
+ "prepare.step.appupdate": "Descargando la actualización",
+ "options.app_update": "Buscar actualizaciones",
+ "options.hint_app_update": "Busca una vez al día una versión nueva de este programa y te avisa. Solo descarga e instala cuando pulsas Actualizar. Tus partidas guardadas y opciones nunca se tocan.",
+ "appupdate.open": "Actualización disponible: {version}"
 }

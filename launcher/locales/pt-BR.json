@@ -219,5 +219,17 @@
  "update.base_missing": "A atualização {update} roda no disco {edition}, que precisa estar preparado antes. Prepare {edition} e depois esta atualização.",
  "update.remove_which": "Diga qual atualização remover: --edition kr102 ou --edition us101.",
  "update.moved": "A atualização 1.02 agora é uma edição própria (kr102), com o código e os dados da própria atualização. A pasta antiga {path} não é mais usada e não foi apagada. Para jogar a 1.02, prepare-a pela pasta que tem o PBOOT.PBP da atualização.",
- "update.save_copied": "O save e os placares de {base} foram copiados para {edition} (o original tem backup na pasta save-backups de {base})."
+ "update.save_copied": "O save e os placares de {base} foram copiados para {edition} (o original tem backup na pasta save-backups de {base}).",
+ "appupdate.current": "Versão atual",
+ "appupdate.available": "Versão disponível",
+ "appupdate.update": "Atualizar para {version}",
+ "appupdate.later": "Depois",
+ "appupdate.skip": "Ignorar esta versão",
+ "appupdate.banner": "A versão {version} está disponível (você tem a {current}).",
+ "appupdate.cancelled": "A atualização foi cancelada. Nada foi alterado.",
+ "appupdate.failed": "A atualização falhou e nada foi alterado: {error}",
+ "prepare.step.appupdate": "Baixando a atualização",
+ "options.app_update": "Procurar atualizações",
+ "options.hint_app_update": "Procura uma vez por dia uma versão nova deste programa e avisa. Só baixa e instala quando você clica em Atualizar. Seus saves e opções nunca são tocados.",
+ "appupdate.open": "Atualização disponível: {version}"
 }
