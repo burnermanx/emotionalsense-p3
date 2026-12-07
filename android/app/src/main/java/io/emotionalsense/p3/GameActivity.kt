@@ -16,6 +16,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
     companion object {
         const val EXTRA_RENDERER = "renderer"
+        const val EXTRA_EDITION = "edition"        // the edition to run (its library in the module package); kr100 when absent
         const val EXTRA_INTERNAL_SCALE = "internal_scale"
         const val EXTRA_TEX_FILTER = "tex_filter"
         const val EXTRA_PRESENT_FILTER = "present_filter"
@@ -63,6 +64,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    private val edition: String get() = intent?.getStringExtra(EXTRA_EDITION)?.takeIf { Edition.get(it) != null } ?: Edition.DEFAULT
+
     private val dumpOut: String? get() = intent?.getStringExtra(EXTRA_DUMP_OUT)
 
     private var touchOverlay: TouchControlsOverlay? = null
@@ -75,14 +78,14 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
     override fun loadLibraries() {
         super.loadLibraries()
-        val soFile = GameModulePackager.getInstalledModuleSo(this)
+        val soFile = GameModulePackager.getInstalledModuleSo(this, edition)
         if (soFile != null) {
             System.load(soFile.absolutePath)
         }
     }
 
     override fun getMainSharedObject(): String {
-        val soFile = GameModulePackager.getInstalledModuleSo(this)
+        val soFile = GameModulePackager.getInstalledModuleSo(this, edition)
             ?: throw IllegalStateException(
                 "Game module ${GameModulePackager.MODULE_PACKAGE} is not installed"
             )
@@ -343,7 +346,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val triggers2t = intent?.getStringExtra(EXTRA_TRIGGERS_2T) ?: "stick"
 
         val args = mutableListOf(
-            "--data", filesDir.absolutePath,
+            "--data", filesDir.absolutePath,   // the host resolves editions/<key> itself
             "--renderer", renderer,
             "--tex-filter", texFilter,
             "--present-filter", presentFilter,
@@ -358,6 +361,10 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "--buttons", buttons,
             "--triggers-2t", triggers2t
         )
+        if (edition != Edition.DEFAULT) {
+            args.add("--edition")
+            args.add(edition)
+        }
         if (internalScale != "auto") {
             args.add("--internal-scale")
             args.add(internalScale)

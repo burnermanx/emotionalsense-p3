@@ -53,6 +53,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         private const val REQ_PICK_ISO = 1001
         private const val REQ_INSTALL_PERM = 1002
         private const val REQ_NOTIF_PERM = 1003
+        private const val REQ_PICK_UPDATE = 1004
         private const val STATE_ISO_URI = "iso_uri"
         private const val STATE_ISO_NAME = "iso_name"
         private const val PREFS_NAME = "es_prefs"
@@ -128,6 +129,10 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private lateinit var tvIso: TextView
     private lateinit var btnPickIso: Button
     private lateinit var btnPrepare: Button
+    private lateinit var btnUpdate: Button
+    private lateinit var spEdition: Spinner
+    private var pickerKeys: List<String> = emptyList()
+    private var edition: String = Edition.DEFAULT       // the one the screen is about: the last used (pref "edition")
     private lateinit var btnInstallModule: Button
     private lateinit var btnPlay: Button
     private lateinit var progressBar: ProgressBar
@@ -206,8 +211,9 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         }
         val openSettings = intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true
         val autoLaunch = prefs.getBoolean("auto_launch", true)
+        edition = prefs.getString("edition", Edition.DEFAULT)?.takeIf { Edition.get(it) != null } ?: Edition.DEFAULT
         if (savedInstanceState == null && !openSettings && autoLaunch && !PrepareJob.busy) {
-            val status = ModuleState.evaluate(this)
+            val status = ModuleState.evaluate(this, edition)
             if (status.readiness == ReadinessState.READY) {
                 startActivity(buildGameIntent(prefs))
                 finish()
@@ -707,6 +713,19 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         row2.addView(btnPlay, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) })
         prepCard.addView(row2)
 
+        // Round 51c: the edition played (two or more prepared) and the update of a prepared disc (a folder with its PBOOT.PBP)
+        spEdition = addSpinnerRow(prepCard, "Edição", emptyList()) { i ->
+            val k = pickerKeys.getOrNull(i)
+            if (k != null && k != edition) {
+                edition = k
+                savePref { putString("edition", k) }
+                refreshUiState()
+            }
+        }
+        btnUpdate = Button(this).apply { setOnClickListener { pickUpdate() } }
+        styleActionButton(btnUpdate, "Preparar uma atualização...", COLOR_CYAN)
+        prepCard.addView(btnUpdate, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
             progress = 0
@@ -1167,6 +1186,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
 
     private fun buildGameIntent(prefs: SharedPreferences): Intent {
         return Intent(this, GameActivity::class.java).apply {
+            putExtra(GameActivity.EXTRA_EDITION, edition)
             putExtra(GameActivity.EXTRA_RENDERER, prefs.getString("renderer", "vulkan") ?: "vulkan")
             putExtra(GameActivity.EXTRA_INTERNAL_SCALE, prefs.getString("internal_scale", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_TEX_FILTER, prefs.getString("tex_filter", "auto") ?: "auto")
@@ -1230,8 +1250,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectedIso = IsoExtractor.IsoSourceSpec.LocalFile(found)
             tvIso.text = "ISO (auto): ${found.name} (${found.length() / (1024 * 1024)} MiB)"
             appendLog("Detected local disc image: ${found.absolutePath}")
-        } else if (IsoExtractor.isDiscReady(filesDir)) {
-            tvIso.text = "ISO: disco extraído pronto em filesDir/disc"
+        } else if (IsoExtractor.extractedEditions(filesDir).isNotEmpty()) {
+            tvIso.text = "ISO: disco extraído pronto (${IsoExtractor.extractedEditions(filesDir).joinToString { Edition.label(it) }})"
         } else {
             tvIso.text = "ISO: nenhuma selecionada (coloque em ${extDir.absolutePath} ou selecione via SAF)"
         }
@@ -1271,6 +1291,15 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             tvIso.text = "ISO (SAF): $name"
             appendLog("Selected SAF URI: $name ($uri)")
             refreshUiState()
+        } else if (requestCode == REQ_PICK_UPDATE && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            if (UpdateInstaller.preparable(filesDir).isEmpty()) {
+                appendLog("Prepare primeiro o disco da edição base (Coreia 1.00 ou EUA 1.00); a atualização roda sobre ele.")
+                setLogExpanded(true)
+                return
+            }
+            appendLog("Atualização: pasta escolhida ($uri)")
+            prepareWith(null, uri)
         }
     }
 
@@ -1285,27 +1314,49 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     }
 
     private fun startPrepare() {
-        if (selectedIso == null && !IsoExtractor.isDiscReady(filesDir)) {
+        if (selectedIso == null && !ModuleState.sourceReady(this, edition)) {
             appendLog("Selecione uma ISO/CSO/ZSO primeiro.")
             setLogExpanded(true)
             return
         }
+        prepareWith(selectedIso, null)
+    }
+
+    /** The disc image picked (its SFO says the edition) or, for an update, the folder with its PBOOT.PBP; none: what is already there. */
+    private fun prepareWith(iso: IsoExtractor.IsoSourceSpec?, updateTree: Uri?) {
         requestNotificationPermission()
         savePref { putBoolean("tex_invite_pending", true) }        // the invite comes when the game is ready
-        val iso = selectedIso
+        val current = edition
         val started = PrepareJob.start(this, PrepareJob.Kind.PREPARE) { ctx ->
-            RecompPipeline.runFullPipeline(
+            val key = updateTree?.let {
+                UpdateInstaller.install(ctx, it, ctx.filesDir, { l -> PrepareJob.log(l) },
+                    { f, what -> PrepareJob.progress(ctx, 0.05f * f, what) }, { PrepareJob.cancelRequested.get() })
+            }
+            val so = RecompPipeline.runFullPipeline(
                 context = ctx,
                 isoSpec = iso,
+                edition = key ?: if (iso == null) current else null,
                 force = false,
                 log = { PrepareJob.log(it) },
                 progress = { frac, label -> PrepareJob.progress(ctx, frac, label) },
                 cancelled = { PrepareJob.cancelRequested.get() }
             )
+            val built = Edition.ALL.first { RecompPipeline.getBuiltGameSo(ctx, it.key) == so }
+            ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putString("edition", built.key).apply()
+            if (built.isUpdate) {
+                UpdateInstaller.copyBaseSave(ctx.filesDir, built)?.let {
+                    PrepareJob.log("O save e os recordes de ${built.base} foram copiados para ${built.key} (cópia do original em save-backups).")
+                }
+            }
         }
         if (!started) return
         setLogExpanded(true)
         refreshUiState()
+    }
+
+    private fun pickUpdate() {
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_PICK_UPDATE)
     }
 
     /** Android 13+: the progress notification of the preparation is shown only with this permission (the work runs either way). */
@@ -1318,7 +1369,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     }
 
     private fun startInstallModule() {
-        val soFile = RecompPipeline.getBuiltGameSo(this)
+        val soFile = RecompPipeline.getBuiltGameSo(this, edition)
         if (!soFile.isFile) {
             appendLog("Execute Preparar primeiro para compilar libemotionalsense_game.so.")
             setLogExpanded(true)
@@ -1337,7 +1388,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             return
         }
         val started = PrepareJob.start(this, PrepareJob.Kind.INSTALL) { ctx ->
-            val signedApk = GameModulePackager.buildAndSignModuleApk(ctx, soFile) { PrepareJob.log(it) }
+            val signedApk = GameModulePackager.buildAndSignModuleApk(ctx) { PrepareJob.log(it) }
             GameModulePackager.installModuleApk(ctx, signedApk) { PrepareJob.log(it) }
         }
         if (!started) return
@@ -1404,7 +1455,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     }
 
     private fun launchGame() {
-        val status = ModuleState.evaluate(this)
+        val status = ModuleState.evaluate(this, edition)
         if (status.readiness != ReadinessState.READY) {
             appendLog("O módulo não está pronto (${status.readiness}).")
             refreshUiState()
@@ -1414,13 +1465,37 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         startActivity(buildGameIntent(prefs))
     }
 
+    /** The edition row: shown with two or more prepared editions; the update button: when a prepared disc has an update to take. */
+    private fun refreshEditionPicker() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        edition = prefs.getString("edition", edition)?.takeIf { Edition.get(it) != null } ?: Edition.DEFAULT
+        val keys = ModuleState.preparedEditions(this)
+        if (keys != pickerKeys) {
+            pickerKeys = keys
+            suppressPrefCallbacks = true
+            spEdition.adapter = makeSpinnerAdapter(keys.map { Edition.label(it) })
+            suppressPrefCallbacks = false
+        }
+        val idx = pickerKeys.indexOf(edition)
+        if (idx >= 0 && spEdition.selectedItemPosition != idx) {
+            suppressPrefCallbacks = true
+            spEdition.setSelection(idx)
+            suppressPrefCallbacks = false
+        }
+        (spEdition.parent as View).visibility = if (pickerKeys.size >= 2) View.VISIBLE else View.GONE
+        btnUpdate.visibility = if (UpdateInstaller.preparable(filesDir).isNotEmpty()) View.VISIBLE else View.GONE
+        styleActionButton(btnUpdate, "Preparar uma atualização...", COLOR_CYAN, enabled = !PrepareJob.busy)
+    }
+
     private fun refreshUiState() {
         val busy = PrepareJob.busy
+        refreshEditionPicker()
         // While preparing (minutes of extraction and compilation) the screen stays on, so the phone
         // does not sleep and throttle or pause the work.
         if (busy) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val status = ModuleState.evaluate(this)
+        val status = ModuleState.evaluate(this, edition)
+        val krReady = ModuleState.evaluate(this).readiness == ReadinessState.READY   // the texture pack is made with the KR 1.00 game
         val hasKit = File(filesDir, "kit/kit_manifest.json").isFile
 
         val abi = try {
@@ -1565,11 +1640,11 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
                 else -> "Montar pacote (~${TexPack.estimateMinutes(this)} min)"
             },
             if (texBusy) COLOR_MAGENTA else COLOR_CYAN,
-            enabled = texAvail && (texBusy || (!busy && (!texBuilt || texQueue > 0 || texConvert > 0) && status.readiness == ReadinessState.READY))
+            enabled = texAvail && (texBusy || (!busy && (!texBuilt || texQueue > 0 || texConvert > 0) && krReady))
         )
         styleActionButton(btnTexRemove, "Remover pacote", COLOR_PANEL_BORDER, enabled = !busy && (texBuilt || TexPack.packCount(this) > 0))
 
-        maybeInviteTexPack(status.readiness == ReadinessState.READY, texAvail, texBuilt)
+        maybeInviteTexPack(krReady, texAvail, texBuilt)
 
         btnPlay.text = "JOGAR"
         btnPlay.isAllCaps = true

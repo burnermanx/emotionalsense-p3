@@ -48,12 +48,12 @@ object GameModulePackager {
         }
     }
 
-    fun getInstalledModuleSo(context: Context): File? {
-        return ModuleState.getSystemModuleInfo(context).second?.soFile
+    fun getInstalledModuleSo(context: Context, edition: String = Edition.DEFAULT): File? {
+        return ModuleState.getSystemModuleInfo(context, edition).second?.soFile
     }
 
-    fun isModuleInstalledAndCurrent(context: Context): Boolean {
-        return ModuleState.evaluate(context).readiness == ReadinessState.READY
+    fun isModuleInstalledAndCurrent(context: Context, edition: String = Edition.DEFAULT): Boolean {
+        return ModuleState.evaluate(context, edition).readiness == ReadinessState.READY
     }
 
     fun markModuleInstalled(context: Context) {
@@ -95,8 +95,10 @@ object GameModulePackager {
         return out
     }
 
-    fun buildAndSignModuleApk(context: Context, soFile: File, log: (String) -> Unit): File {
-        if (!soFile.isFile) throw IOException("Built game library missing: ${soFile.absolutePath}")
+    /** One mini-APK with the library of every edition that was built (replacing the package would drop the others). */
+    fun buildAndSignModuleApk(context: Context, log: (String) -> Unit): File {
+        val editions = ModuleState.builtEditions(context)
+        if (editions.isEmpty()) throw IOException("Built game library missing: prepare a game first")
         val abi = RecompPipeline.detectAbi(context).abi
 
         val buildDir = File(context.filesDir, "build").apply { mkdirs() }
@@ -106,22 +108,8 @@ object GameModulePackager {
         val versionCode = ModuleState.nextInstallVersionCode(context).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val rawManifestBytes = context.assets.open("gamemodule_manifest.bin").use { it.readBytes() }
         val manifestBytes = patchManifestVersionCode(rawManifestBytes, versionCode)
-        val soEntryName = "lib/$abi/libemotionalsense_game.so"
-
-        log("Packaging $soEntryName (v$versionCode, ${soFile.length() / (1024 * 1024)} MiB) into mini-APK...")
-        val crc = CRC32()
-        val buf = ByteArray(65536)
-        FileInputStream(soFile).use { fis ->
-            while (true) {
-                val n = fis.read(buf)
-                if (n <= 0) break
-                crc.update(buf, 0, n)
-            }
-        }
-        val soSize = soFile.length()
-        val soCrc = crc.value
-
         val manifestCrc = CRC32().apply { update(manifestBytes) }.value
+        val buf = ByteArray(65536)
 
         CountingOutputStream(FileOutputStream(unsignedApk)).use { cos ->
             ZipOutputStream(cos).use { zos ->
@@ -137,29 +125,44 @@ object GameModulePackager {
                 zos.closeEntry()
                 zos.flush()
 
-                // 2. lib/<abi>/libemotionalsense_game.so (STORED, 16 KiB aligned)
-                val nameBytes = soEntryName.toByteArray(Charsets.UTF_8)
-                val headerStart = cos.count
-                val unpaddedDataStart = headerStart + 30L + nameBytes.size
-                val pad = ((PAGE_ALIGN - (unpaddedDataStart % PAGE_ALIGN)) % PAGE_ALIGN).toInt()
-                val soEntry = ZipEntry(soEntryName).apply {
-                    method = ZipEntry.STORED
-                    size = soSize
-                    compressedSize = soSize
-                    this.crc = soCrc
-                    if (pad > 0) {
-                        extra = ByteArray(pad)
+                // 2. lib/<abi>/<library of each edition> (STORED, 16 KiB aligned)
+                for (key in editions) {
+                    val soFile = RecompPipeline.getBuiltGameSo(context, key)
+                    val soEntryName = "lib/$abi/${Edition.soName(key)}"
+                    log("Packaging $soEntryName (v$versionCode, ${soFile.length() / (1024 * 1024)} MiB) into mini-APK...")
+                    val crc = CRC32()
+                    FileInputStream(soFile).use { fis ->
+                        while (true) {
+                            val n = fis.read(buf)
+                            if (n <= 0) break
+                            crc.update(buf, 0, n)
+                        }
                     }
-                }
-                zos.putNextEntry(soEntry)
-                FileInputStream(soFile).use { fis ->
-                    while (true) {
-                        val n = fis.read(buf)
-                        if (n <= 0) break
-                        zos.write(buf, 0, n)
+                    val soSize = soFile.length()
+                    val nameBytes = soEntryName.toByteArray(Charsets.UTF_8)
+                    val headerStart = cos.count
+                    val unpaddedDataStart = headerStart + 30L + nameBytes.size
+                    val pad = ((PAGE_ALIGN - (unpaddedDataStart % PAGE_ALIGN)) % PAGE_ALIGN).toInt()
+                    val soEntry = ZipEntry(soEntryName).apply {
+                        method = ZipEntry.STORED
+                        size = soSize
+                        compressedSize = soSize
+                        this.crc = crc.value
+                        if (pad > 0) {
+                            extra = ByteArray(pad)
+                        }
                     }
+                    zos.putNextEntry(soEntry)
+                    FileInputStream(soFile).use { fis ->
+                        while (true) {
+                            val n = fis.read(buf)
+                            if (n <= 0) break
+                            zos.write(buf, 0, n)
+                        }
+                    }
+                    zos.closeEntry()
+                    zos.flush()
                 }
-                zos.closeEntry()
             }
         }
 

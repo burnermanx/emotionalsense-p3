@@ -208,20 +208,20 @@ object RecompPipeline {
         }
     }
 
-    fun getBuiltGameSo(context: Context): File =
-        File(context.filesDir, "build/libemotionalsense_game.so")
+    /** The game library built for an edition (kr100: the files folder itself; the others under editions/<key>). */
+    fun getBuiltGameSo(context: Context, edition: String = Edition.DEFAULT): File =
+        File(Edition.dir(context.filesDir, edition), "build/libemotionalsense_game.so")
 
     fun runFullPipeline(
         context: Context,
         isoSpec: IsoExtractor.IsoSourceSpec?,
+        edition: String? = null,        // with no image: the edition whose disc (or installed update) is already there; kr100 if null
         force: Boolean = false,
         log: (String) -> Unit,
         progress: (Float, String) -> Unit,
         cancelled: () -> Boolean
     ): File {
-        val dataDir = context.filesDir
-        // an interrupted rebuild must never look finished: the marker is written again only at the end
-        File(dataDir, "prepared.json").delete()
+        val root = context.filesDir
         val nativeLibDir = File(context.applicationInfo.nativeLibraryDir)
         val abiInfo = detectAbi(context)
 
@@ -235,26 +235,47 @@ object RecompPipeline {
             IsoExtractor.extract(
                 context = context,
                 spec = isoSpec,
-                dataDir = dataDir,
+                root = root,
                 force = force,
                 log = log,
                 progress = { f, what -> progress(0.05f + 0.15f * f, what) },
                 cancelled = cancelled
-            )
-        } else {
-            if (!IsoExtractor.isDiscReady(dataDir)) {
-                throw IOException("No ISO selected and no extracted disc found in ${dataDir.absolutePath}/disc")
+            ).also {
+                if (edition != null && it.edition != edition) {
+                    throw IOException("This disc is the edition ${it.edition}, not $edition.")
+                }
             }
-            log("Using previously extracted disc in ${dataDir.absolutePath}/disc")
-            IsoExtractor.ExtractResult(IsoExtractor.GAME_ID, IsoExtractor.GAME_TITLE, 0L, "")
+        } else {
+            val ed = Edition.get(edition ?: Edition.DEFAULT) ?: throw IOException("Unknown edition: $edition")
+            val edir = Edition.dir(root, ed.key)
+            if (ed.isUpdate) {      // its disc is the base edition's; what it brings was installed from the picked folder
+                if (!UpdateInstaller.baseReady(root, ed)) throw IOException("The ${ed.key} update needs the ${ed.base} disc prepared first.")
+                if (!File(UpdateInstaller.installedDir(edir, ed.discId), "PBOOT.PBP").isFile) {
+                    throw IOException("No update installed for ${ed.key}: pick the folder that holds its PBOOT.PBP.")
+                }
+                log("Using the installed ${ed.key} update in ${edir.absolutePath}")
+            } else {
+                if (!IsoExtractor.isDiscReady(root, ed.key)) {
+                    throw IOException("No ISO selected and no extracted disc found in ${edir.absolutePath}/disc")
+                }
+                log("Using previously extracted disc in ${edir.absolutePath}/disc")
+            }
+            IsoExtractor.ExtractResult(ed.key, ed.discId, IsoExtractor.GAME_TITLE, 0L, "")
         }
+        val edKey = extractResult.edition
+        val ed = Edition.get(edKey)!!
+        val dataDir = Edition.dir(root, edKey)
+        // an interrupted rebuild must never look finished: the marker is written again only at the end
+        File(dataDir, "prepared.json").delete()
 
         if (cancelled()) throw IOException("Cancelled")
 
         // 3. Decrypt EBOOT.BIN (separate GPL-3.0 pspdecrypt process) + PRX relocation
         progress(0.22f, "Decrypting EBOOT.BIN")
         val moduleDir = File(dataDir, "module").apply { mkdirs() }
-        val ebootBin = File(dataDir, "disc/PSP_GAME/SYSDIR/EBOOT.BIN")
+        // an update's executable is the DATA.PSP inside its PBOOT.PBP; its disc is the base edition's
+        val ebootBin = if (ed.isUpdate) File(moduleDir, "DATA.PSP")
+                       else File(dataDir, "disc/PSP_GAME/SYSDIR/EBOOT.BIN")
         val ebootDec = File(moduleDir, "eboot_dec.elf")
         val ebootElf = File(moduleDir, "eboot.elf")
 
@@ -264,18 +285,31 @@ object RecompPipeline {
             if (!pspdecrypt.canExecute()) throw IOException("Missing executable ${pspdecrypt.absolutePath}")
             if (!prxreloc.canExecute()) throw IOException("Missing executable ${prxreloc.absolutePath}")
 
-            runTool(
-                cmd = listOf(pspdecrypt.absolutePath, ebootBin.absolutePath, "-o", ebootDec.absolutePath),
-                nativeLibDir = nativeLibDir,
-                log = log,
-                cancelled = cancelled
-            )
+            if (ed.isUpdate) {
+                val pbp = File(UpdateInstaller.installedDir(dataDir, ed.discId), "PBOOT.PBP")
+                ebootBin.writeBytes(UpdateInstaller.readPbpPart(pbp, "DATA.PSP"))
+            }
+            try {
+                runTool(
+                    cmd = listOf(pspdecrypt.absolutePath, ebootBin.absolutePath, "-o", ebootDec.absolutePath),
+                    nativeLibDir = nativeLibDir,
+                    log = log,
+                    cancelled = cancelled
+                )
+            } finally {
+                if (ed.isUpdate) ebootBin.delete()
+            }
             val hdr = ByteArray(4)
             ebootDec.inputStream().use { it.read(hdr) }
             if (hdr[0] != 0x7F.toByte() || hdr[1] != 'E'.code.toByte() ||
                 hdr[2] != 'L'.code.toByte() || hdr[3] != 'F'.code.toByte()
             ) {
                 throw IOException("pspdecrypt output is not an ELF file")
+            }
+            // never skipped: a host built with the wrong table would patch the wrong functions
+            if (sha256Hex(ebootDec.readBytes()) != ed.sha256) {
+                ebootDec.delete()
+                throw IOException("The game's executable does not match the edition ${ed.key}. Prepare the game again from the original disc.")
             }
 
             progress(0.24f, "Relocating PRX")
@@ -452,19 +486,24 @@ object RecompPipeline {
 
         // 6. Link libemotionalsense_game.so via liblld.so -flavor ld.lld
         progress(0.92f, "Linking libemotionalsense_game.so")
-        val wrapsArr = manifest.getJSONArray("wrap")
+        // one table per edition: the host objects that depend on it and the wrapped functions (format 3); a kit of one edition has them at the top
+        val perEdition = manifest.optJSONObject("editions")?.optJSONObject(edKey)
+        if (manifest.has("editions") && perEdition == null) {
+            throw IOException("This build of the app has no host for the edition $edKey.")
+        }
+        val wrapsArr = perEdition?.getJSONArray("wrap") ?: manifest.getJSONArray("wrap")
         val wrapFlags = ArrayList<String>(wrapsArr.length())
         for (i in 0 until wrapsArr.length()) {
             wrapFlags.add("--wrap=${wrapsArr.getString(i)}")
         }
-        val hostObjsArr = manifest.getJSONArray("host_objs")
+        val hostObjsArr = perEdition?.getJSONArray("host_objs") ?: manifest.getJSONArray("host_objs")
         val hostObjs = ArrayList<String>(hostObjsArr.length())
         for (i in 0 until hostObjsArr.length()) {
             hostObjs.add(File(kitDir, hostObjsArr.getString(i)).absolutePath)
         }
 
         val sysrootLib = "$sysrootDir/usr/lib"
-        val outSo = getBuiltGameSo(context)
+        val outSo = getBuiltGameSo(context, edKey)
         val tmpSo = File(buildDir, "libemotionalsense_game.so.tmp")
         val linkCmd = ArrayList<String>().apply {
             add(lldExe.absolutePath)
@@ -518,7 +557,7 @@ object RecompPipeline {
         }
 
         val soSha = ModuleState.sha256File(outSo)
-        val state = ModuleState.recordPrepared(context, outSo, soSha)
+        val state = ModuleState.recordPrepared(context, outSo, soSha, edKey)
 
         val prepared = JSONObject()
             .put("version", BuildConfig.KIT_VERSION_STAMP)
