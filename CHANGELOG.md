@@ -13,7 +13,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
-- **Added:** the program tells you when a new version is out and updates itself with one click (you can turn the check off in the options); your saves and settings are never touched.
+- **Added:** the program tells you when a new version is out and updates itself with one click (you can turn the check off in the options); your saves and settings are never touched. On Android the app now has internet access, used only for this.
 
 - **Fixed:** making the AI texture pack could stall for up to 10 minutes on one song; the game could also freeze the same way on a rare loading path.
 
