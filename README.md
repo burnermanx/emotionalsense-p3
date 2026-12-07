@@ -22,7 +22,7 @@
   **CHD** made from it (see [CHD images](#chd-images)). Other regions and other titles
   are refused.
 - Optionally, an **update** (Korea 1.02 or USA 1.01): the folder that holds
-  `PSP/GAME/<ID>/PBOOT.PBP`, prepared with `--update` as its own edition on top of its disc;
+  `PSP/GAME/<ID>/PBOOT.PBP`, prepared in the window ("Prepare an update...") or with `--update` as its own edition on top of its disc;
   see [`docs/update-1.02.md`](docs/update-1.02.md). The update's own patcher is never run.
 - A computer with a Vulkan graphics driver (the software renderer works too, but
   slowly). Nothing else: the compiler travels inside the launcher, so no CMake,

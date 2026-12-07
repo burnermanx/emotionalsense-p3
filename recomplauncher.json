@@ -6,13 +6,16 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your DJMAX Portable 3 disc image (Korea, ULKS-46236): .iso, .chd, .cso or .zso, or a folder that holds the extracted PSP_GAME.",
+      "label": "Your DJMAX Portable 3 disc image (Korea, Japan or USA; or the USA PSN version, decrypted): .iso, .chd, .cso or .zso, or a folder that holds the extracted PSP_GAME.",
       "formats": [
         { "type": "file", "extensions": ["iso", "chd", "cso", "zso"] },
         { "type": "folder" }
       ],
       "dumps": [
-        { "name": "Korea (ULKS-46236)", "size": 1777631232, "crc32": "d3ed5d32" }
+        { "name": "Korea (ULKS-46236)", "size": 1777631232, "crc32": "d3ed5d32" },
+        { "name": "Japan (ULJM-05836)", "size": 1769144320, "crc32": "8fd5d732" },
+        { "name": "USA (ULUS-10538)", "size": 1774223360, "crc32": "ff14bcc6" },
+        { "name": "USA PSN 2.00 (ULUS-10538, decrypted)", "size": 1772552192, "crc32": "0bf156f8" }
       ]
     }
   ],
@@ -52,6 +55,20 @@
     { "id": "Advanced", "advanced": true }
   ],
   "settings": [
+    {
+      "id": "edition", "label": "Edition to play", "group": "Gameplay",
+      "help": "Which prepared version of the game starts (Last played: the one you played last). An edition that is not prepared on this computer falls back to Korea 1.00. Updates (Korea 1.02, USA 1.01) are prepared from their PBOOT.PBP with the launcher or --update.",
+      "choices": [
+        { "label": "Last played", "set": { "edition": "\"auto\"" } },
+        { "label": "Korea 1.00", "set": { "edition": "\"kr100\"" } },
+        { "label": "Korea 1.02 (update)", "set": { "edition": "\"kr102\"" } },
+        { "label": "Japan 1.01", "set": { "edition": "\"jp\"" } },
+        { "label": "USA 1.00", "set": { "edition": "\"us100\"" } },
+        { "label": "USA 1.01 (update)", "set": { "edition": "\"us101\"" } },
+        { "label": "USA PSN 2.00", "set": { "edition": "\"us200\"" } }
+      ],
+      "defaults": { "edition": "\"auto\"" }
+    },
     {
       "id": "fever", "label": "Fever mode", "group": "Gameplay",
       "help": "Respect: Fever starts by itself and the lane keeps your speed. Original: the X button, as on the PSP. MISSION always uses Original.",

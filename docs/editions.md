@@ -582,3 +582,26 @@ and the scratch copy links the base edition's disc as well. Round 51: 45 OK, 0 F
 `kr102` has the newer mode list (as `us200`): 3.2T is two presses down, so the speed route in 3.2T has a variant,
 `scripts/speed_play_32t_kr102.script`; `us101` keeps the disc's list and needs none.
 
+## 15. Picker and updates in the windows (round 51b, V4b)
+
+**PC (Tk).** `es_main.prepared_editions` lists what is built, `preparable_updates` the updates whose base is prepared, `last_edition` is
+the one played last (`edition` in `launcher.json`) or KR 1.00. The play screen builds its rows from that (`Ui.play_items`): the picker row
+only with two or more editions, "Prepare an update..." only when an update has its base. The setup screen's second row does the same
+for a first-time player who picks the update before anything else (it then says the base is missing). A preparation runs with
+`PrepareOptions(edition, root, update_src)` like the CLI; when it ends, the new edition becomes current and `copy_base_save`
+copies the base's save and records once (backup in `<base>/save-backups/`), no question. That copy-by-default is the CLI's; the offer
+is a message, not a dialog.
+The window prepares the edition of the chosen image (`Ui.iso_edition`), not only KR 1.00. Tested by `PickerLogic` (the Tk window itself was not opened).
+
+**CLI and RecompLauncher.** `--prepare --iso <image>` without `--edition` reads the image's `PARAM.SFO` (`es_prepare.disc_edition`).
+`recomplauncher.json` has one `dumps` entry per disc and the setting `edition`. Not solved: its `done` marker is `{data}/prepared.json`, which only
+KR 1.00 writes there (the others write `<data>/editions/<key>/prepared.json`), so for another disc RecompLauncher may not see the preparation as finished;
+an update has no input in the schema (optional inputs are unknown to us). Both need RecompLauncher's side.
+
+**Android: not done.** The app is KR 1.00 only by construction, not by a missing screen: `IsoExtractor.GAME_ID = "ULKS46236"` refuses every other disc,
+`RecompPipeline`/`ModuleState`/`GameModulePackager` have no edition, and the host `.so` is built for **one** table
+(`android_build_deps.sh --edition`, `ES_EDITION_HEADER`), so an APK cannot run two editions. What a port needs: (1) one host `.so` per edition in `jniLibs`
+(or the APK per edition), picked by the key; (2) the edition in the pipeline paths (`editions/<key>`), in `IsoExtractor` and in the
+module state; (3) the update through SAF (folder or `PBOOT.PBP`), `pspdecrypt` already carries the patch (`android_build_deps.sh` line applying
+`packaging/pspdecrypt-pboot-seed.patch`); (4) the same copy of the base save. The host side is ready (`psp_io_set_disc_root`, the NDK build with `--edition kr102` passes).
+

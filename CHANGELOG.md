@@ -13,9 +13,11 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Added:** you can pick which version of the game to play (Korea, Japan, USA, PSN and the Korean 1.02 and USA 1.01 updates) in the launcher, and prepare an update from its folder there; the save of the base version is copied over the first time.
+
 ### Added
 
-- Updates as editions (round 51, v0.4 step V4a, launcher side; the pickers in the PC and Android windows come next): the Korean update 1.02 (`kr102`) and the US update 1.01 (`us101`) run with the update's own code and data.
+- Updates as editions (round 51, v0.4 step V4a): the Korean update 1.02 (`kr102`) and the US update 1.01 (`us101`) run with the update's own code and data.
   - `game/editions/kr102.h` and `us101.h` (addresses only), written by `scripts/edition_study/s13_table.py` (generalises `s13_jp.py`) from `us200.h` through the signature match: 49 of 58 addresses unique, 2 by callees, 5 similar (3 of them with the call context confirmed), 1 by link order (by hand: `ES_FN_SOUND_START_B`); `docs/editions.md` section 14.
   - `es_main.py --update <folder or PBOOT.PBP>` prepares an update: the `PARAM.SFO` of the `PBOOT.PBP` says which one it is (unknown, the patcher `.exe` and a base edition that is not prepared are refused, in five languages), `pspdecrypt` (with `packaging/pspdecrypt-pboot-seed.patch`, as a separate process) decrypts its `DATA.PSP`, the sha256 of the module is checked, the C is generated and compiled into `<data>/editions/<key>/`. The update's `PBOOT.PBP` and `DATA.TPA` go to `<edition>/ms/PSP/GAME/<DISC_ID>/`, as on a PSP.
   - The update has no copy of the disc: `ES_DISC_EDITION` in its table names the base edition (`kr102` on `kr100`'s disc, `us101` on `us100`'s) and `psprecomp` gets `psp_io_set_disc_root` (`disc0:` and `disc_lba.txt` of another folder). Works the same on Windows and Android (no links).
@@ -23,6 +25,15 @@ release notes on GitHub. The technical list under `###` headings stays here.
   - The first preparation copies the base edition's save and `es_scores.json` to the update (a backup of the base's in `save-backups/`; never over a save the update has). `--edition kr102|us101 --remove-update` removes the game, the code and the update's files and keeps the saves.
   - The app remembers the edition played last (`edition` in `launcher.json`) and opens it; if it is gone, KR 1.00 as before. One note, said once, for whoever had the old `<data>/update/` folder (not deleted).
   - `scripts/check_scripts.sh` with `ES_CHECK_EDITION=kr102|us101`; tests in `test_update.py` (PBOOT lookup, edition by SFO, base missing, the other edition's PBOOT, bad `DATA.TPA`, save copy, removal, last edition, the notice).
+
+- Edition picker and update preparation in the PC window (round 51b, V4b): the play screen gets "Edition: <name>" (left/right or OK cycles the prepared ones; it shows only when there is more than one) and "Prepare an update..." (when `kr100` or `us100` is prepared); the setup screen's update row works now. The window prepares the edition of the chosen disc (Korea, Japan, USA, PSN), not only KR 1.00.
+  - Choosing an update: the folder that holds `PBOOT.PBP`, or the file; refused with a clear sentence when its base is not prepared. After it, the new edition is the current one and the base's save and records are copied over once, with a backup (the window says so; no question asked).
+  - The save path, the save backup and "open the save folder" follow the selected edition (`ULKS46236`, `ULJM05836` or `ULUS10538`).
+  - The old `<data>/update/` note is shown once on the launcher (and then the game does not open by itself that time); the folder stays.
+  - `--prepare --iso <image>` now tells the edition from the image's `PARAM.SFO` when `--edition` is not given (`es_prepare.disc_edition`), so one input in `recomplauncher.json` serves every disc.
+  - `recomplauncher.json`: a `dumps` entry per disc (Korea, Japan, USA, USA PSN decrypted; size and CRC32 measured on the files), and the setting "Edition to play" (`edition` in `launcher.json`). There was no `update` option to remove; the updates stay a launcher/CLI step (the schema has no optional input that I could confirm).
+  - Locales in the five languages (`edition.*`, `main.edition`, `main.update`); tests in `test_update.py` (`PickerLogic`) and `test_recomplauncher.py`.
+  - Android: not done in this step (see `docs/editions.md` section 15).
 
 - Version and options on the title (round 50): the version (`0.4`) at the top left of the title with the hint "Press [SELECT] for options" under it (the symbol follows the button style), and SELECT opens an options dialog (`docs/options-dialog.md`).
   - `game/exit_dialog.c`, `game/opt_json.c`, `scripts/gen_opt_text.py` (texts from the launcher locales): 15 options, button symbols apply at once, the others say they need a restart; every change is written to `launcher.json` (atomic, other keys kept); the PC launcher rereads it when the game ends; Android applies it in `onResume`.
