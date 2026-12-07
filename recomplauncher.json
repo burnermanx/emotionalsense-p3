@@ -14,8 +14,7 @@
       "dumps": [
         { "name": "Korea (ULKS-46236)", "size": 1777631232, "crc32": "d3ed5d32" },
         { "name": "Japan (ULJM-05836)", "size": 1769144320, "crc32": "8fd5d732" },
-        { "name": "USA (ULUS-10538)", "size": 1774223360, "crc32": "ff14bcc6" },
-        { "name": "USA PSN 2.00 (ULUS-10538, decrypted)", "size": 1772552192, "crc32": "0bf156f8" }
+        { "name": "USA (ULUS-10538)", "size": 1774223360, "crc32": "ff14bcc6" }
       ]
     }
   ],
@@ -27,7 +26,7 @@
     "program": ["EmotionalSense-P3.exe", "EmotionalSense-P3.AppImage", "EmotionalSense-P3"],
     "args": ["--prepare", "--progress-lines", "--iso={input:game}", "--data", "{data}"],
     "label": "Recompiling the game for this computer from your disc",
-    "done": ["{data}/prepared.json"],
+    "done": ["{data}/es_prepared.json"],
     "keeps_copy": true,
     "options": [
       {

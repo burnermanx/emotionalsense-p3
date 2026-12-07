@@ -108,6 +108,26 @@ def edition_prepared(data: Path, key: str, kit: Path) -> bool:
         return False
 
 
+PREPARED_MARKER = "es_prepared.json"
+
+
+def mark_prepared(data: Path, key: str, done: bool = True) -> None:
+    """`<data>/es_prepared.json` lists the editions the CLI has prepared: the `done` file of recomplauncher.json. `prepared.json` is
+    KR 1.00's alone (the other editions keep theirs in editions/<key>), so RecompLauncher could not see another disc as prepared.
+    It is taken out when a preparation of the edition starts and put back when it ends; no editions left, no file."""
+    f = Path(data) / PREPARED_MARKER
+    try:
+        have = [k for k in json.loads(f.read_text()).get("editions", []) if k in es_edition.EDITIONS]
+    except (OSError, ValueError, AttributeError):
+        have = []
+    have = sorted((set(have) | {key}) if done else (set(have) - {key}))
+    if have:
+        Path(data).mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"editions": have}))
+    else:
+        f.unlink(missing_ok=True)
+
+
 def prepared_editions(data: Path, kit: Path) -> list:
     """The editions the player can pick (round 51b), in the table's order."""
     return [k for k in es_edition.EDITIONS if edition_prepared(data, k, kit)]
@@ -636,10 +656,12 @@ def main(argv=None) -> int:
             return _build_textures(data, kit, cfg, a, ProgressLines(lo=0.5) if lines else None) if both else 0
         if a.prepare:
             if lines and prep.is_prepared():
+                mark_prepared(data, a.edition)
                 lines.emit(1.0, t("prepare.step.done"))
                 return textures()
             if not a.iso:
                 if prep.is_prepared():
+                    mark_prepared(data, a.edition)
                     vlog(t("cli.prepared", path=prep.game_exe()))
                     return textures()
                 if es_edition.is_update(a.edition) or es_prepare.data_ready(edata, a.edition):   # an update, or the disc is already extracted here: no image needed
@@ -654,11 +676,13 @@ def main(argv=None) -> int:
                         return 2
                     prep.o.iso = folder                  # an extracted game folder next to the program (copied)
             t0 = time.time()
+            mark_prepared(data, a.edition, done=False)
             try:
                 exe = prep.run()
             except Exception as e:                   # noqa: BLE001
                 print(("\n" if a.verbose else "") + t("prepare.failed", error=str(e)), file=sys.stderr)
                 return 1
+            mark_prepared(data, a.edition)
             vlog(f"\n{t('cli.prepared', path=exe)} ({time.time() - t0:.0f} s)")
             if es_edition.is_update(a.edition):
                 saved = es_prepare.copy_base_save(data, es_edition.EDITIONS[a.edition])

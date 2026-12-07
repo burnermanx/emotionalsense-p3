@@ -45,9 +45,10 @@ class Manifest(unittest.TestCase):
         self.assertEqual(got, ["auto"] + list(es_edition.EDITIONS))
         self.assertNotIn("update", self.by_id)
 
-    def test_one_dump_per_disc(self):
+    def test_one_dump_per_retail_disc_and_no_psn(self):
+        # a PSN dump decrypted by the player has a CRC of its own (and the schema has no entry without one), so it is not listed
         dumps = self.m["inputs"][0]["dumps"]
-        self.assertEqual([d["crc32"] for d in dumps], ["d3ed5d32", "8fd5d732", "ff14bcc6", "0bf156f8"])
+        self.assertEqual([d["crc32"] for d in dumps], ["d3ed5d32", "8fd5d732", "ff14bcc6"])
         for d in dumps:
             self.assertRegex(d["crc32"], r"^[0-9a-f]{8}$")
 
@@ -112,6 +113,27 @@ class BigPicture(unittest.TestCase):
 
 
 class PreparedMarker(unittest.TestCase):
+    def test_done_is_the_marker_the_cli_writes_for_every_edition(self):
+        m = json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))
+        self.assertEqual(m["prepare"]["done"], ["{data}/" + es_main.PREPARED_MARKER])
+
+    def test_marker_lists_the_prepared_editions_and_goes_when_none_is_left(self):
+        with tempfile.TemporaryDirectory() as td:
+            data = Path(td) / "d"
+            f = data / es_main.PREPARED_MARKER
+            es_main.mark_prepared(data, "us200")
+            es_main.mark_prepared(data, "kr100")
+            self.assertEqual(json.loads(f.read_text()), {"editions": ["kr100", "us200"]})
+            es_main.mark_prepared(data, "us200", done=False)
+            self.assertEqual(json.loads(f.read_text()), {"editions": ["kr100"]})
+            self.assertFalse((data / "prepared.json").exists())      # KR 1.00's own marker is not touched
+            es_main.mark_prepared(data, "kr100", done=False)
+            self.assertFalse(f.exists())
+            f.parent.mkdir(exist_ok=True)
+            f.write_text("not json")
+            es_main.mark_prepared(data, "jp")
+            self.assertEqual(json.loads(f.read_text()), {"editions": ["jp"]})
+
     def test_marker_is_removed_before_a_rebuild_and_stays_gone_if_it_is_interrupted(self):
         with tempfile.TemporaryDirectory() as td:
             data = Path(td)
