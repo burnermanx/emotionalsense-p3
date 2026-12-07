@@ -578,5 +578,7 @@ backup of the base's; see `docs/update-1.02.md`): the routes that read the save 
 ### 14.4 Routes (`scripts/check_scripts.sh`)
 
 `ES_CHECK_EDITION=kr102|us101 ES_CHECK_DATA=<folder prepared by es_main.py --update>`: the game is `<folder>/editions/<key>/game/`
-and the scratch copy links the base edition's disc as well. Results: see the report of round 51 (`DEVOLUTIVA.md`) and the CHANGELOG.
+and the scratch copy links the base edition's disc as well. Round 51: 45 OK, 0 FAIL in each of kr100, kr102, us100, us101, us200 and jp.
+`kr102` has the newer mode list (as `us200`): 3.2T is two presses down, so the speed route in 3.2T has a variant,
+`scripts/speed_play_32t_kr102.script`; `us101` keeps the disc's list and needs none.
 
