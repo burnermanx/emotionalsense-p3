@@ -240,5 +240,21 @@
  "options.hint_keyboard": "PSP 각 버튼에 쓸 키보드 키를 고릅니다. 줄에서 Enter를 누른 다음 새 키를 누르세요. 다른 버튼이 쓰는 키는 서로 바뀝니다. Esc, F9, F11, F12는 예약되어 있습니다. 게임패드는 바뀌지 않습니다.",
  "keymap.title": "키보드",
  "options.keyboard.default": "기본",
- "options.keyboard.custom": "{count}개 변경"
+ "options.keyboard.custom": "{count}개 변경",
+ "keymap.action.up": "위",
+ "keymap.action.down": "아래",
+ "keymap.action.left": "왼쪽",
+ "keymap.action.right": "오른쪽",
+ "keymap.action.cross": "×(엑스)",
+ "keymap.action.circle": "○(동그라미)",
+ "keymap.action.square": "□(네모)",
+ "keymap.action.triangle": "△(세모)",
+ "keymap.action.l": "L",
+ "keymap.action.r": "R",
+ "keymap.action.start": "START",
+ "keymap.action.select": "SELECT",
+ "keymap.action.stick_left": "왼쪽 스틱",
+ "keymap.action.stick_right": "오른쪽 스틱",
+ "keymap.action.trigger_left": "왼쪽 트리거(LT)",
+ "keymap.action.trigger_right": "오른쪽 트리거(RT)"
 }

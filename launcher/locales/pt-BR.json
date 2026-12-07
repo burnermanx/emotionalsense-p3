@@ -240,5 +240,21 @@
  "options.hint_keyboard": "Escolha as teclas do teclado para cada botão do PSP. Enter numa linha e depois aperte a nova tecla; uma tecla que outro botão já usa troca de lugar com ele. Esc, F9, F11 e F12 são reservadas. Os gamepads não mudam.",
  "keymap.title": "TECLADO",
  "options.keyboard.default": "Padrão",
- "options.keyboard.custom": "{count} alterada(s)"
+ "options.keyboard.custom": "{count} alterada(s)",
+ "keymap.action.up": "Cima",
+ "keymap.action.down": "Baixo",
+ "keymap.action.left": "Esquerda",
+ "keymap.action.right": "Direita",
+ "keymap.action.cross": "Xis",
+ "keymap.action.circle": "Bola",
+ "keymap.action.square": "Quadrado",
+ "keymap.action.triangle": "Triângulo",
+ "keymap.action.l": "L",
+ "keymap.action.r": "R",
+ "keymap.action.start": "START",
+ "keymap.action.select": "SELECT",
+ "keymap.action.stick_left": "Analógico esquerdo",
+ "keymap.action.stick_right": "Analógico direito",
+ "keymap.action.trigger_left": "Gatilho L (LT)",
+ "keymap.action.trigger_right": "Gatilho R (RT)"
 }

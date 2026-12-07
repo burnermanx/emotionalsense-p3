@@ -240,5 +240,21 @@
  "options.hint_keyboard": "Choose the keyboard keys for each PSP button. Enter on a row, then press the new key; a key that another button already uses swaps places with it. Esc, F9, F11 and F12 are reserved. Gamepads are not affected.",
  "keymap.title": "KEYBOARD",
  "options.keyboard.default": "Default",
- "options.keyboard.custom": "{count} changed"
+ "options.keyboard.custom": "{count} changed",
+ "keymap.action.up": "Up",
+ "keymap.action.down": "Down",
+ "keymap.action.left": "Left",
+ "keymap.action.right": "Right",
+ "keymap.action.cross": "Cross",
+ "keymap.action.circle": "Circle",
+ "keymap.action.square": "Square",
+ "keymap.action.triangle": "Triangle",
+ "keymap.action.l": "L",
+ "keymap.action.r": "R",
+ "keymap.action.start": "START",
+ "keymap.action.select": "SELECT",
+ "keymap.action.stick_left": "Left stick",
+ "keymap.action.stick_right": "Right stick",
+ "keymap.action.trigger_left": "Trigger L (LT)",
+ "keymap.action.trigger_right": "Trigger R (RT)"
 }

@@ -171,7 +171,7 @@ check_keymap() {
     if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
     log=$(mktemp)
     rm -f "$tmp/launcher.json"
-    printf '400:%s:5\n600:0001:6\n680:0010:5\n720:%s:5\n780:%s:5\n900:0010:5\n940:%s:5\n' "$k" "$k" "$k" "$k" > "$wrap/keymap.script"
+    printf '400:%s:5\n600:0001:6\n680:0010:5\n720:%s:5\n780:%s:50\n900:0010:5\n940:%s:5\n' "$k" "$k" "$k" "$k" > "$wrap/keymap.script"
     rc=0
     EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_TEST_CAPTURE_KEY=k EMOTIONALSENSE_SCRIPT="@$wrap/keymap.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$tmp" --frames 1100 --renderer null >"$log" 2>&1 || rc=$?
@@ -181,6 +181,8 @@ check_keymap() {
     grep -q "options: keymap = 'up=k' (saved)" "$log" || ok=0
     grep -q "options: keymap = '' (saved)" "$log" || ok=0
     grep -q '"keymap": ""' "$tmp/launcher.json" || ok=0
+    # confirm stayed down 50 frames after the capture ended (round 53b): one capture only, the held key does not reopen it
+    [ "$(grep -c 'options: keymap = .up=k. (saved)' "$log")" = 1 ] || ok=0
     if [ "$ok" != 1 ]; then echo "FAIL: keyboard map in the options dialog (rc=$rc)" >&2; grep -E 'options:|title:' "$log" | tail -8 >&2; rm -f "$log"; return 1; fi
     rm -f "$log" "$tmp/launcher.json"
     echo "OK: options dialog: the Keyboard list captured K for Up, saved keymap, Restore default cleared it"

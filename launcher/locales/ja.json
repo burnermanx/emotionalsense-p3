@@ -240,5 +240,21 @@
  "options.hint_keyboard": "PSPの各ボタンに割り当てるキーボードのキーを選びます。行でEnterを押してから新しいキーを押します。他のボタンが使っているキーは入れ替わります。Esc、F9、F11、F12は予約済みです。ゲームパッドは変わりません。",
  "keymap.title": "キーボード",
  "options.keyboard.default": "初期設定",
- "options.keyboard.custom": "{count}件変更"
+ "options.keyboard.custom": "{count}件変更",
+ "keymap.action.up": "上",
+ "keymap.action.down": "下",
+ "keymap.action.left": "左",
+ "keymap.action.right": "右",
+ "keymap.action.cross": "×(バツ)",
+ "keymap.action.circle": "○(マル)",
+ "keymap.action.square": "□(シカク)",
+ "keymap.action.triangle": "△(サンカク)",
+ "keymap.action.l": "L",
+ "keymap.action.r": "R",
+ "keymap.action.start": "START",
+ "keymap.action.select": "SELECT",
+ "keymap.action.stick_left": "左スティック",
+ "keymap.action.stick_right": "右スティック",
+ "keymap.action.trigger_left": "左トリガー(LT)",
+ "keymap.action.trigger_right": "右トリガー(RT)"
 }

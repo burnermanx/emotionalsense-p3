@@ -12,9 +12,10 @@ object Keymap {
         "up", "down", "left", "right", "cross", "circle", "square", "triangle", "l", "r",
         "start", "select", "stick_left", "stick_right", "trigger_left", "trigger_right"
     )
+    /** pt-BR, the words of launcher/locales/pt-BR.json (keymap.action.*): the Android launcher has no other language yet. */
     val LABELS = listOf(
-        "Cima", "Baixo", "Esquerda", "Direita", "Cross (✕)", "Circle (○)", "Square (□)", "Triangle (△)", "L", "R",
-        "START", "SELECT", "Analógico à esquerda", "Analógico à direita", "Gatilho L (LT)", "Gatilho R (RT)"
+        "Cima", "Baixo", "Esquerda", "Direita", "Xis (✕)", "Bola (○)", "Quadrado (□)", "Triângulo (△)", "L", "R",
+        "START", "SELECT", "Analógico esquerdo", "Analógico direito", "Gatilho L (LT)", "Gatilho R (RT)"
     )
     val DEFAULTS = mapOf(
         "up" to "Up", "down" to "Down", "left" to "Left", "right" to "Right", "cross" to "z", "circle" to "x",

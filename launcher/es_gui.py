@@ -472,8 +472,8 @@ class Ui:
         m = es_keymap.parse(str(self.cfg.get("keymap", "")))
         rows = []
         for a in es_keymap.ACTIONS:
-            lab = es_keymap.LABELS[a]
-            if a in ("cross", "circle", "square", "triangle"):
+            lab = t("keymap.action." + a)
+            if a in ("cross", "circle", "square", "triangle") and not any(c in lab for c in "○×□△"):
                 lab += " (" + self.button_name(a) + ")"
             rows.append((a, lab, t("options.keyboard.none") if m[a] == "none" else m[a]))
         rows.append(("reset", t("options.keyboard.reset"), ""))

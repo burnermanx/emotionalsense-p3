@@ -240,5 +240,21 @@
  "options.hint_keyboard": "Elige las teclas del teclado para cada botón de la PSP. Pulsa Enter en una fila y luego la nueva tecla; si otro botón ya usa esa tecla, se intercambian. Esc, F9, F11 y F12 están reservadas. Los mandos no cambian.",
  "keymap.title": "TECLADO",
  "options.keyboard.default": "Predeterminado",
- "options.keyboard.custom": "{count} cambiada(s)"
+ "options.keyboard.custom": "{count} cambiada(s)",
+ "keymap.action.up": "Arriba",
+ "keymap.action.down": "Abajo",
+ "keymap.action.left": "Izquierda",
+ "keymap.action.right": "Derecha",
+ "keymap.action.cross": "Equis",
+ "keymap.action.circle": "Círculo",
+ "keymap.action.square": "Cuadrado",
+ "keymap.action.triangle": "Triángulo",
+ "keymap.action.l": "L",
+ "keymap.action.r": "R",
+ "keymap.action.start": "START",
+ "keymap.action.select": "SELECT",
+ "keymap.action.stick_left": "Analógico izq.",
+ "keymap.action.stick_right": "Analógico der.",
+ "keymap.action.trigger_left": "Gatillo L (LT)",
+ "keymap.action.trigger_right": "Gatillo R (RT)"
 }

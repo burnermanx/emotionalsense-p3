@@ -239,8 +239,7 @@ static void open_options(void) {
 static int g_kb, g_kb_row, g_kb_top;     /* the list is open; its selected row; its first visible row */
 static int g_kb_cap;                     /* waiting for a key */
 static int g_kb_msg;                     /* frames left of "That key is reserved" */
-static const char *const k_kb_label[KB_ACTIONS] = { "Up", "Down", "Left", "Right", "Cross", "Circle", "Square", "Triangle",
-    "L", "R", "START", "SELECT", "Stick left", "Stick right", "Trigger L (LT)", "Trigger R (RT)" };
+static int g_kb_wait;                    /* a capture just ended: ignore the pad until every button is up (the key may still be held) */
 
 static int opt_rows(void) { return g_nvis + 1 + g_launcher_row; }
 
@@ -294,17 +293,23 @@ uint32_t es_exit_filter(uint32_t btns) {
     uint32_t cancel = btns & PAD_CANCEL;
 
     if (atomic_load(&g_opt_open) && g_kb) {   /* the keyboard list */
+        /* while a key is awaited the window reports no buttons (keyboard()); a scripted pad does not, so the test stands in for it */
+        static int test_cap = -1;
+        if (test_cap < 0) test_cap = getenv("EMOTIONALSENSE_TEST_CAPTURE_KEY") != NULL;
+        if (test_cap && g_kb_cap) btns = 0, cancel = 0;
         int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
         int nd = dir & ~prev_dir;
         const int cf = (btns & PAD_CONFIRM) && !prev_confirm, ce = (cancel && !prev_cancel) || esc;
         const int sel = (btns & PAD_SELECT) != 0;
         if (g_kb_msg > 0) g_kb_msg--;
-        if (g_kb_cap) {
+        if (g_kb_wait) {
+            if (!btns) g_kb_wait = 0;
+        } else if (g_kb_cap) {
             char nm[64];
             if (psp_window_capture_key(nm, sizeof nm)) {
-                psp_window_capture(0); g_kb_cap = 0;
+                psp_window_capture(0); g_kb_cap = 0; g_kb_wait = 1;
                 if (strcmp(nm, "Escape")) kb_apply(nm);
-            } else if (cancel && !prev_cancel) { psp_window_capture(0); g_kb_cap = 0; }
+            } else if (cancel && !prev_cancel) { psp_window_capture(0); g_kb_cap = 0; g_kb_wait = 1; }
         } else {
             if (nd & PAD_UP) g_kb_row = (g_kb_row + KB_ROWS - 1) % KB_ROWS;
             if (nd & PAD_DOWN) g_kb_row = (g_kb_row + 1) % KB_ROWS;
@@ -326,7 +331,7 @@ uint32_t es_exit_filter(uint32_t btns) {
         if (nd & PAD_LEFT) opt_change(g_opt_row, -1);
         if (nd & PAD_RIGHT) opt_change(g_opt_row, 1);
         if (g_opt_row == g_nvis && ((nd & PAD_RIGHT) || ((btns & PAD_CONFIRM) && !prev_confirm))) {   /* "Keyboard" */
-            g_kb = 1; g_kb_row = 0; g_kb_top = 0; g_kb_cap = 0; g_kb_msg = 0;
+            g_kb = 1; g_kb_row = 0; g_kb_top = 0; g_kb_cap = 0; g_kb_msg = 0; g_kb_wait = 1;
             psp_log("options: keyboard list opened\n");
             prev_dir = dir; prev_confirm = 1;
             return 0;
@@ -556,7 +561,7 @@ static void draw_options(uint32_t *px, int w, int h) {
         const unsigned col = on ? 0xFFFFFF : 0xB0B0B0;
         if (g_kb) {                        /* the keyboard list: an action and its key, or "Restore default" */
             if (vi >= KB_ACTIONS) { draw_text_left(px, w, h, opt_text(ES_OPT_KB_RESET), left + 18.0f * S, cy, s, col, 1.0f); continue; }
-            draw_ascii(px, w, h, k_kb_label[vi], left + 18.0f * S, cy, s, col, 1.0f, 1);
+            draw_text_left(px, w, h, opt_text(es_opt_kb_act[vi]), left + 18.0f * S, cy, s, col, 1.0f);
             char nm[64];
             psp_window_key_name(psp_window_action_name(vi), nm, sizeof nm);
             const char *shown = (on && g_kb_cap) ? "..." : nm;

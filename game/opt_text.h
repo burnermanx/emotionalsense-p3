@@ -4,7 +4,7 @@
 
 #define ES_OPT_LANGS 5
 #define ES_OPT_N 15
-#define ES_OPT_NSTR 60
+#define ES_OPT_NSTR 76
 #define ES_OPT_MAXV 10
 #define ES_OPT_TITLE 0       /* string ids */
 #define ES_OPT_NOTE 1
@@ -33,5 +33,6 @@ typedef struct {
 extern const es_opt_mask es_opt_masks[ES_OPT_NSTR][ES_OPT_LANGS];
 extern const es_opt_mask es_opt_glyphs[95];
 extern const es_opt_def es_opt_defs[ES_OPT_N];
+extern const int es_opt_kb_act[16];
 
 #endif
