@@ -47,6 +47,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
+import es_edition
+
 ATTRIBUTION = ("Real-ESRGAN, realesr-animevideov3 and realesrgan-ncnn-vulkan (BSD-3-Clause, Xintao Wang); ncnn (BSD-3-Clause, Tencent); "
                "waifu2x-ncnn-vulkan and cunet models (MIT, nihui); ONNX Runtime (MIT, Microsoft); "
                "4xTextureDAT2_otf by Philip Hofmann (CC BY 4.0), "
@@ -262,11 +264,16 @@ def compress_wanted() -> bool:
 
 
 def glyph_keys(data: Path) -> set:
-    """Textures the game's button rules repaint (the game writes <data>/glyph_keys.txt); they stay PNG."""
-    try:
-        return {ln.strip() for ln in (data / "glyph_keys.txt").read_text().split() if ln.strip()}
-    except OSError:
-        return set()
+    """Textures the button rules of any edition repaint; they stay PNG. Each edition's game writes its own
+    glyph_keys.txt in its folder (kr100: <data> itself, the others <data>/editions/<key>); the pack is shared, so
+    this is the union."""
+    out = set()
+    for f in [data / "glyph_keys.txt", *sorted(data.glob("editions/*/glyph_keys.txt"))]:
+        try:
+            out |= {ln.strip() for ln in f.read_text().split() if ln.strip()}
+        except OSError:
+            pass
+    return out
 
 
 def convert_count(data: Path) -> int:
@@ -292,7 +299,13 @@ def compress_pack(data: Path, game_exe: Path, log: Callable[[str], None] = lambd
         return 0
     env = dict(os.environ)
     env["LD_LIBRARY_PATH"] = os.pathsep.join(x for x in (str(game_exe.parent), env.get("LD_LIBRARY_PATH", "")) if x)
-    r = subprocess.run([str(game_exe), "--compress-textures", str(d)], env=env, capture_output=True, text=True)
+    keep = d.parent / ".keep-png.txt"                 # the game keeps its own edition's glyph keys; the others come from here
+    keep.write_text("".join(k + "\n" for k in sorted(glyph_keys(data))))
+    env["EMOTIONALSENSE_KEEP_PNG"] = str(keep)
+    try:
+        r = subprocess.run([str(game_exe), "--compress-textures", str(d)], env=env, capture_output=True, text=True)
+    finally:
+        keep.unlink(missing_ok=True)
     m = re.search(r"compressed (\d+), failed (\d+)", r.stdout or "")
     if r.returncode != 0 or not m:
         raise TexPackError("compress: " + ((r.stderr or r.stdout or "").strip()[-200:] or f"exit {r.returncode}"))
@@ -485,6 +498,23 @@ def texpack_dir() -> Path:
     return here.parent / "texpack"
 
 
+# ES_APP_PTR of each edition (game/editions/<key>.h; a test keeps them equal): the .poke files hold KR 1.00's.
+APP_PTR = {"kr100": 0xC8B30, "kr102": 0xCA330, "jp": 0xCA72C, "us100": 0xC89F0, "us101": 0xCA1B0, "us200": 0xC9F2C}
+
+
+def route_script(name: str, edition: str = "kr100") -> Path:
+    """scripts/dump/<name>_<edition>.script when the route needs a variant there, else <name>.script."""
+    v = routes_dir() / f"{name}_{edition}.script"
+    return v if v.exists() else routes_dir() / (name + ".script")
+
+
+def route_poke(name: str, edition: str = "kr100") -> str:
+    """The route's guest pokes (<name>.poke) with the scene machine pointer of the edition."""
+    pf = routes_dir() / (name + ".poke")
+    poke = pf.read_text().strip() if pf.exists() else ""
+    return poke.replace("0xC8B30", "0x%X" % APP_PTR[edition]) if poke else ""
+
+
 def read_routes() -> List[Tuple[str, int]]:
     out = []
     for ln in (routes_dir() / "routes.txt").read_text().splitlines():
@@ -512,25 +542,39 @@ def has_save(ms: Path) -> bool:
     return any(ms.glob("PSP/SAVEDATA/*/SD.BIN"))
 
 
-def scratch_data(data: Path, scratch: Path, ms: Optional[Path] = None) -> Path:
-    """A throwaway data folder for the dump runs: the disc and the module linked, the save COPIED
-    (from `ms`, default the player's own). The routes finish songs, which makes the game write the
-    save: it must be a copy."""
+def scratch_data(data: Path, scratch: Path, ms: Optional[Path] = None, edition: str = "kr100") -> Path:
+    """A throwaway data root for the dump runs, laid out like the player's (`--data <scratch> --edition <key>`): the
+    disc and the module linked, the save COPIED (from `ms`, default the player's own). The routes finish songs, which
+    makes the game write the save: it must be a copy. `data` is the root; an update edition (kr102, us101) has no disc
+    of its own: the base edition's is linked where the host looks for it, and its PBOOT.PBP and DATA.TPA (in ms) go along."""
     if scratch.exists():
         shutil.rmtree(scratch, ignore_errors=True)
     scratch.mkdir(parents=True)
-    _link_dir(data / "disc", scratch / "disc")
-    _link_dir(data / "module", scratch / "module")
-    ms = ms if ms is not None else data / "ms"
+    ed = es_edition.EDITIONS[edition]
+    src, dst = es_edition.edition_dir(data, edition), es_edition.edition_dir(scratch, edition)
+    dst.mkdir(parents=True, exist_ok=True)
+    disc_src = es_edition.edition_dir(data, ed.base) if ed.base else src
+    disc_dst = es_edition.edition_dir(scratch, ed.base) if ed.base else dst
+    disc_dst.mkdir(parents=True, exist_ok=True)
+    _link_dir(disc_src / "disc", disc_dst / "disc")
+    _link_dir(src / "module", dst / "module")
+    for d_src, d_dst in ((src, dst), (disc_src, disc_dst)):       # the anti-copy check's sector table
+        if (d_src / "disc_lba.txt").exists():
+            shutil.copy2(d_src / "disc_lba.txt", d_dst / "disc_lba.txt")
+    ms = ms if ms is not None else src / "ms"
     if ms != EMPTY and ms.exists():
-        shutil.copytree(ms, scratch / "ms")
+        shutil.copytree(ms, dst / "ms")
     else:
-        (scratch / "ms").mkdir()
+        (dst / "ms").mkdir()
+    if ed.base and (src / "ms" / "PSP" / "GAME").is_dir():
+        shutil.copytree(src / "ms" / "PSP" / "GAME", dst / "ms" / "PSP" / "GAME", dirs_exist_ok=True)
     return scratch
 
 
 def _run_game(game_exe: Path, scratch: Path, data: Path, cfg: dict, env_extra: dict, frames: int,
-              timeout: int, cancelled: Callable[[], bool]) -> int:
+              timeout: int, cancelled: Callable[[], bool], edition: str = "kr100",
+              log_to: Optional[Path] = None) -> int:
+    """`log_to`: the game's scene log goes there (ES_DUMP_SCENELOG=1 turns it on: how a route is proved to reach its scenes)."""
     import es_env
     env = es_env.child_env()
     env.update({
@@ -542,8 +586,13 @@ def _run_game(game_exe: Path, scratch: Path, data: Path, cfg: dict, env_extra: d
     env["LD_LIBRARY_PATH"] = os.pathsep.join(d for d in (str(game_exe.parent), env.get("LD_LIBRARY_PATH", "")) if d)
     cmd = [str(game_exe), "--data", str(scratch), "--renderer", "vulkan", "--internal-scale", "1",
            "--frames", str(frames)]
+    if edition != es_edition.DEFAULT:
+        cmd += ["--edition", edition]
     t0 = time.time()
-    p = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if log_to is not None:
+        env["EMOTIONALSENSE_LOG"] = "1"
+    err = open(log_to, "wb") if log_to is not None else subprocess.DEVNULL
+    p = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=err)
     while p.poll() is None:
         if cancelled():
             p.terminate()
@@ -553,28 +602,32 @@ def _run_game(game_exe: Path, scratch: Path, data: Path, cfg: dict, env_extra: d
             p.kill()
             break
         time.sleep(0.5)
+    if log_to is not None:
+        err.close()
     return p.returncode
 
 
 def bootstrap_profile(data: Path, game_exe: Path, cfg: dict, out: Path,
-                      cancelled: Callable[[], bool], log: Callable[[str], None]) -> Path:
+                      cancelled: Callable[[], bool], log: Callable[[str], None], edition: str = "kr100") -> Path:
     """The save the routes start from. With a save of the player's own, that is used. Without one the
     game asks for a player name on its first start, which would block every route: a throwaway
     profile is registered in a scratch folder (never in the player's data) and its `ms` is returned."""
-    if has_save(data / "ms"):
-        return data / "ms"
+    edata = es_edition.edition_dir(data, edition)
+    if has_save(edata / "ms"):
+        return edata / "ms"
     prof = out / ".profile"
     if has_save(prof / "ms"):
         return prof / "ms"
     log("no save yet: registering a throwaway profile for the dump")
-    scratch = scratch_data(data, out / ".profile-run", ms=EMPTY)
+    scratch = scratch_data(data, out / ".profile-run", ms=EMPTY, edition=edition)
+    sms = es_edition.edition_dir(scratch, edition) / "ms"
     try:
-        _run_game(game_exe, scratch, data,  cfg, {"EMOTIONALSENSE_SCRIPT": "@" + str(routes_dir() / "profile.script")},
-                  PROFILE_FRAMES, 300, cancelled)
-        if not has_save(scratch / "ms"):
+        _run_game(game_exe, scratch, data,  cfg, {"EMOTIONALSENSE_SCRIPT": "@" + str(route_script("profile", edition))},
+                  PROFILE_FRAMES, 300, cancelled, edition)
+        if not has_save(sms):
             raise TexPackError("the game did not register a profile (is there a Vulkan device?)")
         shutil.rmtree(prof, ignore_errors=True)
-        shutil.copytree(scratch / "ms", prof / "ms")
+        shutil.copytree(sms, prof / "ms")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     return prof / "ms"
@@ -594,31 +647,32 @@ def dump_textures(data: Path, game_exe: Path, cfg: dict, out: Path,
                   progress: Callable[[float, int, int], None] = lambda f, i, n: None,
                   cancelled: Callable[[], bool] = lambda: False,
                   log: Callable[[str], None] = lambda s: None, timeout: int = 600,
-                  workers: Optional[int] = None) -> int:
+                  workers: Optional[int] = None, edition: str = "kr100") -> int:
     """Run every route; -> number of distinct textures in out/all. Finished routes are kept
     (`<route>/.done`), so a cancelled run continues where it stopped. Routes are independent (each has its own
     scratch copy of the save and its own output folder), so `workers` of them run at once."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     routes = read_routes()
     out.mkdir(parents=True, exist_ok=True)
-    ms = bootstrap_profile(data, game_exe, cfg, out, cancelled, log)
+    ms = bootstrap_profile(data, game_exe, cfg, out, cancelled, log, edition)
     todo = [(n, f) for n, f in routes if not (out / n / ".done").exists()]
     done = len(routes) - len(todo)
 
     def one(name: str, frames: int) -> None:
         if cancelled():
             raise Cancelled("cancelled")
-        scratch = scratch_data(data, out / (".scratch-" + name), ms=ms)
+        scratch = scratch_data(data, out / (".scratch-" + name), ms=ms, edition=edition)
         try:
             rdir = out / name
             shutil.rmtree(rdir, ignore_errors=True)
             rdir.mkdir(parents=True)
-            pf = routes_dir() / (name + ".poke")
-            poke = pf.read_text().strip() if pf.exists() else ""
+            poke = route_poke(name, edition)
             log(f"route {name} ({frames} frames)")
+            scene_log = out / (name + ".scene.log") if os.environ.get("ES_DUMP_SCENELOG") else None
             rc = _run_game(game_exe, scratch, data, cfg, {
                 "EMOTIONALSENSE_POKE": poke, "EMOTIONALSENSE_TEX_DUMP": str(rdir),
-                "EMOTIONALSENSE_SCRIPT": "@" + str(routes_dir() / (name + ".script"))}, frames, timeout, cancelled)
+                "EMOTIONALSENSE_SCRIPT": "@" + str(route_script(name, edition))}, frames, timeout, cancelled, edition,
+                scene_log)
             if not any(rdir.glob("*.png")) and name != "boot":
                 log(f"route {name}: no textures (exit {rc})")
             (rdir / ".done").write_text("ok\n")
@@ -721,8 +775,8 @@ class Job:
                  progress: Callable[[float], None] = lambda f: None,
                  step: Callable[[str], None] = lambda s: None,
                  cancelled: Callable[[], bool] = lambda: False,
-                 log: Callable[[str], None] = lambda s: None):
-        self.data, self.game_exe, self.cfg = data, game_exe, cfg
+                 log: Callable[[str], None] = lambda s: None, edition: str = "kr100"):
+        self.data, self.game_exe, self.cfg, self.edition = data, game_exe, cfg, edition
         self.progress, self.step, self.cancelled, self.log = progress, step, cancelled, log
         self.model = wanted_model(cfg)
         if self.model == "avideo4":
@@ -754,9 +808,9 @@ class Job:
         self.step("tools")
         tools, model = self._prepare()
         self.step("dump")
-        dump_root = self.data / "textures-dump"
+        dump_root = self.data / ("textures-dump" if self.edition == es_edition.DEFAULT else "textures-dump-" + self.edition)
         n = dump_textures(self.data, self.game_exe, self.cfg, dump_root,
-                          lambda f, i, t: self._frac("dump", f), self.cancelled, self.log)
+                          lambda f, i, t: self._frac("dump", f), self.cancelled, self.log, edition=self.edition)
         if n == 0:
             raise TexPackError("the game produced no textures (is there a Vulkan device?)")
         self.log(f"{n} textures collected")

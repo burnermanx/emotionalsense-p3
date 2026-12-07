@@ -1006,8 +1006,9 @@ class App:
     def start_texpack(self):
         ui = self.ui
         import es_texpack
-        prep = ui.es_prepare.Preparer(ui.es_prepare.PrepareOptions(iso=Path("."), data_dir=ui.data, kit_dir=ui.kit))
-        job = es_texpack.Job(ui.data, prep.game_exe(), ui.cfg,
+        prep = ui.es_prepare.Preparer(ui.es_prepare.PrepareOptions(iso=Path("."), data_dir=ui.edata(), kit_dir=ui.kit,
+                                                                     edition=ui.edition, root=ui.data))
+        job = es_texpack.Job(ui.data, prep.game_exe(), ui.cfg, edition=ui.edition,
                              progress=lambda f: self.q.put(("tp", f)), step=lambda s: self.q.put(("ts", s)),
                              cancelled=lambda: ui.cancel_flag)
 

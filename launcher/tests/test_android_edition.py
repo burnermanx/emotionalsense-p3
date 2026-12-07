@@ -34,6 +34,12 @@ class AndroidEdition(unittest.TestCase):
         self.assertIsNotNone(m)
         self.assertEqual(sorted(m.group(1).split()), sorted(es_edition.EDITIONS))
 
+    def test_app_ptr_matches_python(self):
+        import es_texpack
+        m = re.search(r"val APP_PTR = mapOf\(([^)]*)\)", KT)
+        got = {k: int(v, 16) for k, v in re.findall(r'"(\w+)" to 0x([0-9A-F]+)L', m.group(1))}
+        self.assertEqual(got, es_texpack.APP_PTR)
+
 
 if __name__ == "__main__":
     unittest.main()

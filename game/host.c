@@ -423,6 +423,25 @@ static void es_android_open_launcher(void) {
 }
 #endif
 
+/* The pack is shared by every edition, and each edition's button rules have their own keys: EMOTIONALSENSE_KEEP_PNG names a
+ * file of the other editions' glyph keys (one hex key a line, the launcher's union of their glyph_keys.txt) that also stay PNG. */
+static uint64_t g_keep_png[512];
+static int g_keep_png_n;
+static void keep_png_load(const char *path) {
+    FILE *f = path && *path ? fopen(path, "rb") : NULL;
+    char ln[64];
+    while (f && g_keep_png_n < 512 && fgets(ln, sizeof ln, f)) {
+        char *end;
+        unsigned long long k = strtoull(ln, &end, 16);
+        if (end != ln) g_keep_png[g_keep_png_n++] = (uint64_t)k;
+    }
+    if (f) fclose(f);
+}
+static int keep_png_skip(uint64_t key) {
+    for (int i = 0; i < g_keep_png_n; i++) if (g_keep_png[i] == key) return 1;
+    return psp_render_glyph_key(key);
+}
+
 int main(int argc, char **argv) {
     static char data[1024], elf[1200], ms[1200];
     host_stdio_init();
@@ -511,7 +530,8 @@ int main(int argc, char **argv) {
         /* the pack converter: the files the button rules repaint stay PNG (the rules paint RGBA texels) */
         djmax_install_glyph_rules();
         int failed = 0;
-        const int n = psp_tex_compress_dir(compress_dir, PSP_TEXFMT_BC7, 0, psp_render_glyph_key, &failed);
+        keep_png_load(getenv("EMOTIONALSENSE_KEEP_PNG"));
+        const int n = psp_tex_compress_dir(compress_dir, PSP_TEXFMT_BC7, 0, keep_png_skip, &failed);
         printf("compressed %d, failed %d\n", n, failed);
         return n < 0 || failed ? 1 : 0;
     }

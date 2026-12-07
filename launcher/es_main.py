@@ -142,7 +142,11 @@ def last_edition(data: Path, cfg: dict, kit: Path) -> str:
     """The edition the app opens: the one played last (launcher.json `edition`) when it is still prepared, else KR 1.00
     (what `auto` meant before the editions)."""
     key = str(cfg.get("edition", "auto"))
-    return key if key != es_edition.DEFAULT and edition_prepared(data, key, kit) else es_edition.DEFAULT
+    if key != es_edition.DEFAULT and edition_prepared(data, key, kit):
+        return key
+    if not edition_prepared(data, es_edition.DEFAULT, kit):      # a folder with only another edition (a JP-only player)
+        return next(iter(prepared_editions(data, kit)), es_edition.DEFAULT)
+    return es_edition.DEFAULT
 
 
 def remember_edition(data: Path, cfg: dict, key: str) -> None:
@@ -479,7 +483,9 @@ def _build_textures(data: Path, kit: Path, cfg: dict, a, lines=None) -> int:
     """`--build-textures`: the AI pack from the player's disc (or the textures the game queued). With
     `lines` (a ProgressLines) the progress goes to stdout as RecompLauncher's `progress` lines."""
     import es_texpack
-    prep = es_prepare.Preparer(es_prepare.PrepareOptions(iso=Path("."), data_dir=data, kit_dir=kit))
+    ed = a.edition or es_edition.DEFAULT       # the pack is shared; the dump is made with this edition's game
+    prep = es_prepare.Preparer(es_prepare.PrepareOptions(iso=Path("."), data_dir=es_edition.edition_dir(data, ed), kit_dir=kit,
+                                                         edition=ed, root=data))
     if not prep.is_prepared():
         print(t("texpack.not_ready"), file=sys.stderr)
         return 2
@@ -497,7 +503,7 @@ def _build_textures(data: Path, kit: Path, cfg: dict, a, lines=None) -> int:
         progress = lambda f: print(f"\r{f * 100:5.1f}%", end="", file=sys.stderr, flush=True)   # noqa: E731
         step = lambda s: print("\n" + t("texpack.step." + s), file=sys.stderr)                  # noqa: E731
     job = es_texpack.Job(data, prep.game_exe(), cfg, progress=progress, step=step,
-                         log=lambda s: print(s, file=sys.stderr))
+                         log=lambda s: print(s, file=sys.stderr), edition=ed)
     try:
         n = job.run_queue() if queue else job.run()
     except es_texpack.Cancelled:
@@ -563,7 +569,7 @@ def main(argv=None) -> int:
     es_i18n.set_language(a.lang or cfg["language"])
     kit = a.kit or es_prepare.default_kit()
     if a.edition is None:       # no edition asked: running opens the one played last, everything else is KR 1.00
-        a.edition = last_edition(data, cfg, kit) if a.run and not a.prepare and not a.update else es_edition.DEFAULT
+        a.edition = last_edition(data, cfg, kit) if (a.run or a.build_textures) and not a.prepare and not a.update else es_edition.DEFAULT
         if a.prepare and a.iso and Path(a.iso).is_file():     # the image says which edition it is
             a.edition = es_prepare.disc_edition(a.iso) or a.edition
     try:

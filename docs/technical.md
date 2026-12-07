@@ -492,13 +492,25 @@ in one side (the plain 1x1, 4x4, 64x8 fills) into black. Study and numbers: [`te
 
 The packages contain only the code
 (`texpack/`, `scripts/dump/`); the pack is always built on the player's machine and `release_guard` refuses
-`textures/`, `textures-dump/` and `texqueue/`. Packs made by hand (`<data>/textures/` or `texture_pack` in
+`textures/`, `textures-dump/` (and `textures-dump-<edition>/`) and `texqueue/`. Packs made by hand (`<data>/textures/` or `texture_pack` in
 `launcher.json`) work normally. What it does: it walks the game along the routes in
 `scripts/dump/` (menus, option, lounge, all five FreeStyle lists, studio, gameplay in each style, the
 result screens) on a scratch copy of the data -- with a throwaway profile registered in the scratch when
 the player has no save yet (`scripts/dump/profile.script`) -- merges the dumps and runs
 `texpack/make_tex_pack.py` (profile `avideo4`, or for Maximum the **default profile**, which treats each texture class with its own
 method (worked out on the player's machine by `texpack/classify_textures.py` from the dump and kept in `<data>/tex_classes.txt`; no list of the game's keys ships; an optional `<data>/tex_class_overrides.txt` holds the player's own exceptions)):
+
+**One pack for every edition (round 51d).** `<data>/textures` and `<data>/texqueue` sit in the data root whatever the edition (the
+game of an edition runs on `<data>/editions/<key>`, but the launcher hands it the pack with `EMOTIONALSENSE_TEX_PACK` and
+`EMOTIONALSENSE_TEX_QUEUE`), and a key is the hash of the texture's bytes, so a texture two editions share is one file. The dump is
+made with the game of the edition the player has (the one on screen, or the last played; `--build-textures --edition <key>`): the
+scratch folder is laid out like the player's (`--data <scratch> --edition <key>`, an update edition with its base's disc linked where
+the host looks for it), every route is `scripts/dump/<route>.script` or, where it does not reach the right screen in that edition,
+`<route>_<edition>.script`, and a route's `.poke` holds KR 1.00's scene machine pointer, which the launcher swaps for the edition's
+(`es_texpack.APP_PTR`, checked against `game/editions/*.h` by a test). A pack made with one edition is used by all: what another
+edition draws that the pack lacks goes to the queue and is upscaled later like any new texture. The button-rule textures stay PNG in
+every edition (`glyph_keys.txt` of each edition's folder; the union is passed to the converter, `EMOTIONALSENSE_KEEP_PNG`, because
+each edition's rules have their own keys). The dump of a non-KR edition is `textures-dump-<edition>/`.
 
 **Growing cache.** With the pack on, the game runs with `EMOTIONALSENSE_TEX_QUEUE=<data>/texqueue`: every
 texture it uses that has no file in the pack (and none in the queue yet) is written there once, by the same

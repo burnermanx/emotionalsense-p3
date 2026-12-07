@@ -115,7 +115,7 @@ def violations(names):
                 break
         else:
             for d in parts[:-1]:
-                if d.lower() in FORBIDDEN_DIRS:
+                if d.lower() in FORBIDDEN_DIRS or d.lower().startswith("textures-dump-"):
                     bad.append((n, f"inside a '{d}' folder"))
                     break
     return bad
