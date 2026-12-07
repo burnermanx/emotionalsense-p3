@@ -168,6 +168,21 @@ def remove_update_edition(edata: Path) -> list:
     return gone
 
 
+def disc_edition(image: Path) -> Optional[str]:
+    """The supported, non-update edition of a disc image (.iso/.chd/.cso/.zso), by its PARAM.SFO; None when it cannot be told
+    (a folder, not a PSP image, another game). Lets `--prepare --iso` work without --edition (RecompLauncher has one input)."""
+    try:
+        iso = Iso9660(Path(image))
+        try:
+            e = next((x for x in iso.walk() if x.path == "PSP_GAME/PARAM.SFO"), None)
+            found = es_edition.identify(parse_sfo(iso.read_file(e))) if e else None
+        finally:
+            iso.close()
+    except Exception:                                       # noqa: BLE001  not an image we know: the preparation will say why
+        return None
+    return found.key if found and found.supported and not found.base else None
+
+
 def base_ready(root: Path, e: es_edition.Edition) -> bool:
     """The base edition's disc is extracted (marker and the data container; the full tree was checked when it was extracted)."""
     d = es_edition.edition_dir(root, e.base)
@@ -181,8 +196,9 @@ def save_dir_name() -> str:
     return "ULKS46236%3C%3E" if sys.platform.startswith("win") else "ULKS46236<>"
 
 
-def save_file(data: Path) -> Path:
-    return data / "ms" / "PSP" / "SAVEDATA" / save_dir_name() / "SD.BIN"
+def save_file(data: Path, disc_id: Optional[str] = None) -> Path:
+    """The save of the edition whose folder is `data` (disc_id: its game id; default the Korean one)."""
+    return save_dir_of(data, disc_id).joinpath("SD.BIN") if disc_id else data / "ms" / "PSP" / "SAVEDATA" / save_dir_name() / "SD.BIN"
 
 
 def default_kit() -> Path:

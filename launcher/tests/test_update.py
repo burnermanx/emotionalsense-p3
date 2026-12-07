@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import es_edition  # noqa: E402
@@ -184,6 +185,77 @@ class LastEditionAndNotice(unittest.TestCase):
             self.assertIn("kr102", es_main.update_notice(td, cfg))
             self.assertIsNone(es_main.update_notice(td, es_main.load_config(td)))      # only once
             self.assertTrue((td / "update/DATA.TPA").exists())
+
+
+class PickerLogic(unittest.TestCase):
+    """The edition picker of the launcher window (round 51b): the list, the last used, the update row, the old-folder migration."""
+
+    def setUp(self):
+        es_i18n.set_language("en")
+        self.td = tempfile.TemporaryDirectory()
+        self.addCleanup(self.td.cleanup)
+        self.root = Path(self.td.name)
+
+    def prepared(self, *keys):
+        return mock.patch.object(es_prepare.Preparer, "is_prepared", lambda me: me.o.edition in keys)
+
+    def ui(self):
+        import es_gui
+        return es_gui.Ui(self.root, self.root / "kit")
+
+    def test_prepared_editions_keep_the_table_order_and_updates_need_their_base(self):
+        with self.prepared("us200", "kr100", "kr102"):
+            self.assertEqual(es_main.prepared_editions(self.root, self.root / "kit"), ["kr100", "kr102", "us200"])
+            self.assertEqual(es_main.preparable_updates(self.root, self.root / "kit"), ["kr102"])
+        with self.prepared("kr100", "us100"):
+            self.assertEqual(es_main.preparable_updates(self.root, self.root / "kit"), ["kr102", "us101"])
+        with self.prepared():
+            self.assertEqual(es_main.preparable_updates(self.root, self.root / "kit"), [])
+
+    def test_the_window_opens_on_the_last_edition_and_the_picker_cycles_prepared_ones(self):
+        (self.root / "launcher.json").write_text(json.dumps({"edition": "us200", "language": "en"}))
+        with self.prepared("kr100", "us200", "jp"):
+            ui = self.ui()
+            self.assertEqual(ui.edition, "us200")
+            self.assertEqual([r for r, _ in ui.play_items()][:2], ["play", "edition"])
+            ui.cycle_edition(1)
+            self.assertEqual(ui.edition, "kr100")      # wraps; the table order is kr100, jp, us200
+            ui.cycle_edition(-1)
+            self.assertEqual(ui.edition, "us200")
+            self.assertEqual(ui.edition_name("us200"), "USA PSN 2.00")
+        with self.prepared("kr100"):                   # one edition only: no picker row, and no update row without a base
+            self.assertNotIn("edition", [r for r, _ in self.ui().play_items()])
+
+    def test_set_update_needs_the_base_and_remembers_the_edition(self):
+        make_pbp(self.root / "u/PSP/GAME/ULKS46236/PBOOT.PBP", make_sfo("ULKS46236", "1.01", "01.02"))
+        with self.prepared("us100"):
+            ui = self.ui()
+            self.assertFalse(ui.set_update(self.root / "u"))
+            self.assertIn("kr100", ui.message)
+        with self.prepared("kr100"):
+            ui = self.ui()
+            self.assertTrue(ui.set_update(self.root / "u"))
+            self.assertEqual(ui.upd_edition, "kr102")
+
+    def test_finishing_an_update_selects_it_and_copies_the_base_save_once(self):
+        sd = es_prepare.save_dir_of(self.root, "ULKS46236")
+        sd.mkdir(parents=True)
+        (sd / "SD.BIN").write_bytes(b"save")
+        with self.prepared("kr100"):
+            ui = self.ui()
+            ui.prep_edition = "kr102"
+            ui.finish_prepare()
+        self.assertEqual(ui.edition, "kr102")
+        self.assertIn("kr102", ui.message)
+        self.assertEqual((es_prepare.save_dir_of(self.root / "editions/kr102", "ULKS46236") / "SD.BIN").read_bytes(), b"save")
+        self.assertEqual(ui.save_of(), es_prepare.save_file(self.root / "editions/kr102", "ULKS46236"))
+
+    def test_the_old_update_folder_keeps_the_window_from_opening_the_game_itself(self):
+        make_tpa(self.root / "update/DATA.TPA", [1])
+        cfg = es_main.load_config(self.root)
+        self.assertIn("kr102", es_main.update_notice(self.root, cfg))
+        self.assertTrue((self.root / "update/DATA.TPA").exists())
+        self.assertEqual(es_main.startup_action(True, back_to_launcher=True), "launcher")
 
 
 if __name__ == "__main__":

@@ -96,19 +96,33 @@ def load_config(data: Path) -> dict:
 GAME_EXIT_OPEN_LAUNCHER = 75    # the game's exit code for "Abrir o launcher" in its options dialog (game/exit_dialog.c, docs/options-dialog.md)
 
 
+def edition_prepared(data: Path, key: str, kit: Path) -> bool:
+    """The edition is supported and its game is built in <data>/editions/<key> (kr100: the data folder itself)."""
+    import es_prepare
+    if key not in es_edition.EDITIONS or not es_edition.EDITIONS[key].supported:
+        return False
+    try:
+        return es_prepare.Preparer(es_prepare.PrepareOptions(
+            iso=Path("."), data_dir=es_edition.edition_dir(data, key), kit_dir=kit, edition=key, root=data)).is_prepared()
+    except Exception:                                       # noqa: BLE001  a damaged folder must not stop the app
+        return False
+
+
+def prepared_editions(data: Path, kit: Path) -> list:
+    """The editions the player can pick (round 51b), in the table's order."""
+    return [k for k in es_edition.EDITIONS if edition_prepared(data, k, kit)]
+
+
+def preparable_updates(data: Path, kit: Path) -> list:
+    """The update editions whose base edition is prepared (so a PBOOT.PBP can be prepared for them)."""
+    return [k for k, e in es_edition.EDITIONS.items() if e.base and e.supported and edition_prepared(data, e.base, kit)]
+
+
 def last_edition(data: Path, cfg: dict, kit: Path) -> str:
     """The edition the app opens: the one played last (launcher.json `edition`) when it is still prepared, else KR 1.00
     (what `auto` meant before the editions)."""
-    import es_prepare
     key = str(cfg.get("edition", "auto"))
-    if key != es_edition.DEFAULT and key in es_edition.EDITIONS and es_edition.EDITIONS[key].supported:
-        try:
-            if es_prepare.Preparer(es_prepare.PrepareOptions(
-                    iso=Path("."), data_dir=es_edition.edition_dir(data, key), kit_dir=kit, edition=key, root=data)).is_prepared():
-                return key
-        except Exception:                                   # noqa: BLE001  a damaged folder must not stop the app
-            pass
-    return es_edition.DEFAULT
+    return key if key != es_edition.DEFAULT and edition_prepared(data, key, kit) else es_edition.DEFAULT
 
 
 def remember_edition(data: Path, cfg: dict, key: str) -> None:
@@ -372,9 +386,9 @@ def renderer_issue_url(path: Path, result: str) -> str:
     return f"{ISSUES_URL}?title={quote('[vulkan] did not start ' + info.get('version', ''))}&body={quote(summary)}"
 
 
-def backup_save(data: Path) -> Path:
+def backup_save(data: Path, disc_id: Optional[str] = None) -> Path:
     import es_prepare
-    src = es_prepare.save_file(data)
+    src = es_prepare.save_file(data, disc_id)
     if not src.exists():
         raise FileNotFoundError(t("main.backup_none"))
     dst_dir = data / "save-backups"
@@ -530,6 +544,8 @@ def main(argv=None) -> int:
     kit = a.kit or es_prepare.default_kit()
     if a.edition is None:       # no edition asked: running opens the one played last, everything else is KR 1.00
         a.edition = last_edition(data, cfg, kit) if a.run and not a.prepare and not a.update else es_edition.DEFAULT
+        if a.prepare and a.iso and Path(a.iso).is_file():     # the image says which edition it is
+            a.edition = es_prepare.disc_edition(a.iso) or a.edition
     try:
         es_edition.check_key(a.edition)
     except es_edition.EditionError as e:

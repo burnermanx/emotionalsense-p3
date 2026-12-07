@@ -106,7 +106,11 @@ class Ui:
         es_chd.configure(kit)
         self.cfg = es_main.load_config(data)
         es_i18n.set_language(self.cfg["language"])
-        self.edition = es_main.last_edition(data, self.cfg, kit)    # the edition played last, when still prepared (round 51; the picker is 51b)
+        self.edition = es_main.last_edition(data, self.cfg, kit)    # the edition played last, when still prepared
+        self.upd_edition: Optional[str] = None     # set_update: the update edition about to be prepared (its PBOOT.PBP in self.upd_src)
+        self.upd_src: Optional[Path] = None
+        self.prep_edition = es_edition.DEFAULT
+        self.iso_edition = es_edition.DEFAULT      # set_iso: the edition of the chosen image
         self.screen = "setup"
         self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0}
         self.tab = 0                        # options tab (index in OPTION_TABS)
@@ -270,10 +274,10 @@ class Ui:
         for ln in self.wrap(stat, 19, 800)[:2]:
             lines.append((ln, th.LIME if kind == "ok" else (255, 110, 110) if kind == "err" else th.DIM))
         self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines)
-        items = [(t("welcome.browse"), True), (t("welcome.update"), False), (t("welcome.continue"), kind == "ok")]
+        items = [(t("welcome.browse"), True), (t("welcome.update"), True), (t("welcome.continue"), kind == "ok")]
         self._items(img, items, self.sel["setup"], y0=300 + max(0, len(lines) - 4) * 28)
-        if self.sel["setup"] == 1:
-            img.alpha_composite(self.text(t("welcome.update_soon"), 17, th.DIM), (56, H - 78))
+        if self.message:
+            img.alpha_composite(self.text(self.message, 17, (255, 110, 110)), (56, H - 78))
         self._footer(img, back=False)
 
     def discover_sources(self, base=None):
@@ -325,16 +329,59 @@ class Ui:
         self._panel(img, 56, 372, 848, 24 + len(lines) * 28, lines)
         self._footer(img, ok=False, move=False)
 
+    def edition_name(self, key: str) -> str:
+        return t("edition." + key)
+
+    def play_items(self) -> list:
+        """(id, label) of the play screen's rows: the edition picker and the update row only when they have something to offer."""
+        rows = [("play", t("main.play"))]
+        if len(self.es_main.prepared_editions(self.data, self.kit)) > 1:
+            rows.append(("edition", t("main.edition", name=self.edition_name(self.edition))))
+        if self.es_main.preparable_updates(self.data, self.kit):
+            rows.append(("update", t("main.update")))
+        return rows + [("options", t("main.options")), ("save", t("main.save")), ("open_save", t("main.open_save")), ("quit", t("main.quit"))]
+
+    def save_of(self) -> Path:
+        return self.es_prepare.save_file(self.edata(), es_edition.EDITIONS[self.edition].disc_id)
+
+    def cycle_edition(self, d: int) -> None:
+        keys = self.es_main.prepared_editions(self.data, self.kit)
+        if self.edition in keys and len(keys) > 1:
+            self.edition = keys[(keys.index(self.edition) + d) % len(keys)]
+            self.message = ""
+
+    def set_update(self, p: Path) -> bool:
+        """An update chosen (its PBOOT.PBP or the folder that holds it): remember which edition it is. False and a message when not."""
+        from es_pipeline import PipelineError
+        try:
+            pb = self.es_prepare.find_pboot(p)
+            e = self.es_prepare.update_edition(pb)
+            if not self.es_main.edition_prepared(self.data, e.base, self.kit):
+                raise PipelineError(t("update.base_missing", edition=e.base, update=e.key))
+        except PipelineError as ex:
+            self.message = str(ex)
+            return False
+        self.upd_edition, self.upd_src = e.key, pb
+        return True
+
+    def finish_prepare(self) -> None:
+        """A preparation ended well: the new edition becomes the current one; a new update edition gets the base's save
+        (with a backup of it), as the CLI does."""
+        e = es_edition.EDITIONS[self.prep_edition]
+        self.edition = e.key
+        self.upd_edition = self.upd_src = None
+        if e.base and self.es_prepare.copy_base_save(self.data, e):
+            self.message = t("update.save_copied", edition=e.key, base=e.base)
+
     def draw_play(self, img):
         self._title(img, "PLAY", "EMOTIONALSENSE-", "P3", th.CYAN)
-        save = self.es_prepare.save_file(self.data)
-        lines = [(t("main.save_path", path=short_path(save.parent, 760, self)), th.WHITE)]
+        lines = [(t("main.save_path", path=short_path(self.save_of().parent, 760, self)), th.WHITE)]
         if self.message:
-            lines.append((self.message, th.LIME))
+            for ln in self.wrap(self.message, 19, 800)[:4]:
+                lines.append((ln, th.LIME))
         self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
-        items = [(t("main.play"), True), (t("main.options"), True), (t("main.save"), True),
-                 (t("main.open_save"), True), (t("main.quit"), True)]
-        self._items(img, items, self.sel["play"], y0=268 + max(0, len(lines) - 1) * 28, step=42)
+        items = [(label, True) for _, label in self.play_items()]
+        self._items(img, items, self.sel["play"], y0=268 + max(0, len(lines) - 1) * 28, step=42 if len(items) < 7 else 38)
         self._footer(img, back=False)
 
     def _version(self) -> str:
@@ -577,10 +624,15 @@ class Ui:
             elif k == "down":
                 self.sel[s] = (self.sel[s] + 1) % n
             elif k == "ok":
+                self.message = ""
                 if self.sel[s] == 0:
                     p = host.ask_iso()
                     if p:
                         self.set_iso(Path(p))
+                elif self.sel[s] == 1:
+                    p = host.ask_dir()
+                    if p and self.set_update(Path(p)):
+                        host.start_prepare(None)
                 elif self.sel[s] == 2 and self.iso_status[0] == "ok":
                     host.start_prepare(self.iso)
                 elif self.sel[s] == 2 and self.es_prepare_ready():
@@ -602,25 +654,33 @@ class Ui:
             elif k in ("ok", "back"):
                 self.goto("options")
         elif s == "play":
-            n = 5
+            rows = [r for r, _ in self.play_items()]
+            self.sel[s] = min(self.sel[s], len(rows) - 1)
+            cur = rows[self.sel[s]]
             if k == "up":
-                self.sel[s] = (self.sel[s] - 1) % n
+                self.sel[s] = (self.sel[s] - 1) % len(rows)
             elif k == "down":
-                self.sel[s] = (self.sel[s] + 1) % n
+                self.sel[s] = (self.sel[s] + 1) % len(rows)
+            elif cur == "edition" and k in ("left", "right", "ok"):
+                self.cycle_edition(-1 if k == "left" else 1)
             elif k == "ok":
-                i = self.sel[s]
-                if i == 0:
+                if cur == "play":
                     host.launch()
-                elif i == 1:
+                elif cur == "options":
                     self.goto("options")
-                elif i == 2:
+                elif cur == "update":
+                    p = host.ask_dir()
+                    if p and self.set_update(Path(p)):
+                        host.start_prepare(None)
+                elif cur == "save":
+                    disc = es_edition.EDITIONS[self.edition].disc_id
                     try:
-                        self.message = t("main.backup_done", path=self.es_main.backup_save(self.data))
+                        self.message = t("main.backup_done", path=self.es_main.backup_save(self.edata(), disc))
                     except OSError as e:
-                        self.message = t("main.backup_failed", error=str(e)) if self.es_prepare.save_file(self.data).exists() else t("main.backup_none")
-                elif i == 3:
+                        self.message = t("main.backup_failed", error=str(e)) if self.save_of().exists() else t("main.backup_none")
+                elif cur == "open_save":
                     try:
-                        open_folder(self.es_prepare.save_file(self.data).parent)
+                        open_folder(self.save_of().parent)
                     except OSError as e:
                         self.message = t("main.open_failed", error=str(e))
                 else:
@@ -762,6 +822,7 @@ class Ui:
                 self.iso_status = ("err", str(e))
         else:
             self.iso_status = ("ok", t("welcome.ok", title=title, id=did) + "  -  " + p.name)
+            self.iso_edition = es_edition.identify(sfo).key
             self.sel["setup"] = 2
 
 
@@ -825,7 +886,9 @@ class App:
         self.auto_started = False
         if ui.es_prepare_ready():
             ui.screen = "play"
-            if ui.es_main.startup_action(True) == "game":      # ready: open the game itself (round 50)
+            note = ui.es_main.update_notice(ui.data, ui.cfg)      # the old 1.02 mix: say it once, on the launcher
+            ui.message = note or ""
+            if ui.es_main.startup_action(True, back_to_launcher=bool(note)) == "game":      # ready: open the game itself (round 50)
                 self.root.after(0, self.launch_auto)
         else:
             try:
@@ -918,9 +981,14 @@ class App:
     def start_prepare(self, iso: Optional[Path]):
         ui = self.ui
         ui.progress, ui.step, ui.message, ui.cancel_flag = 0.0, "verify", "", False
+        if iso is None and ui.upd_edition:           # an update (PBOOT.PBP): its own edition, on the base's disc
+            ui.prep_edition, update_src = ui.upd_edition, ui.upd_src
+        else:
+            ui.prep_edition, update_src = (ui.iso_edition if iso else ui.edition), None
         ui.goto("loading")
         prep = ui.es_prepare.Preparer(
-            ui.es_prepare.PrepareOptions(iso=iso, data_dir=ui.data, kit_dir=ui.kit, jobs=ui.jobs),
+            ui.es_prepare.PrepareOptions(iso=iso, data_dir=es_edition.edition_dir(ui.data, ui.prep_edition), kit_dir=ui.kit, jobs=ui.jobs,
+                                         edition=ui.prep_edition, update_src=update_src, root=ui.data),
             log=lambda s: None,
             progress=lambda f, s: self.q.put(("p", f)),
             step=lambda s: self.q.put(("s", s)),
@@ -1005,6 +1073,7 @@ class App:
                 elif kind == "done":
                     ui.message = ""
                     ui.goto("invite" if ui.invite_wanted() else "play")
+                    ui.finish_prepare()          # after goto, which clears the message
                 elif kind == "fail":
                     cancelled = ui.cancel_flag
                     ui.message = t("prepare.cancelled") if cancelled else t("prepare.failed", error=v)

@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import es_edition  # noqa: E402
 import es_main  # noqa: E402
 import es_prepare  # noqa: E402
 
@@ -17,7 +18,8 @@ VALUES = {"fever": es_main.FEVER_VALUES, "score": es_main.SCORE_VALUES, "speed":
           "button_style": es_main.BUTTON_STYLE_VALUES, "triggers_2t": es_main.TRIGGERS_2T_VALUES,
           "start_mode": es_main.START_MODE_VALUES, "bga_smooth": es_main.BGA_VALUES,
           "present_filter": es_main.PRESENT_FILTER_VALUES, "aa": es_main.AA_VALUES, "tex_upscale": es_main.TEX_UPSCALE_VALUES, "high_fps": es_main.HIGH_FPS_MODES,
-          "high_fps_effects": es_main.HIGH_FPS_VALUES, "texpack": ("off", "on"), "texpack_model": es_main.TEXPACK_MODEL_VALUES, "vrr": es_main.VRR_VALUES}
+          "high_fps_effects": es_main.HIGH_FPS_VALUES, "texpack": ("off", "on"), "texpack_model": es_main.TEXPACK_MODEL_VALUES, "vrr": es_main.VRR_VALUES,
+          "edition": ("auto",) + tuple(es_edition.EDITIONS)}
 
 
 class Manifest(unittest.TestCase):
@@ -37,6 +39,17 @@ class Manifest(unittest.TestCase):
             for v in got:
                 self.assertIn(v, vals, sid)
             self.assertEqual(json.loads(self.by_id[sid]["defaults"][sid]), es_main.CONFIG_DEFAULTS[sid], sid)
+
+    def test_edition_setting_lists_every_edition_and_there_is_no_update_option(self):
+        got = [json.loads(c["set"]["edition"]) for c in self.by_id["edition"]["choices"]]
+        self.assertEqual(got, ["auto"] + list(es_edition.EDITIONS))
+        self.assertNotIn("update", self.by_id)
+
+    def test_one_dump_per_disc(self):
+        dumps = self.m["inputs"][0]["dumps"]
+        self.assertEqual([d["crc32"] for d in dumps], ["d3ed5d32", "8fd5d732", "ff14bcc6", "0bf156f8"])
+        for d in dumps:
+            self.assertRegex(d["crc32"], r"^[0-9a-f]{8}$")
 
     def test_new_settings_cover_all_values(self):
         for sid in ("button_style", "triggers_2t"):
