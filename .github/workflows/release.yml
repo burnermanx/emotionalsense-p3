@@ -534,7 +534,8 @@ jobs:
           test "$(ls release/*-src.tar.gz 2>/dev/null | wc -l)" = 0
           test "$(ls release/*.patch | wc -l)" = 1   # the pspdecrypt patch (GPL corresponding source)
           python3 scripts/release_guard.py release/*
-          (cd release && sha256sum * > SHA256SUMS)
+          # SHA256SUMS: the program's update checker installs a package only if its sha256 is listed here (launcher/es_appupdate.py)
+          (cd release && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
           cat release/SHA256SUMS
       - name: Draft release
         env:

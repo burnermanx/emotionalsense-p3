@@ -13,6 +13,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Added:** the program tells you when a new version is out and updates itself with one click (you can turn the check off in the options); your saves and settings are never touched.
+
 - **Fixed:** making the AI texture pack could stall for up to 10 minutes on one song; the game could also freeze the same way on a rare loading path.
 
 - **Added:** you can pick which version of the game to play (Korea, Japan, USA, PSN and the Korean 1.02 and USA 1.01 updates) in the launcher, and prepare an update from its folder there; the save of the base version is copied over the first time.
@@ -21,6 +23,11 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Added
 
+- Program update checker (round 52, `docs/app-update.md`):
+  - `launcher/es_appupdate.py`: the latest final release (never a `-rc`) from the GitHub API at most once a day, in a thread, errors only logged; version compare, player notes (the top of the release body), the package of the platform and its sha256 from the release's `SHA256SUMS`; cached in `launcher.json`.
+  - One-click apply: AppImage (new file beside the old, the old deleted by the new at its first start), `.zip` / `.tar.gz` (file-by-file swap through `*.old`, all undone on any failure, `EmotionalSense-P3-data/` never touched), Android (`AppUpdate.kt`: download, sha256, `PackageInstaller` session; a different signature gets a clear message, nothing uninstalled; new `INTERNET` permission). Under RecompLauncher only the notice.
+  - Option `app_update_check` (`on`/`off`): `launcher.json`, `--app-update-check`, `EMOTIONALSENSE_APP_UPDATE_CHECK`, Options > General in 5 languages, Android row, `recomplauncher.json`; `--check-update`. `startup_action` opens the launcher once per known version. `release.yml` verifies `SHA256SUMS` with `sha256sum -c`.
+  - Tests with a fake release served by `http.server` (`EMOTIONALSENSE_APP_UPDATE_URL`): AppImage, tar.gz, zip, failure half way undone, data folder md5 intact, wrong sha256, unsafe archive path.
 - AI texture pack for every edition (round 51d):
   - The dump runs the routes of `scripts/dump/` with the game of the edition the player has (the one on screen or last played; `--build-textures --edition <key>`; Android: the one selected). The scratch folder is laid out like the player's (`--data <scratch> --edition <key>`, an update edition with its base's disc linked where the host looks for it, its `PBOOT.PBP` and `DATA.TPA` carried in `ms`), a route may have a `<route>_<edition>.script` variant (none was needed: every route reaches the same scenes in the six editions, the circle press works in the US editions through the confirm swap), and the `.poke` files' scene machine pointer is swapped per edition (`es_texpack.APP_PTR`, `Edition.APP_PTR`, tests compare both with `game/editions/*.h`).
   - One pack for every edition: `<data>/textures`, `<data>/texqueue` and the pack's tools stay in the data root; the game of any edition is handed them with `EMOTIONALSENSE_TEX_PACK` / `EMOTIONALSENSE_TEX_QUEUE` (Android too). The dump of a non-KR edition is `textures-dump-<edition>/` (`release_guard` refuses it). A pack made before this round (KR 1.00) is valid as is.

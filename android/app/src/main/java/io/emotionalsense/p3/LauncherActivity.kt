@@ -56,7 +56,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         private const val REQ_PICK_UPDATE = 1004
         private const val STATE_ISO_URI = "iso_uri"
         private const val STATE_ISO_NAME = "iso_name"
-        private const val PREFS_NAME = "es_prefs"
+        const val PREFS_NAME = "es_prefs"
 
         private val COLOR_GREEN = Color.rgb(38, 214, 96)      // #26D660
         private val COLOR_GREEN_DARK = Color.rgb(24, 154, 68) // #189A44
@@ -105,6 +105,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         private val BUTTONS_VALUES = listOf("auto", "playstation", "xbox", "steamdeck", "switch")
         private val BUTTONS_LABELS = listOf("Auto (padrão)", "PlayStation", "Xbox", "Steam Deck", "Switch")
 
+        private val APP_UPDATE_VALUES = listOf("on", "off")
+        private val APP_UPDATE_LABELS = listOf("Ligado (padrão)", "Desligado")
         private val TRIGGERS_VALUES = listOf("stick", "lr")
         private val TRIGGERS_LABELS = listOf("Analógico (laterais, padrão)", "L/R (velocidade)")
 
@@ -145,6 +147,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private lateinit var spScore: Spinner
     private lateinit var spButtons: Spinner
     private lateinit var spTriggers: Spinner
+    private lateinit var spAppUpdate: Spinner
     private lateinit var cbUnlock: CheckBox
     private lateinit var cbUnlockItems: CheckBox
 
@@ -214,7 +217,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         edition = prefs.getString("edition", Edition.DEFAULT)?.takeIf { Edition.get(it) != null } ?: Edition.DEFAULT
         if (savedInstanceState == null && !openSettings && autoLaunch && !PrepareJob.busy) {
             val status = ModuleState.evaluate(this, edition)
-            if (status.readiness == ReadinessState.READY) {
+            // a new version of the app known from an earlier check: the launcher opens once to say it (round 52)
+            if (status.readiness == ReadinessState.READY && !AppUpdate.announce(this)) {
                 startActivity(buildGameIntent(prefs))
                 finish()
                 return
@@ -232,6 +236,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             setLogExpanded(true)
         }
 
+        AppUpdate.checkAsync(this) { runOnUiThread { showAppUpdate() } }
+        showAppUpdate()
         detectLocalIso()
         restoreSelectedIso(savedInstanceState)
         if (!PrepareJob.busy) initKitInBackground()
@@ -276,8 +282,53 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         refreshUiState()
     }
 
+    private var pendingAppUpdate = false
+    private var appUpdateCancel = false
+
+    /** Round 52: one dialog per run when a newer release is known (Update / Later / Skip this version). */
+    private fun showAppUpdate() {
+        val info = AppUpdate.pending(this) ?: return
+        if (AppUpdate.announcedThisRun || isFinishing) return
+        AppUpdate.announcedThisRun = true
+        AlertDialog.Builder(this)
+            .setTitle("Versão ${info.version} disponível (você tem a ${BuildConfig.VERSION_NAME})")
+            .setMessage(info.notes)
+            .setPositiveButton("Atualizar") { _, _ -> startAppUpdate(info) }
+            .setNeutralButton("Depois", null)
+            .setNegativeButton("Ignorar esta versão") { _, _ -> AppUpdate.skip(this, info.version) }
+            .show()
+    }
+
+    private fun startAppUpdate(info: AppUpdate.Info) {
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            pendingAppUpdate = true
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        appUpdateCancel = false
+        val dlg = AlertDialog.Builder(this).setMessage("Baixando a atualização...")
+            .setNegativeButton("Cancelar") { _, _ -> appUpdateCancel = true }.setCancelable(false).show()
+        Thread {
+            try {
+                val apk = AppUpdate.download(this, info, {}, { appUpdateCancel })
+                runOnUiThread { dlg.dismiss() }
+                AppUpdate.install(this, apk)
+            } catch (t: Throwable) {
+                runOnUiThread {
+                    dlg.dismiss()
+                    val msg = if (t is AppUpdate.Cancelled) "Atualização cancelada. Nada foi alterado." else "A atualização falhou e nada foi alterado: ${t.message}"
+                    android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
     override fun onResume() {
         super.onResume()
+        if (pendingAppUpdate && Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
+            pendingAppUpdate = false
+            AppUpdate.pending(this)?.let { startAppUpdate(it) }
+        }
         if (pendingInstallAfterPerm && Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
             pendingInstallAfterPerm = false
             startInstallModule()
@@ -919,6 +970,9 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         spAudioDriver = addSpinnerRow(audioCard, "Driver de áudio", AUDIO_DRIVER_LABELS) { pos ->
             savePref { putString("audio_driver", AUDIO_DRIVER_VALUES.getOrElse(pos) { "auto" }) }
         }
+        spAppUpdate = addSpinnerRow(advCard, "Procurar atualizações do app (1 vez por dia)", APP_UPDATE_LABELS) { pos ->
+            savePref { putString("app_update_check", APP_UPDATE_VALUES.getOrElse(pos) { "on" }) }
+        }
         cbAutoLaunch = addCheckBoxRow(advCard, "Abrir jogo automaticamente ao iniciar (quando pronto)") { checked ->
             savePref { putBoolean("auto_launch", checked) }
         }
@@ -1111,6 +1165,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectValue(spSpeed, RESPECT_ORIG_VALUES, prefs.getString("speed", "respect") ?: "respect")
             selectValue(spScore, RESPECT_ORIG_VALUES, prefs.getString("score", "respect") ?: "respect")
             selectValue(spButtons, BUTTONS_VALUES, prefs.getString("buttons", "auto") ?: "auto")
+            selectValue(spAppUpdate, APP_UPDATE_VALUES, prefs.getString("app_update_check", "on") ?: "on")
             selectValue(spTriggers, TRIGGERS_VALUES, prefs.getString("triggers_2t", "stick") ?: "stick")
             cbUnlock.isChecked = prefs.getBoolean("unlock", true)
             cbUnlockItems.isChecked = prefs.getBoolean("unlock_items", true)
@@ -1154,6 +1209,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             .putString("score", RESPECT_ORIG_VALUES.getOrElse(spScore.selectedItemPosition) { "respect" })
             .putString("buttons", BUTTONS_VALUES.getOrElse(spButtons.selectedItemPosition) { "auto" })
             .putString("triggers_2t", TRIGGERS_VALUES.getOrElse(spTriggers.selectedItemPosition) { "stick" })
+            .putString("app_update_check", APP_UPDATE_VALUES.getOrElse(spAppUpdate.selectedItemPosition) { "on" })
             .putBoolean("unlock", cbUnlock.isChecked)
             .putBoolean("unlock_items", cbUnlockItems.isChecked)
             .putString("renderer", RENDERER_VALUES.getOrElse(spRenderer.selectedItemPosition) { "vulkan" })
