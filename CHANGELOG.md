@@ -13,6 +13,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Fixed:** making the AI texture pack could stall for up to 10 minutes on one song; the game could also freeze the same way on a rare loading path.
+
 - **Added:** you can pick which version of the game to play (Korea, Japan, USA, PSN and the Korean 1.02 and USA 1.01 updates) in the launcher, and prepare an update from its folder there; the save of the base version is copied over the first time.
 
 - **Added:** the AI texture pack now works with whichever version of the game you have (Korea, Japan, USA, PSN or the updates): it is made from your own disc, one pack is shared by all versions you prepare, and what another version draws that the pack lacks is added later like any new texture.
