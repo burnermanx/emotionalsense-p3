@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import es_edition  # noqa: E402
 import es_gui  # noqa: E402
 import es_prepare  # noqa: E402
 from es_pipeline import PipelineError  # noqa: E402
@@ -111,7 +112,48 @@ class ExtractedDisc(Fixture):
         (data / "prepared.json").write_text(json.dumps({"launcher": {"version_full": "0.0.9"},
                                                         "iso": {"size": 5, "sha256": "abc", "title": "T"}}))
         ui = es_gui.Ui(data, Path("/nonexistent-es-kit"))
-        self.assertEqual(ui.discover_sources(base=self.tmp / "none"), "data")
+        self.assertEqual(ui.discover_sources(base=self.tmp / "none"), "rebuild")     # round 58: the same, for every edition
+        self.assertEqual(ui.prepare_stages(None), [("kr100", None, None)])
+
+    def extracted(self, root: Path, key: str):
+        e = es_edition.EDITIONS[key]
+        d = es_edition.edition_dir(root, key)
+        make_tree(d / "disc")
+        (d / "disc" / "PSP_GAME" / "PARAM.SFO").write_bytes(sfo(e.disc_id, version=e.disc_version, app_ver=e.app_ver))
+        (d / ".extracted.json").write_text(json.dumps({"sha256": "abc"}))
+        return d
+
+    def test_round_58_every_extracted_edition_is_rebuilt_not_asked_for(self):
+        kit = Path("/nonexistent-es-kit")
+        data = self.tmp / "only-jp"                    # a JP-only player: nothing in the data folder itself
+        self.extracted(data, "jp")
+        (data / "launcher.json").write_text(json.dumps({"edition": "jp"}))
+        ui = es_gui.Ui(data, kit)
+        self.assertEqual(ui.edition, "jp")             # not the kr100 default
+        self.assertEqual(ui.discover_sources(base=self.tmp / "none"), "rebuild")
+        self.assertEqual(ui.prepare_stages(None), [("jp", None, None)])
+        data = self.tmp / "three"                      # jp + us100 + the us101 update (its base extracted, its PBOOT installed)
+        self.extracted(data, "jp")
+        self.extracted(data, "us100")
+        up = es_prepare.installed_update(self.extracted(data, "us101"), es_edition.EDITIONS["us101"].disc_id)
+        up.mkdir(parents=True)
+        (up / "PBOOT.PBP").write_bytes(b"x")
+        (data / "launcher.json").write_text(json.dumps({"edition": "us100"}))
+        ui = es_gui.Ui(data, kit)
+        self.assertEqual(ui.discover_sources(base=self.tmp / "none"), "rebuild")
+        self.assertEqual([k for k, _, _ in ui.prepare_stages(None)], ["us100", "jp", "us101"])    # the last played first
+        self.assertEqual(ui.edition, "us100")
+        data = self.tmp / "nothing"                    # nothing extracted: the setup, as before
+        data.mkdir()
+        ui = es_gui.Ui(data, kit)
+        self.assertIsNone(ui.discover_sources(base=self.tmp / "none"))
+
+    def test_round_58_an_update_without_its_pboot_is_not_rebuilt(self):
+        import es_main
+        data = self.tmp / "u"
+        self.extracted(data, "us100")
+        self.extracted(data, "us101")                  # no PBOOT.PBP installed
+        self.assertEqual(es_main.rebuildable_editions(data, Path("/nonexistent-es-kit")), ["us100"])
 
 
 class GameFolder(Fixture):

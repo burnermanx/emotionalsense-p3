@@ -136,6 +136,7 @@ class Ui:
         self.upd_src: Optional[Path] = None
         self.upd_text = ""                         # setup screen: what the chosen update was recognized as
         self.prep_edition = es_edition.DEFAULT
+        self.rebuild: list = []          # editions to rebuild without an image (discover_sources)
         self.iso_edition = es_edition.DEFAULT      # set_iso: the edition of the chosen image
         self.screen = "setup"
         self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0, "appupdate": 0, "keymap": 0, "manage": 0}
@@ -327,6 +328,10 @@ class Ui:
         next to the program (offered as the source, copied, never moved), else None."""
         if self.es_prepare_ready():
             return None
+        self.rebuild = self.es_main.rebuildable_editions(self.data, self.kit, self.cfg)
+        if self.rebuild:                # round 58: a new version made every edition stale; their discs are extracted: rebuild them all
+            self.edition = self.rebuild[0]
+            return "rebuild"
         if self.es_prepare.data_ready(self.data):
             return "data"
         import es_portable
@@ -443,6 +448,7 @@ class Ui:
         e = es_edition.EDITIONS[self.prep_edition]
         self.edition = e.key
         self.upd_edition = self.upd_src = None
+        self.rebuild = []
         if e.base and self.es_prepare.copy_base_save(self.data, e):
             self.message = t("update.save_copied", edition=e.key, base=e.base)
 
@@ -1038,6 +1044,8 @@ class Ui:
     def prepare_stages(self, iso: Optional[Path]) -> list:
         """(edition, image, update PBOOT) in the order they are prepared: an update alone, or the image's base and then
         the update chosen with it (one progress bar, the current edition ends as the update's)."""
+        if iso is None and self.rebuild:            # round 58: the editions to rebuild, the one played last first
+            return [(k, None, None) for k in self.rebuild]
         if iso is None and self.upd_edition:        # an update on an already prepared base
             return [(self.upd_edition, None, self.upd_src)]
         stages = [(self.iso_edition if iso else self.edition, iso, None)]
@@ -1144,7 +1152,7 @@ class App:
                 src = ui.discover_sources()
             except Exception:                  # noqa: BLE001  looking around must never stop the launcher
                 src = None
-            if src == "data":                  # the disc is already extracted here: no image, no extraction
+            if src in ("data", "rebuild"):     # the disc is already extracted here: no image, no extraction
                 self.root.after(50, lambda: self.start_prepare(None))
         self.after_update_start()
         self.tick()
@@ -1283,7 +1291,7 @@ class App:
         ui = self.ui
         ui.progress, ui.step, ui.message, ui.cancel_flag = 0.0, "verify", "", False
         stages = ui.prepare_stages(iso)
-        ui.prep_edition = stages[-1][0]
+        ui.prep_edition = ui.rebuild[0] if ui.rebuild and iso is None else stages[-1][0]
         ui.goto("loading")
         n = len(stages)
 
@@ -1394,6 +1402,7 @@ class App:
                 elif kind == "fail":
                     cancelled = ui.cancel_flag
                     ui.message = t("prepare.cancelled") if cancelled else t("prepare.failed", error=v)
+                    ui.rebuild = []
                     ui.goto("setup")
                     ui.iso_status = ("err" if not cancelled else "", ui.message)
                 ui.dirty = True

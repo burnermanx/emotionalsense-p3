@@ -117,6 +117,26 @@ def edition_prepared(data: Path, key: str, kit: Path) -> bool:
         return False
 
 
+def rebuildable_editions(data: Path, kit: Path, cfg: Optional[dict] = None) -> list:
+    """Round 58: the editions that are not prepared (a new kit or program version changes the stamp of every one) but whose
+    disc is still extracted here (an update: its base's, and the PBOOT.PBP it installed), so they only need the steps after
+    the extraction and no image. The edition played last (launcher.json `edition`) comes first, then the table's order."""
+    import es_prepare
+    out = []
+    for k, e in es_edition.EDITIONS.items():
+        if not e.supported or edition_prepared(data, k, kit):
+            continue
+        d = es_edition.edition_dir(data, k)
+        if e.base:
+            ok = es_prepare.base_ready(data, e) and (es_prepare.installed_update(d, e.disc_id) / "PBOOT.PBP").is_file()
+        else:
+            ok = es_prepare.data_ready(d, k)
+        if ok:
+            out.append(k)
+    last = str((cfg or {}).get("edition", "auto"))
+    return sorted(out, key=lambda k: k != last)
+
+
 PREPARED_MARKER = "es_prepared.json"
 
 
@@ -154,7 +174,7 @@ def last_edition(data: Path, cfg: dict, kit: Path) -> str:
     if key != es_edition.DEFAULT and edition_prepared(data, key, kit):
         return key
     if not edition_prepared(data, es_edition.DEFAULT, kit):      # a folder with only another edition (a JP-only player)
-        return next(iter(prepared_editions(data, kit)), es_edition.DEFAULT)
+        return next(iter(prepared_editions(data, kit)), next(iter(rebuildable_editions(data, kit, cfg)), es_edition.DEFAULT))
     return es_edition.DEFAULT
 
 
@@ -762,6 +782,15 @@ def main(argv=None) -> int:
                 if rc:
                     return rc
         if a.run:
+            if not prep.is_prepared() and a.edition in rebuildable_editions(data, kit, cfg):
+                prep.o.iso = None                    # a new version made the build stale; the disc is extracted: rebuild, no image (round 58)
+                mark_prepared(data, a.edition, done=False)
+                try:
+                    prep.run()
+                except Exception as e:               # noqa: BLE001
+                    print(t("prepare.failed", error=str(e)), file=sys.stderr)
+                    return 1
+                mark_prepared(data, a.edition)
             if not prep.is_prepared():
                 if _open_window(data, kit, a.jobs):   # not prepared yet: the window prepares and plays
                     return 0
