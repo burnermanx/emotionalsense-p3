@@ -309,9 +309,63 @@ static void open_dialog(void) {
     psp_log("exit: confirmation opened\n");
 }
 
+#ifdef __ANDROID__
+/* ---- touch (Android, round 62) ----------------------------------------------------------------------------------
+ * A tap in the dialogs arrives in 480x272 frame units (host.c, nativeHostDialogTap). It picks the row, tab or answer
+ * the way the geometry below draws them, then asks for a button press the filter below ORs in for 3 reads: the dialog
+ * runs its own keyboard logic on it (confirm, left/right, L/R), nothing else to keep in step. */
+static atomic_uint g_synth;              /* buttons to add to the next reads */
+static atomic_int g_synth_n;             /* how many reads are left */
+
+static void synth(uint32_t b) { atomic_store(&g_synth, b); atomic_store(&g_synth_n, 3); }
+
+/* 0 none, 1 the yes/no box (exit, restart), 2 the options (or its keyboard list) */
+int es_exit_dialog_kind(void) { return atomic_load(&g_opt_open) ? 2 : atomic_load(&g_open) ? 1 : 0; }
+
+void es_exit_touch(float x, float y) {
+    if (atomic_load(&g_opt_open)) {
+        const float pw = 452.0f, ph = 218.0f, left = 240.0f - pw * 0.5f, top = 136.0f - ph * 0.5f;
+        if (x < left || x > left + pw || y < top || y > top + ph) return;
+        if (!g_kb && y < top + 28.0f) {                          /* the tab bar */
+            if (g_ntabs > 1 && x < left + 28.0f) synth(PAD_LT);
+            else if (g_ntabs > 1 && x > left + pw - 28.0f) synth(PAD_RT);
+            else if (g_ntabs > 0) {
+                int i = (int)((x - left - 28.0f) / ((pw - 56.0f) / (float)g_ntabs));
+                if (i >= 0 && i < g_ntabs) { opt_select_tab(i); psp_log("options: tab %d (touch)\n", g_tabs[g_tab]); }
+            }
+            return;
+        }
+        const float row0 = top + 36.0f, rh = 16.5f, colv = left + 330.0f;
+        const int r = (int)((y - row0) / rh), nrows = g_kb ? KB_ROWS : opt_rows(), rtop = g_kb ? g_kb_top : g_opt_top;
+        if (y < row0 || r < 0 || r >= OPT_ROWS || rtop + r >= nrows) return;
+        if (g_kb) { g_kb_row = rtop + r; synth(PAD_CONFIRM); return; }
+        g_opt_row = rtop + r;
+        const int is_value = g_opt_row < g_nvis && g_vis[g_opt_row] >= 0;
+        if (is_value && x >= colv - 12.0f && x < colv + 55.0f) synth(PAD_LEFT);          /* the left arrow and the half of the value next to it */
+        else if (is_value && x >= colv + 55.0f) synth(PAD_RIGHT);
+        else synth(PAD_CONFIRM);                                  /* the name: "Keyboard", "Restart", "Open the launcher" act; a value row only selects */
+        return;
+    }
+    if (atomic_load(&g_open)) {                                   /* YES and NO: bars 90 x 25 at +-49 units, 111.5 below the panel's top */
+        const float cy = 136.0f - 70.0f + 111.5f;
+        if (y < cy - 14.0f || y > cy + 14.0f) return;
+        for (int k = 0; k < 2; k++) {
+            const float cx = 240.0f + (k == 0 ? -49.0f : 49.0f);
+            if (x >= cx - 47.0f && x <= cx + 47.0f) { atomic_store(&g_sel, k); synth(PAD_CONFIRM); return; }
+        }
+    }
+}
+#endif
+
 /* Called by psprecomp for every read of the pad; returns what the game sees. */
 uint32_t es_exit_filter(uint32_t btns) {
     static int title_reads, prev_lr, prev_cancel, prev_dir, prev_confirm, prev_select, hold_mask;
+#ifdef __ANDROID__
+    if (atomic_load(&g_synth_n) > 0) {
+        btns |= atomic_load(&g_synth);
+        if (atomic_fetch_sub(&g_synth_n, 1) == 1) atomic_store(&g_synth, 0);
+    }
+#endif
     int esc = psp_window_take_escape() > 0;
     uint32_t cancel = btns & PAD_CANCEL;
 

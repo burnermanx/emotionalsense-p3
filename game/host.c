@@ -50,6 +50,31 @@ Java_io_emotionalsense_p3_GameActivity_nativeSetTouchState(
     (void)cls;
     psp_window_set_touch_state((uint32_t)buttons, (uint8_t)lx, (uint8_t)ly, (uint32_t)triggers);
 }
+
+/* What the touch overlay needs to know about the game (round 62), one Int so the overlay reads it on its own
+ * schedule (no thread, no callback into Java): bits 0-7 scene, 8-11 key mode (ES_STYLE_BYTE: 0 4T, 1 6T, 2 3.2T,
+ * 3 4.2T, 4 6.2T), 12 a song is playing, 13 paused (PAUSE, GAME OVER), 14 the edition confirms with cross, 15-16 a host dialog is open (1 yes/no box, 2 options). */
+int djmax_playing(void);
+int djmax_song_paused(void);
+int djmax_confirm_cross(void);
+int es_exit_dialog_kind(void);   /* exit_dialog.c: 0, 1 yes/no box, 2 options */
+void es_exit_touch(float x, float y);
+JNIEXPORT jint JNICALL
+Java_io_emotionalsense_p3_GameActivity_nativeGetTouchContext(JNIEnv *env, jclass cls) {
+    (void)env;
+    (void)cls;
+    return (jint)((psp_scene_now() & 0xFFu) | ((uint32_t)(psp_read8(ES_STYLE_BYTE) & 0xFu) << 8) |
+                  (djmax_playing() ? 1u << 12 : 0u) | (djmax_song_paused() ? 1u << 13 : 0u) |
+                  (djmax_confirm_cross() ? 1u << 14 : 0u) | ((uint32_t)es_exit_dialog_kind() << 15));
+}
+
+/* A tap in a dialog the host draws (exit, options), in frame units: the dialog picks what was touched. */
+JNIEXPORT void JNICALL
+Java_io_emotionalsense_p3_GameActivity_nativeHostDialogTap(JNIEnv *env, jclass cls, jfloat x, jfloat y) {
+    (void)env;
+    (void)cls;
+    es_exit_touch(x, y);
+}
 #endif
 
 #include "app_icon.h"

@@ -86,7 +86,7 @@ object PrepareJob {
                 work(app)
             } catch (t: Throwable) {
                 failed = true
-                log(if (k == Kind.INSTALL) "Install error: ${t.message}" else if (t is TexPack.Cancelled) "Cancelado." else "ERROR: ${t.message}")
+                log(if (k == Kind.INSTALL) "Install error: ${t.message}" else if (t is TexPack.Cancelled) Txt.s(R.string.log_cancelled) else "ERROR: ${t.message}")
                 t.printStackTrace()
             } finally {
                 if (k != Kind.INSTALL || failed) finish(app)

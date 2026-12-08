@@ -457,7 +457,7 @@ object IsoExtractor {
                     if (prev.optString("sha256") == quickDigest && prev.optLong("size") == src.size) {
                         log("Disc already extracted in ${discDir.absolutePath}")
                         Edition.writeDiscLba(dataDir, edition.key, null)
-                        progress(1f, "Cached")
+                        progress(1f, Txt.s(R.string.pl_cached))
                         return ExtractResult(edition.key, discId, title, src.size, quickDigest)
                     }
                 } catch (_: Exception) {
@@ -517,7 +517,7 @@ object IsoExtractor {
                     .put("disc_id", discId)
                     .toString()
             )
-            progress(1f, "Extracted")
+            progress(1f, Txt.s(R.string.pl_extracted))
             return ExtractResult(edition.key, discId, title, src.size, quickDigest)
         }
     }

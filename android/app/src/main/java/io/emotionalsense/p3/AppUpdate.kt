@@ -109,7 +109,7 @@ object AppUpdate {
                 p.edit().putString("app_update_info", cache).apply()
                 pending(app)?.let(onDone)
             } catch (t: Throwable) {
-                PrepareJob.log("app update check failed: $t")
+                PrepareJob.log("app update check failed: $t")  // i18n-ok
             }
         }.start()
     }
@@ -172,8 +172,8 @@ class AppUpdateReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_SUCCESS -> {}
             else -> {
                 val msg = if (status == PackageInstaller.STATUS_FAILURE_CONFLICT || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE)
-                    "A versão instalada não veio do release oficial (assinatura diferente): a atualização não pode ser instalada por cima. Nada foi desinstalado."
-                else "A atualização falhou: ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: status}"
+                    Txt.s(R.string.au_sig)
+                else Txt.s(R.string.au_failed, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: status.toString())
                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             }
         }

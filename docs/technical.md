@@ -534,7 +534,7 @@ store of its count, read by the workers under `g_pack_m` and by `pack_want` with
 with the original art is replaced the next time it is looked up (the cache entry made from the original art is not a hit for a pack texture),
 that is the next frame that uses it, and inside a song `pack_lookup` still holds a file that became ready in the same scene until the next one.
 On Android nothing runs during the game; when the player comes back to the launcher with the option on (`texpack_auto` preference, a checkbox in
-the Textures card) and a queue, the same job as "Montar pacote" processes it in the foreground service.
+the Textures card; **off by default on Android**, the user's decision of 2026-12-08, `TEXPACK_AUTO_DEFAULT` in `LauncherActivity.kt`; the PC default stays on; whoever ticked it keeps the stored value) and a queue, the same job as "Build pack" processes it in the foreground service.
 
 Maximum (`dat2`) per class:
 
@@ -554,7 +554,7 @@ default profile is deterministic (two runs, byte-identical files). `--fast-ncnn`
 deterministic: ncnn needs `-j 1:1:1` and one batch per image size, 18 of 23 images of 512x256 differed
 between two runs with `-j 1:2:2`) is still in `make_tex_pack.py` but the launcher no longer uses it.
 
-**Android.** The app makes the pack on the phone (card "Texturas de IA", `TexPack.kt`): the game runs the dump routes headless
+**Android.** The app makes the pack on the phone (card "AI textures", `TexPack.kt`): the game runs the dump routes headless
 (`GameActivity` with the dump extras, SDL dummy video, one fresh `:game` process per route) on a scratch data folder whose `disc` and
 `module` are links and whose `ms` is a copy of the save (the real save is never written; the save md5 was unchanged), then
 `libes_texup.so` (`android/texup/es_texup.cpp`, ncnn 20261020 on the CPU, 4 threads: the Adreno 512 Vulkan was slower) writes the 4x PNGs
