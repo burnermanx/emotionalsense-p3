@@ -592,8 +592,9 @@ and the scratch copy links the base edition's disc as well. Round 51: 45 OK, 0 F
 
 **PC (Tk).** `es_main.prepared_editions` lists what is built, `preparable_updates` the updates whose base is prepared, `last_edition` is
 the one played last (`edition` in `launcher.json`) or KR 1.00. The play screen builds its rows from that (`Ui.play_items`): the picker row
-only with two or more editions, "Prepare an update..." only when an update has its base. The setup screen's second row does the same
-for a first-time player who picks the update before anything else (it then says the base is missing). A preparation runs with
+only with two or more editions, "Prepare an update..." only when an update has its base. The setup screen's second row (round 54) is the update chosen *after* the image: disabled until a valid image of `kr100`/`us100`
+(for `jp` and `us200` the screen says the edition has no update), refused when the PBOOT is another edition's, and "Continue" then prepares
+the base and the update in that order on one progress bar (`Ui.prepare_stages`). Android does the same (`pendingUpdate`, one `PrepareJob`). A preparation runs with
 `PrepareOptions(edition, root, update_src)` like the CLI; when it ends, the new edition becomes current and `copy_base_save`
 copies the base's save and records once (backup in `<base>/save-backups/`), no question. That copy-by-default is the CLI's; the offer
 is a message, not a dialog.

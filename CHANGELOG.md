@@ -13,6 +13,10 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Fixed:** the preparation screen only accepted the Korean disc and kept asking for the image; it now accepts the Japan and USA discs (and the USA PSN one), and asks for the update (Korea 1.02, USA 1.01) right after the disc, preparing both in one go.
+
+- **Changed (technical):** `Ui.set_iso` accepts any `es_edition.DISC_IDS` id; setup screen row 2 is the optional update, enabled only for a valid image of an edition that has one (`kr100`, `us100`), checks `update_edition(pb).base == iso_edition`, and `Ui.prepare_stages` runs base then update with one progress bar (`App.start_prepare`). Android: `IsoExtractor.peekEdition`, `UpdateInstaller.peekEdition`, `Edition.updateOf`; one `PrepareJob` runs disc then update. `recomplauncher.json` unchanged (optional inputs are not in the schema). Test: `launcher/tests/test_setup_sequence.py`.
+
 - **Added:** you can choose the keyboard keys for each button (USB or Bluetooth keyboard too), in the launcher (Options, Controls, Keyboard) and in the game (SELECT on the title, Keyboard); there is a "restore default keys" and the triggers can have keys too.
 
 - **Added:** the program tells you when a new version is out and updates itself with one click (you can turn the check off in the options); your saves and settings are never touched. On Android the app now has internet access, used only for this.
