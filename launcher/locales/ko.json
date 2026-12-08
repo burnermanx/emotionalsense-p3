@@ -34,6 +34,7 @@
  "main.save": "세이브 백업",
  "main.edition": "에디션: {name}",
  "main.update": "업데이트 준비...",
+ "main.other_disc": "다른 디스크 준비...",
  "edition.kr100": "한국 1.00",
  "edition.kr102": "한국 1.02",
  "edition.jp": "일본 1.01",

@@ -34,6 +34,7 @@
  "main.save": "Back up save",
  "main.edition": "Edition: {name}",
  "main.update": "Prepare an update...",
+ "main.other_disc": "Prepare another disc...",
  "edition.kr100": "Korea 1.00",
  "edition.kr102": "Korea 1.02",
  "edition.jp": "Japan 1.01",

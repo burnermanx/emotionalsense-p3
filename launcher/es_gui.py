@@ -143,6 +143,7 @@ class Ui:
         self.tab = 0                        # options tab (index in OPTION_TABS)
         self.iso: Optional[Path] = None
         self.iso_status = ("", "")          # (kind ok|err|"", text)
+        self.setup_back = False             # the setup screen was opened from the play screen (round 55): back returns there
         self.message = ""
         self.progress = 0.0
         self.step = ""
@@ -310,7 +311,7 @@ class Ui:
         self._items(img, items, self.sel["setup"], y0=300 + max(0, len(lines) - 4) * 28)
         if self.message:
             img.alpha_composite(self.text(self.message, 17, (255, 110, 110)), (56, H - 78))
-        self._footer(img, back=False)
+        self._footer(img, back=self.setup_back)
 
     def discover_sources(self, base=None):
         """Nothing to ask when the disc is already on disk: "data" = <data>/disc holds the extracted
@@ -374,6 +375,8 @@ class Ui:
             rows.append(("edition", t("main.edition", name=self.edition_name(self.edition))))
         if self.es_main.preparable_updates(self.data, self.kit):
             rows.append(("update", t("main.update")))
+        if self.es_main.prepared_editions(self.data, self.kit):     # round 55: another disc can be prepared at any time
+            rows.append(("other_disc", t("main.other_disc")))
         return rows + [("options", t("main.options")), ("save", t("main.save")), ("open_save", t("main.open_save")), ("quit", t("main.quit"))]
 
     def app_update_offer(self) -> Optional[dict]:
@@ -706,6 +709,8 @@ class Ui:
     def goto(self, screen: str):
         self.prev_img = self.compose()
         self.screen = screen
+        if screen == "play":
+            self.setup_back = False
         self.trans_t0 = time.monotonic()
         self.message = "" if screen not in ("loading",) else self.message
         self.dirty = True
@@ -739,6 +744,8 @@ class Ui:
                 self.sel[s] = (self.sel[s] - 1) % n
             elif k == "down":
                 self.sel[s] = (self.sel[s] + 1) % n
+            elif k == "back" and self.setup_back:
+                self.goto("play")
             elif k == "ok":
                 self.message = ""
                 if self.sel[s] == 0:
@@ -804,6 +811,10 @@ class Ui:
                 elif cur == "au_open":
                     self.sel["appupdate"] = 0
                     self.goto("appupdate")
+                elif cur == "other_disc":
+                    self.iso, self.iso_status, self.upd_edition, self.upd_src, self.upd_text = None, ("", ""), None, None, ""
+                    self.sel["setup"], self.setup_back = 0, True
+                    self.goto("setup")
                 elif cur == "update":
                     p = host.ask_dir()
                     if p and self.set_update(Path(p)):

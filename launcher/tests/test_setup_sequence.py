@@ -75,5 +75,48 @@ class SetupSequence(unittest.TestCase):
         self.assertEqual(self.ui.prepare_stages(None), [("us101", None, Path("PBOOT.PBP"))])
 
 
+class OtherDisc(unittest.TestCase):
+    """Round 55: the play screen always offers "Prepare another disc..."; its setup screen has a back."""
+    def setUp(self):
+        es_i18n.set_language("en")
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.ui = es_gui.Ui(Path(td.name), Path(td.name) / "kit")
+        self.ready = ["jp"]
+        p = mock.patch.object(self.ui.es_main, "prepared_editions", lambda *a: list(self.ready))
+        p.start()
+        self.addCleanup(p.stop)
+        self.ui.edition, self.ui.screen = "jp", "play"
+        self.host = mock.Mock()
+
+    def ids(self):
+        return [i for i, _ in self.ui.play_items()]
+
+    def test_row_is_there_with_one_edition_and_the_edition_row_is_not(self):
+        self.assertIn("other_disc", self.ids())
+        self.assertNotIn("edition", self.ids())
+        self.assertLess(self.ids().index("other_disc"), self.ids().index("options"))
+
+    def test_no_row_when_nothing_is_prepared(self):
+        self.ready = []
+        self.assertNotIn("other_disc", self.ids())
+
+    def test_ok_opens_setup_with_back_and_back_changes_nothing(self):
+        self.ui.sel["play"] = self.ids().index("other_disc")
+        self.ui.key("ok", self.host)
+        self.assertEqual((self.ui.screen, self.ui.setup_back), ("setup", True))
+        self.ui.key("back", self.host)
+        self.assertEqual((self.ui.screen, self.ui.edition, self.ui.setup_back), ("play", "jp", False))
+
+    def test_first_run_setup_has_no_back(self):
+        self.ui.screen = "setup"
+        self.ui.key("back", self.host)
+        self.assertEqual(self.ui.screen, "setup")
+
+    def test_after_the_second_edition_the_edition_row_shows(self):
+        self.ready = ["jp", "us100"]
+        self.assertIn("edition", self.ids())
+
+
 if __name__ == "__main__":
     unittest.main()
