@@ -17,7 +17,6 @@ import java.security.MessageDigest
 import java.util.zip.Inflater
 
 object IsoExtractor {
-    const val GAME_ID = "ULKS46236"
     const val GAME_TITLE = "DJMAX PORTABLE 3"
     private const val SECTOR = 2048
 
@@ -38,6 +37,7 @@ object IsoExtractor {
     )
 
     data class ExtractResult(
+        val edition: String,
         val discId: String,
         val title: String,
         val imageSize: Long,
@@ -371,7 +371,8 @@ object IsoExtractor {
         return out
     }
 
-    fun checkDiscTree(discDir: File): String? {
+    /** null when discDir (the folder that holds PSP_GAME) is an extracted disc of a supported, non-update edition (`key`, if given). */
+    fun checkDiscTree(discDir: File, key: String? = null): String? {
         for (rel in DISC_REQUIRED) {
             val f = File(discDir, rel)
             if (!f.isFile || f.length() == 0L) {
@@ -379,33 +380,43 @@ object IsoExtractor {
             }
         }
         val sfo = parseSfo(File(discDir, "PSP_GAME/PARAM.SFO").readBytes())
-        val discId = sfo["DISC_ID"] ?: "?"
-        if (discId != GAME_ID) {
-            return "another game: $discId"
-        }
+        if (sfo["DISC_ID"] !in Edition.DISC_IDS) return "another game: ${sfo["DISC_ID"] ?: "?"}"
+        val e = Edition.identify(sfo) ?: return "edition not supported: ${Edition.describe(sfo)}"
+        if (e.isUpdate) return "an update, not a disc: ${e.key}"
+        if (key != null && e.key != key) return "this disc is ${e.key}, not $key"
         return null
     }
 
-    fun isDiscReady(dataDir: File): Boolean {
-        val marker = File(dataDir, ".extracted.json")
-        if (!marker.isFile) return false
-        return checkDiscTree(File(dataDir, "disc")) == null
+    /** The disc of edition `key` is extracted under <root>/<edition folder>/disc. */
+    fun isDiscReady(root: File, key: String = Edition.DEFAULT): Boolean {
+        val d = Edition.dir(root, key)
+        if (!File(d, ".extracted.json").isFile) return false
+        return checkDiscTree(File(d, "disc"), key) == null
+    }
+
+    /** The editions whose disc is extracted (updates are not discs). */
+    fun extractedEditions(root: File): List<String> =
+        Edition.ALL.filter { !it.isUpdate && isDiscReady(root, it.key) }.map { it.key }
+
+    /** The edition key of a disc image (its SFO), or null when it is not a supported one. Reads the directory and the SFO only. */
+    fun peekEdition(context: Context, spec: IsoSourceSpec): String? = try {
+        openRawSource(context, spec).use { src ->
+            val e = walkIso(src).firstOrNull { it.path == "PSP_GAME/PARAM.SFO" }
+            e?.let { Edition.identify(parseSfo(readFully(src, it.lba * SECTOR, it.size.toInt())))?.takeUnless { ed -> ed.isUpdate }?.key }
+        }
+    } catch (_: Exception) {
+        null
     }
 
     fun extract(
         context: Context,
         spec: IsoSourceSpec,
-        dataDir: File,
+        root: File,
         force: Boolean = false,
         log: (String) -> Unit,
         progress: (Float, String) -> Unit,
         cancelled: () -> Boolean
     ): ExtractResult {
-        val discDir = File(dataDir, "disc")
-        val marker = File(dataDir, ".extracted.json")
-        val msDir = File(dataDir, "ms")
-        msDir.mkdirs()
-
         openRawSource(context, spec).use { src ->
             val entries = walkIso(src)
             val byPath = entries.associateBy { it.path }
@@ -418,9 +429,17 @@ object IsoExtractor {
             val discId = sfo["DISC_ID"] ?: "?"
             val title = sfo["TITLE"] ?: "?"
             log("ISO: $title [$discId] (${src.size / (1024 * 1024)} MiB)")
-            if (discId != GAME_ID && !force) {
-                throw IOException("Expected $GAME_TITLE [$GAME_ID], found $title [$discId]")
+            if (discId !in Edition.DISC_IDS && !force) {
+                throw IOException("Expected $GAME_TITLE, found $title [$discId]")
             }
+            // the edition comes from the SFO (never skipped by `force`: the host is built per edition)
+            val edition = Edition.identify(sfo)
+                ?: throw IOException("Edition not supported: ${Edition.describe(sfo)}")
+            if (edition.isUpdate) throw IOException("${edition.key} is an update, not a disc")
+            val dataDir = Edition.dir(root, edition.key)
+            val discDir = File(dataDir, "disc")
+            val marker = File(dataDir, ".extracted.json")
+            File(dataDir, "ms").mkdirs()
 
             // Compute a fast fingerprint or full SHA-256? Check if marker matches size + name + mtime first,
             // or hash the SFO + EBOOT + size, or full stream if needed. Hashing full 1.7 GiB ISO takes time,
@@ -432,13 +451,14 @@ object IsoExtractor {
             md.update(src.size.toString().toByteArray())
             val quickDigest = md.digest().joinToString("") { "%02x".format(it) }
 
-            if (!force && marker.isFile && checkDiscTree(discDir) == null) {
+            if (!force && marker.isFile && checkDiscTree(discDir, edition.key) == null) {
                 try {
                     val prev = JSONObject(marker.readText())
                     if (prev.optString("sha256") == quickDigest && prev.optLong("size") == src.size) {
                         log("Disc already extracted in ${discDir.absolutePath}")
+                        Edition.writeDiscLba(dataDir, edition.key, null)
                         progress(1f, "Cached")
-                        return ExtractResult(discId, title, src.size, quickDigest)
+                        return ExtractResult(edition.key, discId, title, src.size, quickDigest)
                     }
                 } catch (_: Exception) {
                 }
@@ -482,7 +502,10 @@ object IsoExtractor {
                 }
             }
 
-            val treeErr = checkDiscTree(discDir)
+            Edition.writeDiscLba(dataDir, edition.key, Edition.DISC_LBA_FILES.mapNotNull { f ->
+                byPath["PSP_GAME/$f"]?.let { f to it.lba }
+            }.toMap())
+            val treeErr = checkDiscTree(discDir, edition.key)
             if (treeErr != null) {
                 throw IOException("Extracted disc incomplete: $treeErr")
             }
@@ -495,7 +518,7 @@ object IsoExtractor {
                     .toString()
             )
             progress(1f, "Extracted")
-            return ExtractResult(discId, title, src.size, quickDigest)
+            return ExtractResult(edition.key, discId, title, src.size, quickDigest)
         }
     }
 }

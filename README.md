@@ -4,7 +4,7 @@
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-> **DJMAX Portable 3** (PSP, 2010 -- `ULKS46236`) statically recompiled to a native
+> **DJMAX Portable 3** (PSP, 2010; the Korean, Japanese, American and PSN American editions) statically recompiled to a native
 > game for Linux and Windows (x86-64 and arm64) and Android (arm64) that a small
 > launcher builds on your own computer or phone from your own disc. Built on
 > [psprecomp](https://github.com/sp00nznet/psprecomp).
@@ -18,12 +18,12 @@
 
 ## What you need
 
-- Your own **ISO of the Korean version of DJMAX Portable 3 (`ULKS46236`)**, or a
-  **CHD** made from it (see [CHD images](#chd-images)). Other regions and other titles
+- Your own **ISO of DJMAX Portable 3** (Korea `ULKS46236`, Japan `ULJM05836`, USA `ULUS10538`, or the decrypted USA PSN
+  image), or a **CHD** made from it (see [CHD images](#chd-images)). Other titles
   are refused.
-- Optionally, the Korean **1.02 data update** (the folder that holds
-  `PSP/GAME/ULKS46236/DATA.TPA`); see [`docs/update-1.02.md`](docs/update-1.02.md).
-  The update's own patcher is never run.
+- Optionally, an **update** (Korea 1.02 or USA 1.01): its `PBOOT.PBP` file
+  (or the folder that holds `PSP/GAME/<ID>/PBOOT.PBP`), prepared in the window ("Prepare an update...") or with `--update` as its own edition on top of its disc;
+  see [`docs/update-1.02.md`](docs/update-1.02.md). The update's own patcher is never run.
 - A computer with a Vulkan graphics driver (the software renderer works too, but
   slowly). Nothing else: the compiler travels inside the launcher, so no CMake,
   git, compiler, `-dev` packages or network are needed. The game window and the
@@ -78,7 +78,7 @@ Everything is kept next to the program, in a folder called
 
 It holds the launcher's settings, the extracted disc, the recompiled game, the
 caches, your save (`ms/PSP/SAVEDATA/ULKS46236<>/SD.BIN`; on Windows the folder is
-`ULKS46236%3C%3E`), your Respect scores (`es_scores.json`), the 1.02 update, the
+`ULKS46236%3C%3E`), your Respect scores (`es_scores.json`), the updates' files, the
 logs and the crash reports. Nothing is written to
 your home folder, `%APPDATA%`, `%LOCALAPPDATA%`, `~/.cache`, `~/.config` or
 `~/.local`. To move the game, move the program and that folder together; to
@@ -129,7 +129,6 @@ Everything is in the launcher's Options screen and saved automatically.
 | Triggers in .2T modes | **Analog (side notes)** (default): in 3.2T, 4.2T and 6.2T songs LT / RT push the analog stick left / right (the physical stick still wins; E / R on the keyboard always do). **L/R (speed)**: LT / RT stay L / R as in 0.1. Menus, 4T and 6T always use L / R ([`docs/buttons.md`](docs/buttons.md)) |
 | MISSION | Fever, scoring and speed are always **Original** in MISSION mode (the missions are balanced for the PSP rules), whatever the options say |
 | Background video smoothing | blends the 30 fps background video (off by default) |
-| Data update 1.02 | installs or removes the optional update |
 | Renderer | Automatic, Vulkan or software |
 
 ### Custom textures
@@ -153,8 +152,8 @@ for 20 s) writes a report too, and the game keeps running.
 
 - **"This folder cannot be written to"**: move the program to a folder you can
   write to (Documents, a Games folder), not `Program Files` or a system folder.
-- **The launcher says the file is not a PSP image / wrong region**: only the Korean
-  version `ULKS46236` is supported.
+- **The launcher says the file is not a PSP image / wrong region**: only the
+  Korean, Japanese, USA and USA PSN editions of DJMAX Portable 3 are supported.
 - **No picture or a very slow game**: the game uses Vulkan; update the graphics
   driver. Choose the Vulkan renderer in the options; software rendering is a
   fallback.
@@ -195,7 +194,7 @@ to `--iso`.
 For scripts and CI: `EmotionalSense-P3 --iso game.iso --prepare`, `--run`,
 `--verbose`,
 `--backup-save`, `--selftest`, `--lang xx`, `--data DIR`,
-`--confirm auto|circle|cross`, `--update FOLDER` / `--remove-update`,
+`--confirm auto|circle|cross`, `--edition KEY`, `--update FOLDER` / `--remove-update`,
 `--migrate-legacy`. The game binary has `--version`, `--help`
 and the `EMOTIONALSENSE_*` variables listed in
 [`docs/diagnostics.md`](docs/diagnostics.md). The launcher is `EmotionalSense-P3`

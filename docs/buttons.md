@@ -84,6 +84,34 @@ over the screen. A rule that draws a letter there would tint them. `glyph_fill` 
 span up to 6 texels, 20 pixels or more on screen, inside a rule rectangle) and gives it the unrepainted copy of the texture (cache variant `gv` 2).
 `scripts/check_scripts.sh` samples the panel (Xbox, and PlayStation with the confirm swap) and fails if it is not dark.
 
+### Rules per edition (round 48b)
+
+The rules are the edition's, not one table for all: `game/editions/<key>_glyphs.inc` is a list of rows (`psp_glyph_rule`: key, size, rectangle,
+symbol, `rot`), named by `ES_GLYPH_RULES_INC` in the edition's table and included by `game/hle_djmax.c`. `kr100_glyphs.inc` is the old table moved
+as it was (36 rows). Numbers only; no texel of the game is in the repository.
+
+| Edition | File | Rows | What differs from KR |
+|---|---|---|---|
+| kr100 | `kr100_glyphs.inc` | 36 (27 discs, 9 pill boxes) | |
+| us100 | `us100_glyphs.inc` (+ `us_discs_glyphs.inc`) | 27 discs + 7 pill boxes | 9 of the 10 disc atlases have **another key** with KR's layout (the same rectangles); circle and cross trade places in them (the US build confirms with cross); `0fba947c8ba1f2b9` (PLAY MODE SELECT) is the same texture and the same rows |
+| us200 | `us200_glyphs.inc` (+ `us_discs_glyphs.inc`) | the same | the speed pill (list header, pause menu) is the texture `02abb1336968ad36` and its words are **L / R** (the US disc has LB / RB); the word box is the same |
+| jp | `jp_glyphs.inc` | 26 discs + 7 pill boxes | 8 of the 10 disc atlases have another key (the KR rectangles, the JP text widths moved 1 to 5 texels in four of them); `6df8e6862296785d` and `92a108fbcd642f11` are the KR textures; circle and cross are in the KR slots (JP confirms with circle); the two pills of the pause menu and the list header read L / R as in the PSN build (`02abb1336968ad36` is the PSN texture, byte for byte); **no Yes / No atlas** at the JP title (the mode dialog has an arrow there) |
+
+How they were found: a texture dump of each edition (`EMOTIONALSENSE_TEX_DUMP` with the routes of `scripts/dump/`, run on the edition's host with the
+edition's scene pointer in the `.poke` files) and `find_glyphs.py catalog <dump> --templates <dir with the KR strip texture>` (the `--templates` option is new:
+a dump of another edition may not hold the texture the templates are cut from). The rows are the KR rectangles with the symbol the US art holds there
+(the nearest hit within 3 texels; the hits sit 1 texel off the KR rows because the template is cut 1 texel lower, as in KR). The US disc and the PSN
+dumps give the same disc hits in the same places (`us100` and `us200` share the disc rows). Proof by capture (1x, Vulkan, dummy video, every 45 vblanks of
+the routes modes, menu, option, lounge, list, studio, result_c4t, result_h62; `find_glyphs.py screens` at 0.85 and `pillscreens`): in the PlayStation
+style the original discs are found 57 to 447 times per route (and 106 pill words in the list route); in Xbox, with circle confirming, **0** in
+both editions; in Steam Deck and Switch **0** in modes, list, studio, result_c4t, option and lounge. Not seen on any capture: the two stored-turned
+atlases (`ed12e9999bb448ed`, `c7c29da188b09e7c`), as in KR.
+
+`scripts/check_scripts.sh` runs the button-style capture check (footer colours, panel darkness) in **every** supported edition now.
+
+**JP (round 49).** Texture dump of the JP disc (`scripts/dump/` routes, scene pointer `0xCA72C` in the `.poke` files), `find_glyphs.py catalog --templates` for the discs and `pills` (with the SELECT and speed pill textures of another edition's dump copied beside it as templates: the JP keys differ). Proof by capture (1x, Vulkan, dummy video, every 45 vblanks, the 8 routes modes, menu, option, lounge, list, studio, result_c4t, result_h62; `find_glyphs.py screens` at 0.85): PlayStation style 41 to 449 original discs per route; **Xbox, Steam Deck and Switch: 0** in all 8. Looked at by eye: list (header L / R, footer Studio / Cancel / OK, SELECT pill), PLAY MODE SELECT, option, studio, lounge.
+**A bug found on the way (round 36, fixed in round 49):** the option footer atlas (`3537fbb8378a7b0e` in KR, `ed12e9999bb448ed` in the US editions, `c02f37f2be33abf4` in JP) is stored with its text turned a quarter CCW, and the letters of the Xbox, Steam Deck and Switch looks have to be turned the other way (`rot 1`). The KR and US rows had `rot 3` (never seen on a capture before): the letters lay on their side (A as an inverted V, B as an 8). Captured before and after on the US disc, and after on KR. The title's Yes / No atlas (`66d76c818fc78d8a` / `c7c29da188b09e7c`) keeps `rot 3`: its text is turned the other way (clockwise), but that dialog was not captured in any route, so it is still unverified.
+
 ### The catalogue (`scripts/find_glyphs.py`)
 
 Template matching of the four disc symbols over the texture dump of every route in `scripts/dump/` (276 textures) found **27 discs in 10 textures**:
@@ -124,3 +152,34 @@ letters are turned by `rot` from the direction of their stored text, so their or
   `djmax_playing()` and the style byte in 2..4), in both the SDL and the XInput paths. The E / R keys are handled in the window layer.
 * Tests (`scripts/check_scripts.sh`; test script masks `0x10000` LT, `0x20000` RT, `0x40000` E, `0x80000` R): in 4.2T with LT / RT hammered and no lane button the
   judge's weight sum (judge `+0x814`) is 206 with `stick` and 6 with `lr` (where the 180 speed steps show LT / RT being L / R); the E / R keys reach 106 and 206; in 4T LT is L whatever the option says (15 speed steps).
+
+
+## Keyboard map (round 53): `keymap` (`EMOTIONALSENSE_KEYMAP`, `--keymap`)
+
+One key per action; the default is the one the game always had.
+
+| action | default | action | default |
+|---|---|---|---|
+| `up` `down` `left` `right` | arrows | `l` / `r` | Q / W |
+| `cross` / `circle` | Z / X | `start` / `select` | Enter / Backspace |
+| `square` / `triangle` | A / S | `stick_left` / `stick_right` | E / R (the .2T side notes) |
+| `trigger_left` / `trigger_right` | none (LT / RT: the same as the pad's, used by the `triggers_2t` option) | | |
+
+* **Text:** `cross=z,circle=x`: only what differs from the default (the host starts from the default and applies each pair; a refused pair is
+  counted in the log, the rest stands). Names are SDL's key names for the player's layout (`SDL_GetKeyName`: the character, so `z` is wherever the
+  player's Z is, even on AZERTY; `Return`, `Left`, `Left Shift`, `Keypad 5`, `PageUp`...). Letters are lower case. `none` unbinds a trigger.
+  A comma cannot be a key (it separates the pairs); the rest of the keys are fine.
+* **Reserved:** Escape, F9, F11 and F12 are refused; Alt+Enter stays the full screen toggle (with START on Enter, Alt held does not press START).
+* **A key another action holds swaps places** with the action being changed (so nothing is left unbound by accident). Only the triggers may have no key.
+* **Where to set it:** PC launcher, Options > Controls > Keyboard (a list of the 16 actions; Enter, then the new key; Esc cancels; "Restore default keys");
+  the game, SELECT on the title > Keyboard (the same list, applied at once and written to `launcher.json` as `keymap`); Android launcher, Controls > Keyboard
+  (a USB or Bluetooth keyboard; the key codes are named as SDL names them); CLI `EmotionalSense-P3 --keymap cross=z,... | default`.
+  `launcher.json` keeps `keymap` as that text (a string, not an object: the game's editor of the file only handles flat keys).
+  `recomplauncher.json` has one choice, "Default keys", which restores the default (its schema cannot capture a key).
+* **The gamepad does not change**, nor does the launcher's own navigation (arrows, Enter, Esc, and Q / E for tabs).
+* **How it works (psprecomp `window.c`):** `psp_window_set_key`, `psp_window_set_keymap`, `psp_window_get_keymap`, `psp_window_keymap_reset`; names are
+  converted to scancodes when applied. For the game's list, `psp_window_capture(1)` makes the next key press go to `psp_window_capture_key` instead of
+  the game or the reserved keys (the key stays hidden from the game until it is let go). `psp_window_keymap_bits` is the pure function the `keymap` ctest checks
+  (a remapped press gives the right PSP button, the old key no longer does).
+* **Test:** `ctest` (`keymap`), `launcher/tests/test_keymap.py`, `scripts/check_scripts.sh` (`check_keymap`: the list opens by a scripted pad, `EMOTIONALSENSE_TEST_CAPTURE_KEY=k`
+  presses K when the host waits for a key, the log and `launcher.json` show `keymap`).

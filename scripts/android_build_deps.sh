@@ -8,10 +8,14 @@ ABI="x86_64"
 NDK="${ANDROID_NDK_HOME:-$HOME/Android/Sdk/ndk/27.2.12479018}"
 API="26"
 JOBS="$(nproc)"
+# The editions the host is built for (each has its game/editions/<key>.h with ES_FN_ lines). The kit carries the host objects of all of
+# them, so the app can run any edition that was prepared; --edition builds the kit for one edition only.
+ALL_EDITIONS="kr100 kr102 jp us100 us101 us200"
+EDITIONS="$ALL_EDITIONS"
 
 usage() {
     cat <<EOF
-Usage: $0 [--abi <x86_64|arm64-v8a>] [--ndk <path>] [--api <level>] [--jobs <n>]
+Usage: $0 [--abi <x86_64|arm64-v8a>] [--ndk <path>] [--api <level>] [--jobs <n>] [--edition <key>  (one edition only; default: all)]
 EOF
 }
 
@@ -21,6 +25,7 @@ while [[ $# -gt 0 ]]; do
         --ndk)  NDK="$2"; shift 2 ;;
         --api)  API="$2"; shift 2 ;;
         --jobs) JOBS="$2"; shift 2 ;;
+        --edition) EDITIONS="$2"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
     esac
@@ -219,7 +224,8 @@ if [[ ! -d "$DL/pspdecrypt/.git" ]]; then
     rm -rf "$DL/pspdecrypt"
     git clone "$PSPDECRYPT_REPO" "$DL/pspdecrypt"
 fi
-git -C "$DL/pspdecrypt" checkout -q "$PSPDECRYPT_REV"
+git -C "$DL/pspdecrypt" checkout -q -f "$PSPDECRYPT_REV"
+git -C "$DL/pspdecrypt" apply "$ROOT/packaging/pspdecrypt-pboot-seed.patch"
 
 rm -rf "$WORK/pspdecrypt"
 cp -a "$DL/pspdecrypt" "$WORK/pspdecrypt"
@@ -283,30 +289,65 @@ print(" ".join(re.findall(r"[\w/]+\.c\b", m.group(1))))
 PY
 )
 
-for src in $HOST_SRCS; do
-    obj="$KIT/objs/${src%.c}.o"
-    mkdir -p "$(dirname "$obj")"
+# Only the sources that read the edition's table (they include game/edition.h, directly or not) differ per edition; the others are
+# compiled once and shared. The dependency list of the first edition's compile says which is which.
+compile_host() {   # <src> <edition> <out.o> <dep file or empty>
+    local dep=()
+    [[ -n "$4" ]] && dep=(-MMD -MF "$4")
+    mkdir -p "$(dirname "$3")"
     "$CC" -fPIC -O2 -fno-semantic-interposition -DNDEBUG -std=gnu11 \
         -DPSPRECOMP_REAL_THREADS=1 -DPSPRECOMP_SDL2=1 -DPSPRECOMP_VULKAN=1 \
+        -DES_EDITION_HEADER="\"editions/$2.h\"" \
         -I"$ROOT/psprecomp/include" \
         -I"$STAGE/include/SDL2" \
         -I"$STAGE/include" \
         -I"$WORK/es-cmake/generated" \
-        -c "$ROOT/game/$src" -o "$obj"
+        "${dep[@]}" -c "$ROOT/game/$1" -o "$3"
+}
+
+FIRST_ED="${EDITIONS%% *}"
+SHARED_SRCS=""
+EDITION_SRCS=""
+for src in $HOST_SRCS; do
+    dep="$WORK/host-${src//\//_}.d"
+    compile_host "$src" "$FIRST_ED" "$KIT/objs/${src%.c}.o" "$dep"
+    if grep -q 'game/edition\.h' "$dep"; then
+        EDITION_SRCS="$EDITION_SRCS $src"
+        mkdir -p "$KIT/objs/$FIRST_ED/$(dirname "$src")"
+        mv "$KIT/objs/${src%.c}.o" "$KIT/objs/$FIRST_ED/${src%.c}.o"
+    else
+        SHARED_SRCS="$SHARED_SRCS $src"
+    fi
 done
+for ed in ${EDITIONS#"$FIRST_ED"}; do
+    for src in $EDITION_SRCS; do
+        compile_host "$src" "$ed" "$KIT/objs/$ed/${src%.c}.o" ""
+    done
+done
+echo "host objects: $(echo $SHARED_SRCS | wc -w) shared, $(echo $EDITION_SRCS | wc -w) per edition x $(echo $EDITIONS | wc -w) editions"
 
 cp -a "$ROOT/psprecomp/include/"* "$KIT/include/"
 cp "$WORK/es-cmake/generated/version.h" "$KIT/include/version.h"
 
-python3 - "$ROOT/game/CMakeLists.txt" "$KIT/kit_manifest.json" "$ABI" "$API" "$TARGET_TRIPLE" "$LLD_EMULATION" "$RT_ARCH" "$HOST_SRCS" <<'PY'
+python3 - "$ROOT/game/CMakeLists.txt" "$KIT/kit_manifest.json" "$ABI" "$API" "$TARGET_TRIPLE" "$LLD_EMULATION" "$RT_ARCH" "$SHARED_SRCS" "$EDITION_SRCS" "$EDITIONS" <<'PY'
 import json, re, sys
 gtxt = open(sys.argv[1], encoding="utf-8").read()
-out_path, abi, api, triple, lld_emu, rt_arch, host_srcs = (
-    sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5], sys.argv[6], sys.argv[7], sys.argv[8].split()
-)
-wraps = re.findall(r"--wrap=(\w+)", gtxt)
+out_path, abi, api, triple, lld_emu, rt_arch = sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5], sys.argv[6], sys.argv[7]
+shared, per_ed, editions = sys.argv[8].split(), sys.argv[9].split(), sys.argv[10].split()
+# per edition: the wrapped functions are the ES_FN_ lines of its table (game/editions/<edition>.h) and the host objects are the shared
+# ones plus the ones built from that table
+by_edition = {}
+for edition in editions:
+    tab = open(sys.argv[1].replace("CMakeLists.txt", f"editions/{edition}.h"), encoding="utf-8").read()
+    wraps = ["psp_func_" + a for a in re.findall(r"^#define ES_FN_\w+\s+([0-9A-Fa-f]{8})", tab, re.M)]
+    if not wraps:
+        sys.exit(f"edition {edition}: its table has no ES_FN_ entries (not supported)")
+    by_edition[edition] = {
+        "wrap": wraps,
+        "host_objs": [f"objs/{s[:-2]}.o" for s in shared] + [f"objs/{edition}/{s[:-2]}.o" for s in per_ed],
+    }
 manifest = {
-    "format": 2,
+    "format": 3,
     "abi": abi,
     "api": api,
     "compiler": "clang",
@@ -321,8 +362,7 @@ manifest = {
         "PSPRECOMP_VULKAN=1",
     ],
     "generated_cflags": ["-O2", "-fno-semantic-interposition", "-DNDEBUG", "-std=gnu11", "-fPIC", "-w"],
-    "wrap": wraps,
-    "host_objs": [f"objs/{s[:-2]}.o" for s in host_srcs],
+    "editions": by_edition,
     "static_libs": ["libpsprecomp.a"],
     "shared_libs": ["libSDL2.so", "libavcodec.so", "libavutil.so"],
     "android_sys_libs": ["vulkan", "log", "android", "m", "dl", "c"],

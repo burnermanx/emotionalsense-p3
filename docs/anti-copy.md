@@ -52,7 +52,7 @@ Everything is in `psprecomp/src/hle/iofilemgr.c`.
 
 | Piece | Behaviour |
 |---|---|
-| `g_disc_lba[]` | DATA.TPA 54496, STREAMI.TPA 155184, STREAMS.TPA 189024, STREAMV.TPA 469104 |
+| `g_disc_lba[]` | the start LBA of the four containers: built in with the KR 1.00 disc's (DATA.TPA 54496, STREAMI.TPA 155184, STREAMS.TPA 189024, STREAMV.TPA 469104), replaced by `<data>/disc_lba.txt` when it exists (next section) |
 | `sceIoGetstat` | size at 56/60 and LBA at 64/68 (the real `SceIoStat` layout) |
 | `sceIoOpen("umd0:")` | a "raw" handle with no host file, cursor in sectors |
 | ioctl `0x01F100A6` | stores the LBA and sleeps `UMD_SEEK_US` = 25 ms |
@@ -133,3 +133,30 @@ Sessions measured with the fix:
 The anti-copy goal is met: the three checks pass and the counter stops. What did
 not close at the time was a session of three complete songs, because of the BGA
 of the second song -- see `mpeg-psmf.md`.
+
+## LBAs per edition (round 48)
+
+Every disc lays its containers out differently, and the check reads the first sector of a container at the LBA `sceIoGetstat` gave
+(and compares its CRC32 with the one built into the executable, which for every edition is the CRC32 of the first 512 bytes of that
+edition's own `DATA.TPA`, so it closes by itself). Only the LBAs differ:
+
+| Edition | DATA.TPA | STREAMI.TPA | STREAMS.TPA | STREAMV.TPA |
+|---|---|---|---|---|
+| KR 1.00 | 54496 | 155184 | 189024 | 469104 |
+| US disc 1.00 | 54496 | 151872 | 185712 | 465792 |
+| US PSN 2.00 | 54496 | 431952 | 151872 | 465792 |
+
+The prepare steps read these from the ISO9660 directory of the player's own disc and write `<edition folder>/disc_lba.txt` (one
+`disc0:/PSP_GAME/<file> <lba>` per line; `launcher/es_edition.py write_disc_lba`); for a folder or a data folder without the image they
+write the retail layout above (numbers only). `kr100` writes nothing: the runtime already has its values and the player's folder gets
+no new file. `psp_io_set_root` (psprecomp `iofilemgr.c`) reads the file and replaces the built-in value of each container it names;
+a line that does not parse is ignored; `psp_io_disc_lba` is the accessor the unit test uses. The PSN 2.00 executable has no check at
+all (no `sceIoIoctl` import), so its `disc_lba.txt` is never used for a raw read. `release_guard` refuses `disc_lba.txt` in a package
+(it is the player's own file).
+
+Without `disc_lba.txt` (negative test, round 48, us100 on a scratch copy of the folder with the file removed, `gameplay_fast_cross`,
+`EMOTIONALSENSE_TRACE_UMD=1`): the check behaves as before. `sceIoGetstat` hands out the built-in (KR) LBAs and the raw read maps
+the same LBAs back to the same container (`raw_read` picks the container by the table's own numbers), so the sector it reads is the
+container's first one and the CRC32 still closes; the trace prints the same verdict (`umd: check ... a2=60 a3=60 a4=60 a5=35`) at the
+same vblank as the run with the file (418 in both, the second check at 766 to 770). The file therefore does not change whether the
+check passes; it makes the numbers the guest sees the retail ones of the player's own disc.

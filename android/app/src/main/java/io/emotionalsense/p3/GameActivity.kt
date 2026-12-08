@@ -16,6 +16,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
     companion object {
         const val EXTRA_RENDERER = "renderer"
+        const val EXTRA_EDITION = "edition"        // the edition to run (its library in the module package); kr100 when absent
         const val EXTRA_INTERNAL_SCALE = "internal_scale"
         const val EXTRA_TEX_FILTER = "tex_filter"
         const val EXTRA_PRESENT_FILTER = "present_filter"
@@ -32,6 +33,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_SCORE = "score"
         const val EXTRA_BUTTONS = "buttons"
         const val EXTRA_TRIGGERS_2T = "triggers_2t"
+        const val EXTRA_KEYMAP = "keymap"
         const val EXTRA_UNLOCK = "unlock"
         const val EXTRA_UNLOCK_ITEMS = "unlock_items"
         const val EXTRA_AUDIO_LATENCY_MS = "audio_latency_ms"
@@ -63,6 +65,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    private val edition: String get() = intent?.getStringExtra(EXTRA_EDITION)?.takeIf { Edition.get(it) != null } ?: Edition.DEFAULT
+
     private val dumpOut: String? get() = intent?.getStringExtra(EXTRA_DUMP_OUT)
 
     private var touchOverlay: TouchControlsOverlay? = null
@@ -75,14 +79,14 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
     override fun loadLibraries() {
         super.loadLibraries()
-        val soFile = GameModulePackager.getInstalledModuleSo(this)
+        val soFile = GameModulePackager.getInstalledModuleSo(this, edition)
         if (soFile != null) {
             System.load(soFile.absolutePath)
         }
     }
 
     override fun getMainSharedObject(): String {
-        val soFile = GameModulePackager.getInstalledModuleSo(this)
+        val soFile = GameModulePackager.getInstalledModuleSo(this, edition)
             ?: throw IllegalStateException(
                 "Game module ${GameModulePackager.MODULE_PACKAGE} is not installed"
             )
@@ -140,7 +144,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val data = java.io.File(filesDir, "textures-disabled").absolutePath         // dump the originals, never a pack
         mapOf(
             "EMOTIONALSENSE_CONFIRM" to "circle", "EMOTIONALSENSE_POLL" to "scene", "EMOTIONALSENSE_CLOCK" to "virtual",
-            "EMOTIONALSENSE_TEX_PACK" to data, "EMOTIONALSENSE_UPDATE" to "1", "EMOTIONALSENSE_CRASH" to "0",
+            "EMOTIONALSENSE_TEX_PACK" to data, "EMOTIONALSENSE_CRASH" to "0",
             "SDL_AUDIODRIVER" to "dummy", "SDL_VIDEODRIVER" to "dummy",
             "EMOTIONALSENSE_TEX_DUMP" to out,
             "EMOTIONALSENSE_SCRIPT" to "@" + (intent?.getStringExtra(EXTRA_DUMP_SCRIPT) ?: ""),
@@ -165,10 +169,13 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             val queue = java.io.File(filesDir, "texqueue")
             queue.mkdirs()
             nativeSetenv("EMOTIONALSENSE_TEX_QUEUE", queue.absolutePath)
+            // one pack for every edition: the game's own folder is editions/<key>, so name the shared one
+            nativeSetenv("EMOTIONALSENSE_TEX_PACK", java.io.File(filesDir, "textures").absolutePath)
         }
 
         val bgaSmooth = intent?.getStringExtra(EXTRA_BGA_SMOOTH) ?: "0"
         nativeSetenv("EMOTIONALSENSE_BGA_SMOOTH", bgaSmooth)
+        nativeSetenv("EMOTIONALSENSE_LAUNCHER_BACK", "1")     // the options dialog gets "Open the launcher"
 
         val subpixel = intent?.getBooleanExtra(EXTRA_SUBPIXEL, true) ?: true
         nativeSetenv("EMOTIONALSENSE_SUBPIXEL", if (subpixel) "1" else "0")
@@ -225,6 +232,25 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                     nativeSetenv(t.substring(0, eq).trim(), t.substring(eq + 1).trim())
                 }
             }
+        }
+    }
+
+    /** Called from the game (JNI): the options dialog's "Open the launcher". */
+    @Suppress("unused")
+    fun openLauncherFromGame() {
+        runOnUiThread { openLauncherSettings() }
+    }
+
+    /** Called from the game (JNI): the options dialog's "Restart the game". The process ends right after (host.c), so the
+     *  same activity, with the same extras, starts again in a new one. */
+    @Suppress("unused")
+    fun restartFromGame() {
+        runOnUiThread {
+            touchOverlay?.resetState()
+            safeSetTouchState(0, 128, 128, 0)
+            startActivity(Intent(this, GameActivity::class.java).putExtras(intent)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            finish()
         }
     }
 
@@ -318,7 +344,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         if (dumpOut != null) {
             return arrayOf("--data", intent?.getStringExtra(EXTRA_DUMP_DATA) ?: filesDir.absolutePath,
                 "--renderer", "vulkan", "--internal-scale", "1",
-                "--frames", (intent?.getIntExtra(EXTRA_DUMP_FRAMES, 600) ?: 600).toString())
+                "--frames", (intent?.getIntExtra(EXTRA_DUMP_FRAMES, 600) ?: 600).toString()) +
+                (if (edition != Edition.DEFAULT) arrayOf("--edition", edition) else emptyArray())
         }
         val renderer = intent?.getStringExtra(EXTRA_RENDERER) ?: "vulkan"
         val internalScale = intent?.getStringExtra(EXTRA_INTERNAL_SCALE) ?: "auto"
@@ -336,7 +363,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val triggers2t = intent?.getStringExtra(EXTRA_TRIGGERS_2T) ?: "stick"
 
         val args = mutableListOf(
-            "--data", filesDir.absolutePath,
+            "--data", filesDir.absolutePath,   // the host resolves editions/<key> itself
             "--renderer", renderer,
             "--tex-filter", texFilter,
             "--present-filter", presentFilter,
@@ -351,6 +378,11 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "--buttons", buttons,
             "--triggers-2t", triggers2t
         )
+        Keymap.normalize(intent?.getStringExtra(EXTRA_KEYMAP)).takeIf { it.isNotEmpty() }?.let { args.add("--keymap"); args.add(it) }
+        if (edition != Edition.DEFAULT) {
+            args.add("--edition")
+            args.add(edition)
+        }
         if (internalScale != "auto") {
             args.add("--internal-scale")
             args.add(internalScale)

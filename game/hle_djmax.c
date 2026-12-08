@@ -13,6 +13,7 @@
 #include <psprecomp/dispatch.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/render.h>
+#include "edition.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -164,56 +165,25 @@ static int swap_outside_play(void) { return !djmax_playing(); }
  * and size), the square of one disc and the symbol it shows. Numbers only: the images are never
  * stored, the renderer rewrites its own uploaded copy for the button style and the confirm
  * button (buttons.c). Found by template matching over a dump of every route in scripts/dump
- * (scripts/find_glyphs.py). rot = quarter turns the texture is stored turned (letters only): 3 for the two textures whose text is stored turned a quarter CCW (Yes / No in the title
+ * (scripts/find_glyphs.py). The rows are the edition's (game/editions/<key>_glyphs.inc, named by ES_GLYPH_RULES_INC in its table;
+ * round 48b): the US discs keep KR's layout under other keys, with circle and cross traded. rot = quarter turns the texture is stored turned (letters only): 3 for the two textures whose text is stored turned a quarter CCW (Yes / No in the title
  * dialog, the rotated "No" of the option screen), judged from the stored text; no capture of those two screens was reached. */
 static const psp_glyph_rule k_glyph_rules[] = {
-    /* key                 w    h    x    y   gw  gh  sym  rot */
-    { 0x0fba947c8ba1f2b9ull, 512, 256, 379, 146, 18, 18, 'o', 0 },  /* PLAY MODE SELECT */
-    { 0x0fba947c8ba1f2b9ull, 512, 256, 320, 146, 18, 18, 'x', 0 },
-    { 0x3e86e26d5d754018ull, 128, 128,   1,  75, 18, 18, 'o', 0 },  /* menu glyph strip */
-    { 0x3e86e26d5d754018ull, 128, 128,  22,  75, 18, 18, 'x', 0 },
-    { 0x3e86e26d5d754018ull, 128, 128,  43,  75, 18, 18, 's', 0 },
-    { 0x3e86e26d5d754018ull, 128, 128,  64,  75, 18, 18, 't', 0 },
-    { 0x43176e9e394d6759ull, 512, 256, 445, 233, 18, 19, 'o', 0 },  /* RESULT "OK" */
-    { 0x665bed80d6445bb0ull, 256, 256, 207,  27, 18, 18, 'o', 0 },  /* "Cancel / OK" bar */
-    { 0x665bed80d6445bb0ull, 256, 256, 143,  27, 18, 18, 'x', 0 },
-    { 0x66d76c818fc78d8aull, 256, 256, 230,  87, 18, 18, 'o', 3 },  /* Yes / No */
-    { 0x66d76c818fc78d8aull, 256, 256, 230, 147, 18, 18, 'x', 3 },
-    { 0x6df8e6862296785dull, 128,  64,  21,  45, 18, 18, 'o', 0 },  /* YES NO / CANCEL OK */
-    { 0x6df8e6862296785dull, 128,  64,   1,  45, 18, 18, 'x', 0 },
-    { 0x93b1446194f40cc3ull, 256, 256, 128,  38, 18, 18, 'o', 0 },  /* song list: Studio / Cancel / OK / Effector */
-    { 0x93b1446194f40cc3ull, 256, 256,  68,  38, 18, 18, 'x', 0 },
-    { 0x93b1446194f40cc3ull, 256, 256,   2,  38, 18, 18, 's', 0 },
-    { 0x93b1446194f40cc3ull, 256, 256,   2,  77, 18, 18, 't', 0 },
-    { 0x838fa5df9271e5a5ull, 256, 256,   1,  40, 18, 18, 'x', 0 },  /* Cancel / OK / SP.Mission */
-    { 0x838fa5df9271e5a5ull, 256, 256,  61,  40, 18, 18, 'o', 0 },
-    { 0x838fa5df9271e5a5ull, 256, 256, 172,  40, 18, 18, 's', 0 },
-    { 0x838fa5df9271e5a5ull, 256, 256,   2,  63, 18, 18, 't', 0 },
-    { 0x838fa5df9271e5a5ull, 256, 256,  80,  63, 18, 18, 't', 0 },
-    { 0x92a108fbcd642f11ull, 128,  64, 109,   1, 18, 18, 'x', 0 },  /* a column of three */
-    { 0x92a108fbcd642f11ull, 128,  64, 109,  21, 18, 18, 'o', 0 },
-    { 0x92a108fbcd642f11ull, 128,  64, 109,  41, 18, 18, 't', 0 },
-    { 0x3537fbb8378a7b0eull, 256, 256, 181, 146, 18, 18, 'x', 3 },
-    { 0x3537fbb8378a7b0eull, 256, 256, 181, 206, 18, 18, 'o', 3 },
-    /* Button pills (round 36b): the text box inside each pill, sym S START, E SELECT, l / r shoulders. The pill's
-     * own shape and gradient stay; only the word is replaced (scripts/find_glyphs.py pills). */
-    { 0xa8fb042a8b1754dbull, 128,  32,   8,   4, 32,  7, 'E', 0 },  /* song list: SELECT Change Trax */
-    { 0x3ddbb8a994b8c554ull, 256, 256,  20,   5, 15,  9, 'l', 0 },  /* speed pill LB / RB: list header, pause menu */
-    { 0x3ddbb8a994b8c554ull, 256, 256, 138,   5, 15,  9, 'r', 0 },
-    { 0x48fb00810c9356e7ull, 256, 128,  19,   7, 15,  9, 'l', 0 },
-    { 0x48fb00810c9356e7ull, 256, 128, 137,   7, 15,  9, 'r', 0 },
-    { 0xbf62771857f976e0ull, 256, 128,  19,   7, 15,  9, 'l', 0 },
-    { 0xbf62771857f976e0ull, 256, 128, 137,   7, 15,  9, 'r', 0 },
+#include ES_GLYPH_RULES_INC
 };
 #define GLYPH_RULES_N ((int)(sizeof k_glyph_rules / sizeof k_glyph_rules[0]))
 
+/* `cross`: the player wants cross to confirm. The game confirms with ES_NATIVE_CONFIRM_CROSS (edition table), so the pad
+ * value is swapped when the two differ. */
+static int g_swap;
 void djmax_set_confirm_cross(int cross) {
     g_confirm_cross = cross != 0;
-    psp_ctrl_set_face_swap(g_confirm_cross, swap_outside_play);
+    g_swap = g_confirm_cross != (ES_NATIVE_CONFIRM_CROSS != 0);
+    psp_ctrl_set_face_swap(g_swap, swap_outside_play);
 }
 int djmax_confirm_cross(void) { return g_confirm_cross; }
 /* 1 while the swap applies right now (a menu): the prompts then show the other symbol. */
-int djmax_swap_now(void) { return g_confirm_cross && !djmax_playing(); }
+int djmax_swap_now(void) { return g_swap && !djmax_playing(); }
 /* The rules are always installed; buttons.c decides, per vblank, which look they get. */
 void djmax_install_glyph_rules(void) { psp_render_set_glyph_rules(k_glyph_rules, GLYPH_RULES_N); }
 
@@ -825,6 +795,7 @@ static int      g_sig_have;
 static uint64_t g_vid_consumed, g_aud_consumed;     /* abs offsets already handed out */
 static int      g_have_vid_stream, g_have_aud_stream;
 static int      g_atrac_read;                       /* the game has consumed MPEG audio */
+static int      g_aus_no_audio;                     /* video AUs the game took since the last reset while it never read audio */
 
 static uint8_t  g_afr[AT3_AU_HDR + AT3_BLOCK];
 static int      g_afr_valid;
@@ -855,6 +826,7 @@ static void mpeg_reset_streams(void) {
     g_vid.pushed = g_aud.pushed = 0;
     g_vid_consumed = g_aud_consumed = 0;
     g_afr_valid = g_au_valid = 0;
+    g_aus_no_audio = 0;
     g_rb_eof = 0;
     g_stream_size = 0;
     g_raw_demuxed = 0;
@@ -908,14 +880,21 @@ static void demux_pack(const uint8_t *p) {
     }
 }
 
+#define ES_MPEG_DROP_AFTER_AUS 30
+
 static int32_t rb_free_pkts(void) {
     if (g_rb_eof && g_vid.len == 0 && !g_au_valid)
         return g_rb_total_pkts;
     size_t held = g_vid.len + g_aud.len + g_au_len * (size_t)g_au_valid;
     /* A registered stream the game never reads must not stall the video:
      * drop the oldest audio and carry on. If it does read audio, the cap is
-     * what paces the feeder (the opening relies on it). */
-    if (held > 1024 * 1024 && g_aud.len && !g_atrac_read) {
+     * what paces the feeder (the opening relies on it). The game reads audio
+     * only after it has started on the video, and a big first fill (the US
+     * PM Studios clip, 2.2 MB) holds more than 1 MiB before the first AU is
+     * taken: dropping then threw away audio the game was about to read, and
+     * the audio-driven clock jumped. So the drop waits until the game has
+     * taken a good run of AUs without ever touching the audio (the BGA). */
+    if (held > 1024 * 1024 && g_aud.len && !g_atrac_read && g_aus_no_audio >= ES_MPEG_DROP_AFTER_AUS) {
         size_t drop = g_aud.len / 2;
         fifo_pop(&g_aud, drop);
         g_aud_consumed += drop;
@@ -1245,6 +1224,7 @@ static void hle_MpegGetAvcAu(void) {
                               (unsigned long long)vpts, len);
     fifo_pop(&g_vid, len);
     g_vid_consumed += len;
+    if (!g_atrac_read) g_aus_no_audio++;
     rb_sync_struct();
     au_write(au, vpts, out_dts, (uint32_t)len);
     if (mpeg_trace()) psp_log("mpeg[%llu]: GetAvcAu AU len=%zu pts=%llu dts=%llu s=%ld e=%ld\n",
@@ -1265,6 +1245,7 @@ static void hle_MpegGetAtracAu(void) {
     uint32_t au       = psp_arg(2);
     uint32_t out_attr = psp_arg(3);
     if (out_attr) psp_write32(out_attr, 0);
+    if (!g_atrac_read && mpeg_trace()) psp_log("mpeg[%llu]: first GetAtracAu after %d video AUs\n", (unsigned long long)psp_display_vblanks(), g_aus_no_audio);
     g_atrac_read = 1;
 
     /* Resync on 0F D0, then take one whole frame: 8-byte header + 744 bytes. */

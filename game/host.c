@@ -17,6 +17,7 @@
  * Controls are listed in psprecomp/window.h; Alt+Enter toggles borderless full
  * screen, F11 full screen at the chosen rate. */
 
+#include "edition.h"
 #include <psprecomp/cpu.h>
 #include "psprecomp/log.h"
 #include "psprecomp/perf.h"
@@ -38,6 +39,7 @@
 #if defined(__ANDROID__) && defined(PSPRECOMP_SDL2)
 #  include <SDL_main.h>
 #  include <SDL_system.h>
+#  include <SDL_timer.h>
 #endif
 #ifdef __ANDROID__
 #  include <jni.h>
@@ -53,7 +55,6 @@ Java_io_emotionalsense_p3_GameActivity_nativeSetTouchState(
 #include "app_icon.h"
 #include "crash.h"
 #include "crash_scrub.h"
-#include "update_overlay.h"
 #include "host_compat.h"
 #include "version.h"
 
@@ -64,7 +65,10 @@ void psp_recomp_register(void);   /* in the generated djmax_register.c */
 void psp_trace_watch(uint32_t addr, void (*fn)(uint32_t));   /* psprecomp/dispatch.h */
 void djmax_hle_register(void);    /* in hle_djmax.c */
 void djmax_set_confirm_cross(int cross);
-void es_exit_init(int confirm_cross);   /* exit_dialog.c */
+void es_exit_init(int confirm_cross);
+extern int es_exit_code;                              /* exit_dialog.c: 0, or the code of "Open the launcher" */
+void es_opt_set_root(const char *root);               /* exit_dialog.c: where launcher.json is */
+void es_opt_seed(const char *key, const char *val);    /* ... and what an option started with */   /* exit_dialog.c */
 extern int djmax_fever_respect;   /* guest_patches.c */
 extern int djmax_speed_respect;   /* speed.c */
 int djmax_mission_active(void);   /* guest_patches.c */
@@ -131,11 +135,11 @@ static int is_file(const char *p) {
  * Modes: 4.2T is gated on the player level, which is read through 0x547F0 --
  * see the wrap in guest_patches.c. 6.2T is item 108 of the bitmap below, so
  * it needs nothing extra. */
-#define SONG_TABLE 0x00130EC8u   /* 100 songs x 5 styles x 3 levels x 10 bytes */
+#define SONG_TABLE ES_SONG_TABLE   /* 100 songs x 5 styles x 3 levels x 10 bytes */
 #define SONG_KEY9  0x8Bu         /* byte 9 of the 0x8B1C65AD XOR key */
-#define MODE_TABLE 0x00134960u   /* [5 modes][3 stages] {song id, difficulty} */
-#define ITEM_BITS  0x001349A4u   /* 271 ownership bits, 9 words */
-#define ITEM_KEYS  0x00138E00u   /* per-word XOR key, read from the module */
+#define MODE_TABLE ES_MODE_TABLE   /* [5 modes][3 stages] {song id, difficulty} */
+#define ITEM_BITS  ES_ITEM_BITS    /* 271 ownership bits, 9 words */
+#define ITEM_KEYS  ES_ITEM_KEYS    /* per-word XOR key, read from the module */
 #define ITEM_WORDS 9
 #define ITEM_COUNT 271
 
@@ -271,9 +275,9 @@ static uint32_t poke_resolve(const char *e) {
  * current and every link of the path is a RAM pointer. */
 static void fever_respect_tick(void) {
     if (!djmax_fever_respect || psp_scene_now() != 3 || djmax_mission_active()) return;   /* MISSION: Original */
-    uint32_t a = poke_resolve("*0xC8B30+0*+0xC*+0x564*");
-    if (a >= 0x08000000u && a < 0x0A000000u && psp_mem_ptr(a + 0x14C, 4))
-        psp_write8(a + 0x148, 1);
+    uint32_t a = poke_resolve(ES_PATH_FEVER);
+    if (a >= 0x08000000u && a < 0x0A000000u && psp_mem_ptr(a + ES_O_FEVER_END, 4))
+        psp_write8(a + ES_O_FEVER_AUTO, 1);
 }
 
 /* The window has one overlay slot: the exit dialog (dims the frame) over the speed label. */
@@ -297,9 +301,9 @@ static char g_rr_data[1100], g_rr_req[128], g_rr_res[128];
 static const char *g_rr_env;
 static void score_sample_tick(void) {
     if (psp_scene_now() != 3) return;
-    uint32_t j = poke_resolve("*0xC8B30+0*+0xC*");
-    if (j >= 0x08000000u && j < 0x0A000000u && psp_mem_ptr(j + 0x818, 4))
-        djmax_score_sample(psp_read32(j + 0x814), psp_read16(j + 0x810));
+    uint32_t j = poke_resolve(ES_PATH_JUDGE);
+    if (j >= 0x08000000u && j < 0x0A000000u && psp_mem_ptr(j + ES_O_JUDGE_SCORE_END, 4))
+        djmax_score_sample(psp_read32(j + ES_O_JUDGE_SCORE_SUM), psp_read16(j + ES_O_JUDGE_SCORE_CNT));
 }
 
 
@@ -404,6 +408,41 @@ static void rewrite_renderer_report(void) {
 #define MAX_INTERNAL_SCALE 8
 #endif
 
+#ifdef __ANDROID__
+/* "Open the launcher" in the options dialog: GameActivity.openLauncherFromGame() starts the launcher's activity (the game is
+ * a separate process, which then ends with the code); "Restart the game": GameActivity.restartFromGame() starts the game's
+ * activity again (a new process, with the same extras). */
+static void es_android_leave(const char *method) {
+    JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+    jobject act = (jobject)SDL_AndroidGetActivity();
+    if (!env || !act) return;
+    jclass cls = (*env)->GetObjectClass(env, act);
+    jmethodID mid = cls ? (*env)->GetMethodID(env, cls, method, "()V") : NULL;
+    if (mid) (*env)->CallVoidMethod(env, act, mid);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    SDL_Delay(400);                      /* let the system take the intent before the process goes */
+}
+#endif
+
+/* The pack is shared by every edition, and each edition's button rules have their own keys: EMOTIONALSENSE_KEEP_PNG names a
+ * file of the other editions' glyph keys (one hex key a line, the launcher's union of their glyph_keys.txt) that also stay PNG. */
+static uint64_t g_keep_png[512];
+static int g_keep_png_n;
+static void keep_png_load(const char *path) {
+    FILE *f = path && *path ? fopen(path, "rb") : NULL;
+    char ln[64];
+    while (f && g_keep_png_n < 512 && fgets(ln, sizeof ln, f)) {
+        char *end;
+        unsigned long long k = strtoull(ln, &end, 16);
+        if (end != ln) g_keep_png[g_keep_png_n++] = (uint64_t)k;
+    }
+    if (f) fclose(f);
+}
+static int keep_png_skip(uint64_t key) {
+    for (int i = 0; i < g_keep_png_n; i++) if (g_keep_png[i] == key) return 1;
+    return psp_render_glyph_key(key);
+}
+
 int main(int argc, char **argv) {
     static char data[1024], elf[1200], ms[1200];
     host_stdio_init();
@@ -413,6 +452,7 @@ int main(int argc, char **argv) {
     int scale = 0, max_frames = 0, target_fps = -1, internal_scale = 0;  /* 0 = auto */
     const char *internal_env = getenv("EMOTIONALSENSE_INTERNAL_SCALE");
     int native = 0;       /* --internal-scale native: the frame is the size of the output's picture (round 42b) */
+    const char *scale_str = internal_env;
     if (internal_env && *internal_env) { internal_scale = atoi(internal_env); native = !strcmp(internal_env, "native"); }  /* "auto" -> 0 */
     const char *tex_filter = getenv("EMOTIONALSENSE_TEX_FILTER");
     const char *tex_upscale = getenv("EMOTIONALSENSE_TEX_UPSCALE");
@@ -440,8 +480,11 @@ int main(int argc, char **argv) {
     const char *buttons_mode = getenv("EMOTIONALSENSE_BUTTONS");
     /* EMOTIONALSENSE_TRIGGERS_2T / --triggers-2t: stick (default) | lr. */
     const char *trig_mode = getenv("EMOTIONALSENSE_TRIGGERS_2T");
+    /* EMOTIONALSENSE_KEYMAP / --keymap "cross=z,circle=x": the keyboard keys that differ from the default (docs/buttons.md). */
+    const char *keymap = getenv("EMOTIONALSENSE_KEYMAP");
     const char *confirm = getenv("EMOTIONALSENSE_CONFIRM");   /* NULL/""/"auto" -> follow the system language */
     setvbuf(stdout, NULL, _IOLBF, 0);    /* keep log order intact if the game traps */
+    const char *edition = ES_EDITION_KEY; /* --edition <key>: which edition's folder (the host is built for one: ES_EDITION_KEY) */
     const char *compress_dir = NULL;     /* --compress-textures <dir>: PNG pack files to BC7 .estx, then exit (round 41g) */
     default_data_dir(data, sizeof data);
     /* An explicit data directory (--data or EMOTIONALSENSE_DATA) is never
@@ -450,12 +493,13 @@ int main(int argc, char **argv) {
     int data_explicit = getenv("EMOTIONALSENSE_DATA") && *getenv("EMOTIONALSENSE_DATA");
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--data") && i + 1 < argc)          { snprintf(data, sizeof data, "%s", argv[++i]); data_explicit = 1; }
+        else if (!strcmp(argv[i], "--edition") && i + 1 < argc)  edition = argv[++i];
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc)    scale = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc)   max_frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--capture") && i + 1 < argc)  capture_path = argv[++i];
         else if (!strcmp(argv[i], "--renderer") && i + 1 < argc) renderer = argv[++i];
         else if (!strcmp(argv[i], "--fps") && i + 1 < argc)      target_fps = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--internal-scale") && i + 1 < argc) { internal_scale = atoi(argv[++i]); native = !strcmp(argv[i], "native"); }
+        else if (!strcmp(argv[i], "--internal-scale") && i + 1 < argc) { scale_str = argv[i + 1]; internal_scale = atoi(argv[++i]); native = !strcmp(argv[i], "native"); }
         else if (!strcmp(argv[i], "--tex-filter") && i + 1 < argc) tex_filter = argv[++i];
         else if (!strcmp(argv[i], "--tex-upscale") && i + 1 < argc) tex_upscale = argv[++i];
         else if (!strcmp(argv[i], "--compress-textures") && i + 1 < argc) compress_dir = argv[++i];
@@ -471,6 +515,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--speed") && i + 1 < argc)    speed_mode = argv[++i];
         else if (!strcmp(argv[i], "--buttons") && i + 1 < argc)  buttons_mode = argv[++i];
         else if (!strcmp(argv[i], "--triggers-2t") && i + 1 < argc) trig_mode = argv[++i];
+        else if (!strcmp(argv[i], "--keymap") && i + 1 < argc) keymap = argv[++i];
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
             printf("EmotionalSense-P3-game %s (psprecomp %s)\n",
@@ -478,7 +523,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
@@ -489,7 +534,8 @@ int main(int argc, char **argv) {
         /* the pack converter: the files the button rules repaint stay PNG (the rules paint RGBA texels) */
         djmax_install_glyph_rules();
         int failed = 0;
-        const int n = psp_tex_compress_dir(compress_dir, PSP_TEXFMT_BC7, 0, psp_render_glyph_key, &failed);
+        keep_png_load(getenv("EMOTIONALSENSE_KEEP_PNG"));
+        const int n = psp_tex_compress_dir(compress_dir, PSP_TEXFMT_BC7, 0, keep_png_skip, &failed);
         printf("compressed %d, failed %d\n", n, failed);
         return n < 0 || failed ? 1 : 0;
     }
@@ -518,11 +564,37 @@ int main(int argc, char **argv) {
         for (int k = 0; k < 5; k++) if (!strcmp(buttons_mode, names[k])) { djmax_button_style = k; found = 1; }
         if (!found) psp_log("emotionalsense: unknown buttons style '%s', using auto\n", buttons_mode);
     }
+    if (keymap && *keymap) {                      /* before the window: the map is plain data */
+        int bad = psp_window_set_keymap(keymap);
+        if (bad) psp_log("emotionalsense: keymap: %d entries refused (unknown action or key, or a reserved key)\n", bad);
+    }
     djmax_triggers_stick = 1;                     /* the default */
     if (trig_mode && *trig_mode) {
         if (!strcmp(trig_mode, "lr")) djmax_triggers_stick = 0;
         else if (strcmp(trig_mode, "stick"))
             psp_log("emotionalsense: unknown triggers_2t '%s', using stick\n", trig_mode);
+    }
+    if (strcmp(edition, ES_EDITION_KEY)) {
+        psp_fatal("emotionalsense: this build is for the edition %s, not %s\n", ES_EDITION_KEY, edition);
+        return 1;
+    }
+    es_opt_set_root(data);           /* launcher.json lives in the root, whatever the edition folder is */
+    {   /* what the options dialog (SELECT on the title) shows first; the player's launcher.json wins when it has the key */
+        const char *fs = fullscreen;
+        es_opt_seed("fever", fever); es_opt_seed("score", score_mode); es_opt_seed("speed", speed_mode);
+        es_opt_seed("button_style", buttons_mode); es_opt_seed("triggers_2t", trig_mode); es_opt_seed("confirm", confirm);
+        es_opt_seed("scale", scale_str); es_opt_seed("present_filter", present_filter); es_opt_seed("aa", aa_opt);
+        es_opt_seed("high_fps", high_fps); es_opt_seed("high_fps_effects", hf_effects); es_opt_seed("vrr", vrr_opt);
+        es_opt_seed("renderer", renderer);
+        es_opt_seed("bga_smooth", getenv("EMOTIONALSENSE_BGA_SMOOTH"));
+        es_opt_seed("start_mode", fs && !strcmp(fs, "1") ? "fullscreen" : fs && !strcmp(fs, "0") ? "window" : "last");
+    }
+    /* kr100 is the data folder itself (the player's files stay where they are); the others live in <data>/editions/<key> */
+    static char data_root[1024];
+    snprintf(data_root, sizeof data_root, "%s", data);
+    if (strcmp(edition, "kr100")) {
+        size_t n = strlen(data);
+        snprintf(data + n, sizeof data - n, "/editions/%s", edition);
     }
     snprintf(elf, sizeof elf, "%s/module/eboot.elf", data);
     if (!is_file(elf) && !data_explicit) {
@@ -594,7 +666,7 @@ int main(int argc, char **argv) {
             cross = es_auto_confirm_cross(why, sizeof why);
             psp_out("confirm: %s (auto, %s)\n", cross ? "cross" : "circle", why);
         }
-        if (cross) djmax_set_confirm_cross(1);
+        djmax_set_confirm_cross(cross);
         djmax_buttons_init();
         es_exit_init(cross);
         psp_window_set_overlay(es_overlay_all);     /* exit dialog + speed label, one slot */
@@ -603,21 +675,23 @@ int main(int argc, char **argv) {
     }
     psp_io_set_root(data);           /* disc0:/ -> <data>/disc, ms0:/ -> <data>/ms */
     djmax_write_glyph_keys(data);
-    {   /* Optional 1.02 data update: <data>/update/DATA.TPA; EMOTIONALSENSE_UPDATE=0 turns it off. */
-        const char *u = getenv("EMOTIONALSENSE_UPDATE");
-        static char combined[1200];
-        if (!(u && !strcmp(u, "0")) && es_update_prepare(data, combined, sizeof combined) == 1) {
-            psp_io_set_overlay("disc0:/PSP_GAME/INSDIR/DATA.TPA", combined);
-            psp_out("data: update 1.02 overlay active\n");
-        }
+#ifdef ES_DISC_EDITION
+    {   /* An update edition (kr102, us101): the disc is the base edition's, kept once; the update's DATA.TPA and PBOOT.PBP sit under
+         * <data>/ms/PSP/GAME/<DISC_ID>/ like on a memory stick, where the new code finds them by itself (docs/editions.md section 14). */
+        static char disc_root[1200];
+        if (strcmp(ES_DISC_EDITION, "kr100")) snprintf(disc_root, sizeof disc_root, "%s/editions/%s", data_root, ES_DISC_EDITION);
+        else snprintf(disc_root, sizeof disc_root, "%s", data_root);
+        psp_io_set_disc_root(disc_root);
+        psp_out("disc: %s\n", disc_root);
     }
+#endif
     psp_recomp_register();
     /* The scene word, so the audio trace can tell a gameplay underrun from a
      * scene-change one. */
     /* The scene machine is a heap object (id at +4) whose pointer lives at
      * 0xC8B30; 0x0805E874 is where it lands with the 1.00 data, and moves by
      * 0x580 with the 1.02 update's bigger resident package. */
-    psp_set_scene_source_ptr(0x000C8B30u, 4u, 0x0805E874u);
+    psp_set_scene_source_ptr(ES_APP_PTR, 4u, ES_SCENE_WORD);
 
     {   /* EMOTIONALSENSE_WATCH_W=0xADDR logs the first writes to one word. */
         const char *w = getenv("EMOTIONALSENSE_WATCH_W");
@@ -827,7 +901,7 @@ int main(int argc, char **argv) {
     if (getenv("EMOTIONALSENSE_POLL")) {
         const char *s = getenv("EMOTIONALSENSE_POLL");
         while (*s && poll_n < 8) {
-            if (!strncmp(s, "scene", 5)) { poll_scene = poll_n; s += 5; poll_addr[poll_n] = 0x0805E874u; }
+            if (!strncmp(s, "scene", 5)) { poll_scene = poll_n; s += 5; poll_addr[poll_n] = ES_SCENE_WORD; }
             else if (*s == '*') {
                 size_t n = strcspn(s, ",");
                 const char *colon = memchr(s, ':', n);
@@ -1039,6 +1113,9 @@ int main(int argc, char **argv) {
      * lost. Flush them before leaving. */
     es_crash_flush();
     djmax_speed_flush();
-    host_exit_now(0);
+#ifdef __ANDROID__
+    if (es_exit_code) es_android_leave(es_exit_code == 76 ? "restartFromGame" : "openLauncherFromGame");   /* then this process ends */
+#endif
+    host_exit_now(es_exit_code);
     return 0;
 }

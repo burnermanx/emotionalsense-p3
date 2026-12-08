@@ -25,7 +25,8 @@ class Guard(unittest.TestCase):
                   "game/emotionalsense", "game/emotionalsense.exe", "game/EmotionalSense-P3-game",
                   "game/EmotionalSense-P3-game.exe", "disc/PSP_GAME/x.txt",
                   "module/readme", "prepared.json", "libpsprecomp.a",
-                  "textures/00709e6ec5ad4aef.png", "tex_classes.txt", "a/tex_class_overrides.txt", "glyph_keys.txt", "textures/00709e6ec5ad4aef.estx", "x/texqueue/00709e6ec5ad4aef.png", "textures-dump/all/a.png"]:
+                  "textures/00709e6ec5ad4aef.png", "tex_classes.txt", "a/tex_class_overrides.txt", "glyph_keys.txt", "editions/us100/disc_lba.txt", "textures/00709e6ec5ad4aef.estx", "x/texqueue/00709e6ec5ad4aef.png", "textures-dump/all/a.png", "textures-dump-jp/all/a.png",
+                  "editions/jp/disc/x.txt", "PSP/GAME/ULJM05836/a.bin", "ULUS10538/x", "PSP/SAVEDATA/ULKS46236/x"]:
             self.assertTrue(guard.violations([n]), n)
 
     def test_a_folder_named_like_the_game_is_not_the_game(self):

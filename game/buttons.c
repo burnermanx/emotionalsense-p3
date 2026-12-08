@@ -8,6 +8,7 @@
  *  T  triggers_2t = stick: during a 3.2T/4.2T/6.2T song the triggers are the PSP stick's X axis
  *     (psprecomp does the mapping, this file answers "now?"). */
 
+#include "edition.h"
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/render.h>
@@ -29,7 +30,7 @@ int djmax_button_style = BS_AUTO;        /* the option */
 int djmax_triggers_stick = 1;            /* the option: 1 stick (default), 0 lr */
 
 /* ---- T ---- */
-#define STYLE_BYTE 0x00130E5Du           /* options struct 0x130E58 +5: 0 4T, 1 6T, 2 3.2T, 3 4.2T, 4 6.2T */
+#define STYLE_BYTE ES_STYLE_BYTE           /* options struct 0x130E58 +5: 0 4T, 1 6T, 2 3.2T, 3 4.2T, 4 6.2T */
 
 static int triggers_as_stick_now(void) {
     /* The gameplay scene and the style byte only: the answer must not depend on the song player's

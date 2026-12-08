@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Only the program's own update check and download (AppUpdate.kt, from GitHub releases, on the player's tap). -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Preparing (minutes of recompiling and compiling) runs in a foreground service with a wake lock,
          so it outlives the launcher activity and the screen going off. -->
@@ -41,6 +43,10 @@
             android:name=".PrepareService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <receiver
+            android:name=".AppUpdateReceiver"
+            android:exported="false" />
 
         <provider
             android:name=".LogShareProvider"

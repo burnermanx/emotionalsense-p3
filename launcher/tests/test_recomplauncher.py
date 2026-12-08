@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import es_edition  # noqa: E402
 import es_main  # noqa: E402
 import es_prepare  # noqa: E402
 
@@ -17,7 +18,8 @@ VALUES = {"fever": es_main.FEVER_VALUES, "score": es_main.SCORE_VALUES, "speed":
           "button_style": es_main.BUTTON_STYLE_VALUES, "triggers_2t": es_main.TRIGGERS_2T_VALUES,
           "start_mode": es_main.START_MODE_VALUES, "bga_smooth": es_main.BGA_VALUES,
           "present_filter": es_main.PRESENT_FILTER_VALUES, "aa": es_main.AA_VALUES, "tex_upscale": es_main.TEX_UPSCALE_VALUES, "high_fps": es_main.HIGH_FPS_MODES,
-          "high_fps_effects": es_main.HIGH_FPS_VALUES, "texpack": ("off", "on"), "texpack_model": es_main.TEXPACK_MODEL_VALUES, "vrr": es_main.VRR_VALUES}
+          "high_fps_effects": es_main.HIGH_FPS_VALUES, "texpack": ("off", "on"), "texpack_model": es_main.TEXPACK_MODEL_VALUES, "texpack_auto": es_main.APP_UPDATE_VALUES, "vrr": es_main.VRR_VALUES, "app_update_check": es_main.APP_UPDATE_VALUES,
+          "edition": ("auto",) + tuple(es_edition.EDITIONS)}
 
 
 class Manifest(unittest.TestCase):
@@ -38,6 +40,23 @@ class Manifest(unittest.TestCase):
                 self.assertIn(v, vals, sid)
             self.assertEqual(json.loads(self.by_id[sid]["defaults"][sid]), es_main.CONFIG_DEFAULTS[sid], sid)
 
+    def test_keymap_setting_only_restores_the_default(self):
+        # the schema cannot capture a key: the one choice sets keymap to "", the launcher's default
+        self.assertEqual([json.loads(c["set"]["keymap"]) for c in self.by_id["keymap"]["choices"]], [""])
+        self.assertEqual(json.loads(self.by_id["keymap"]["defaults"]["keymap"]), es_main.CONFIG_DEFAULTS["keymap"])
+
+    def test_edition_setting_lists_every_edition_and_there_is_no_update_option(self):
+        got = [json.loads(c["set"]["edition"]) for c in self.by_id["edition"]["choices"]]
+        self.assertEqual(got, ["auto"] + list(es_edition.EDITIONS))
+        self.assertNotIn("update", self.by_id)
+
+    def test_one_dump_per_retail_disc_and_no_psn(self):
+        # a PSN dump decrypted by the player has a CRC of its own (and the schema has no entry without one), so it is not listed
+        dumps = self.m["inputs"][0]["dumps"]
+        self.assertEqual([d["crc32"] for d in dumps], ["d3ed5d32", "8fd5d732", "ff14bcc6"])
+        for d in dumps:
+            self.assertRegex(d["crc32"], r"^[0-9a-f]{8}$")
+
     def test_new_settings_cover_all_values(self):
         for sid in ("button_style", "triggers_2t"):
             got = {json.loads(c["set"][sid]) for c in self.by_id[sid]["choices"]}
@@ -45,11 +64,12 @@ class Manifest(unittest.TestCase):
 
 
     def test_ai_pack_settings_and_setup_tick(self):
-        for sid in ("texpack", "texpack_model"):
+        for sid in ("texpack", "texpack_model", "texpack_auto"):
             got = {json.loads(c["set"][sid]) for c in self.by_id[sid]["choices"]}
             self.assertEqual(got, set(VALUES[sid]), sid)
             self.assertEqual(self.by_id[sid]["group"], "Video")
         self.assertEqual(self.by_id["texpack_model"]["when"], {"texpack": '"on"'})
+        self.assertEqual(self.by_id["texpack_auto"]["when"], {"texpack": '"on"'})
         opts = self.m["prepare"]["options"]
         self.assertEqual([o["id"] for o in opts], ["ai_pack"])
         self.assertRegex(opts[0]["id"], r"^[a-z0-9_]+$")
@@ -99,6 +119,27 @@ class BigPicture(unittest.TestCase):
 
 
 class PreparedMarker(unittest.TestCase):
+    def test_done_is_the_marker_the_cli_writes_for_every_edition(self):
+        m = json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))
+        self.assertEqual(m["prepare"]["done"], ["{data}/" + es_main.PREPARED_MARKER])
+
+    def test_marker_lists_the_prepared_editions_and_goes_when_none_is_left(self):
+        with tempfile.TemporaryDirectory() as td:
+            data = Path(td) / "d"
+            f = data / es_main.PREPARED_MARKER
+            es_main.mark_prepared(data, "us200")
+            es_main.mark_prepared(data, "kr100")
+            self.assertEqual(json.loads(f.read_text()), {"editions": ["kr100", "us200"]})
+            es_main.mark_prepared(data, "us200", done=False)
+            self.assertEqual(json.loads(f.read_text()), {"editions": ["kr100"]})
+            self.assertFalse((data / "prepared.json").exists())      # KR 1.00's own marker is not touched
+            es_main.mark_prepared(data, "kr100", done=False)
+            self.assertFalse(f.exists())
+            f.parent.mkdir(exist_ok=True)
+            f.write_text("not json")
+            es_main.mark_prepared(data, "jp")
+            self.assertEqual(json.loads(f.read_text()), {"editions": ["jp"]})
+
     def test_marker_is_removed_before_a_rebuild_and_stays_gone_if_it_is_interrupted(self):
         with tempfile.TemporaryDirectory() as td:
             data = Path(td)

@@ -53,9 +53,10 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         private const val REQ_PICK_ISO = 1001
         private const val REQ_INSTALL_PERM = 1002
         private const val REQ_NOTIF_PERM = 1003
+        private const val REQ_PICK_UPDATE = 1004
         private const val STATE_ISO_URI = "iso_uri"
         private const val STATE_ISO_NAME = "iso_name"
-        private const val PREFS_NAME = "es_prefs"
+        const val PREFS_NAME = "es_prefs"
 
         private val COLOR_GREEN = Color.rgb(38, 214, 96)      // #26D660
         private val COLOR_GREEN_DARK = Color.rgb(24, 154, 68) // #189A44
@@ -104,6 +105,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         private val BUTTONS_VALUES = listOf("auto", "playstation", "xbox", "steamdeck", "switch")
         private val BUTTONS_LABELS = listOf("Auto (padrão)", "PlayStation", "Xbox", "Steam Deck", "Switch")
 
+        private val APP_UPDATE_VALUES = listOf("on", "off")
+        private val APP_UPDATE_LABELS = listOf("Ligado (padrão)", "Desligado")
         private val TRIGGERS_VALUES = listOf("stick", "lr")
         private val TRIGGERS_LABELS = listOf("Analógico (laterais, padrão)", "L/R (velocidade)")
 
@@ -128,6 +131,10 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private lateinit var tvIso: TextView
     private lateinit var btnPickIso: Button
     private lateinit var btnPrepare: Button
+    private lateinit var btnUpdate: Button
+    private lateinit var spEdition: Spinner
+    private var pickerKeys: List<String> = emptyList()
+    private var edition: String = Edition.DEFAULT       // the one the screen is about: the last used (pref "edition")
     private lateinit var btnInstallModule: Button
     private lateinit var btnPlay: Button
     private lateinit var progressBar: ProgressBar
@@ -140,6 +147,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private lateinit var spScore: Spinner
     private lateinit var spButtons: Spinner
     private lateinit var spTriggers: Spinner
+    private lateinit var spAppUpdate: Spinner
     private lateinit var cbUnlock: CheckBox
     private lateinit var cbUnlockItems: CheckBox
 
@@ -165,6 +173,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private lateinit var spTouchMode: Spinner
     private lateinit var spAudioDriver: Spinner
     private lateinit var cbAutoLaunch: CheckBox
+    private lateinit var cbTexAuto: CheckBox
+    private var gameLaunched = false      // the game was started from here: on the way back, the queue may be upscaled (round 56)
     private lateinit var cbVerbose: CheckBox
     private lateinit var cbPerf: CheckBox
     private lateinit var cbMinDelay: CheckBox
@@ -191,6 +201,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private var logExpanded = false
 
     private var selectedIso: IsoExtractor.IsoSourceSpec? = null
+    private var selectedIsoEdition: String? = null     // the edition of selectedIso (its SFO); null = unknown or not supported
+    private var pendingUpdate: Uri? = null             // an update folder chosen with the disc: prepared right after the base
     private var pendingInstallAfterPerm = false
     private var suppressPrefCallbacks = false
 
@@ -206,9 +218,11 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         }
         val openSettings = intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true
         val autoLaunch = prefs.getBoolean("auto_launch", true)
+        edition = prefs.getString("edition", Edition.DEFAULT)?.takeIf { Edition.get(it) != null } ?: Edition.DEFAULT
         if (savedInstanceState == null && !openSettings && autoLaunch && !PrepareJob.busy) {
-            val status = ModuleState.evaluate(this)
-            if (status.readiness == ReadinessState.READY) {
+            val status = ModuleState.evaluate(this, edition)
+            // a new version of the app known from an earlier check: the launcher opens once to say it (round 52)
+            if (status.readiness == ReadinessState.READY && !AppUpdate.announce(this)) {
                 startActivity(buildGameIntent(prefs))
                 finish()
                 return
@@ -226,6 +240,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             setLogExpanded(true)
         }
 
+        AppUpdate.checkAsync(this) { runOnUiThread { showAppUpdate() } }
+        showAppUpdate()
         detectLocalIso()
         restoreSelectedIso(savedInstanceState)
         if (!PrepareJob.busy) initKitInBackground()
@@ -246,6 +262,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         val name = state.getString(STATE_ISO_NAME) ?: "disc.iso"
         selectedIso = IsoExtractor.IsoSourceSpec.ContentUri(uri, name)
         tvIso.text = "ISO (SAF): $name"
+        identifyIso()
     }
 
     override fun onLog(line: String) {
@@ -270,14 +287,157 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         refreshUiState()
     }
 
+    private var pendingAppUpdate = false
+    private var appUpdateCancel = false
+
+    /**
+     * Round 53: the keyboard keys of each PSP action (USB or Bluetooth keyboard). The list shows the current keys; a tap waits for the
+     * next key (onKeyDown of the dialog) and Esc/Back cancels. Stored as the preference "keymap" ("cross=z,..."), passed to the game as --keymap.
+     */
+    private fun showKeymapList() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val m = Keymap.parse(prefs.getString("keymap", ""))
+        val items = Keymap.ACTIONS.indices.map { "${Keymap.LABELS[it]}:  ${m[Keymap.ACTIONS[it]].let { k -> if (k == "none") "nenhuma" else k }}" } +
+            "Restaurar teclas padrão"
+        AlertDialog.Builder(this)
+            .setTitle("Teclado")
+            .setItems(items.toTypedArray()) { _, which ->
+                if (which >= Keymap.ACTIONS.size) {
+                    prefs.edit().putString("keymap", "").apply()
+                    showKeymapList()
+                } else captureKey(Keymap.ACTIONS[which], Keymap.LABELS[which])
+            }
+            .setNegativeButton("Fechar", null)
+            .show()
+    }
+
+    private fun captureKey(action: String, label: String) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val dlg = AlertDialog.Builder(this).setTitle(label)
+            .setMessage("Pressione uma tecla do teclado (Esc cancela). Esc, F9, F11 e F12 são reservadas; uma tecla que outro botão já usa troca de lugar com ele.")
+            .create()
+        dlg.setOnKeyListener { d, code, ev ->
+            if (ev.action != KeyEvent.ACTION_DOWN || ev.repeatCount > 0) return@setOnKeyListener code != KeyEvent.KEYCODE_BACK
+            if (code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BACK) { d.dismiss(); showKeymapList(); return@setOnKeyListener true }
+            val name = Keymap.nameOf(code) ?: return@setOnKeyListener false      // not a keyboard key (gamepad button, volume...): leave it to the system
+            val m = Keymap.parse(prefs.getString("keymap", ""))
+            if (Keymap.set(m, action, name)) {
+                prefs.edit().putString("keymap", Keymap.serialize(m)).apply()
+                d.dismiss(); showKeymapList()
+            } else dlg.setMessage("Essa tecla não pode ser usada ($name). Tente outra, ou Esc para cancelar.")
+            true
+        }
+        dlg.show()
+    }
+
+    /** Round 52: one dialog per run when a newer release is known (Update / Later / Skip this version). */
+    private fun showAppUpdate() {
+        val info = AppUpdate.pending(this) ?: return
+        if (AppUpdate.announcedThisRun || isFinishing) return
+        AppUpdate.announcedThisRun = true
+        AlertDialog.Builder(this)
+            .setTitle("Versão ${info.version} disponível (você tem a ${BuildConfig.VERSION_NAME})")
+            .setMessage(info.notes)
+            .setPositiveButton("Atualizar") { _, _ -> startAppUpdate(info) }
+            .setNeutralButton("Depois", null)
+            .setNegativeButton("Ignorar esta versão") { _, _ -> AppUpdate.skip(this, info.version) }
+            .show()
+    }
+
+    private fun startAppUpdate(info: AppUpdate.Info) {
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            pendingAppUpdate = true
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        appUpdateCancel = false
+        val dlg = AlertDialog.Builder(this).setMessage("Baixando a atualização...")
+            .setNegativeButton("Cancelar") { _, _ -> appUpdateCancel = true }.setCancelable(false).show()
+        Thread {
+            try {
+                val apk = AppUpdate.download(this, info, {}, { appUpdateCancel })
+                runOnUiThread { dlg.dismiss() }
+                AppUpdate.install(this, apk)
+            } catch (t: Throwable) {
+                runOnUiThread {
+                    dlg.dismiss()
+                    val msg = if (t is AppUpdate.Cancelled) "Atualização cancelada. Nada foi alterado." else "A atualização falhou e nada foi alterado: ${t.message}"
+                    android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
     override fun onResume() {
         super.onResume()
+        if (pendingAppUpdate && Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
+            pendingAppUpdate = false
+            AppUpdate.pending(this)?.let { startAppUpdate(it) }
+        }
         if (pendingInstallAfterPerm && Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
             pendingInstallAfterPerm = false
             startInstallModule()
         } else {
+            applyGameOptionChanges()
+            refreshUiState()
+            if (gameLaunched) {
+                gameLaunched = false
+                autoUpscaleQueue()
+            }
+        }
+    }
+
+    /**
+     * Back from the game with the option on: the textures it queued are upscaled in the background, in the same service
+     * as the pack's own build. Nothing runs during the game (a modest phone), and nothing is downloaded.
+     */
+    private fun autoUpscaleQueue() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (!prefs.getBoolean("texpack_auto", true) || PrepareJob.busy || !TexPack.available(this) || !TexPack.isBuilt(this)) return
+        val n = TexPack.queueCount(this)
+        if (n == 0 || ModuleState.evaluate(this, edition).readiness != ReadinessState.READY) return
+        val started = PrepareJob.start(this, PrepareJob.Kind.TEXPACK) { ctx ->
+            val progress = { f: Float, label: String -> PrepareJob.progress(ctx, f, label) }
+            val got = TexPack.processQueue(ctx, progress, { PrepareJob.cancelRequested.get() }) { PrepareJob.log(it) }
+            PrepareJob.log("Texturas de IA: $got texturas novas ampliadas.")
+        }
+        if (started) {
+            appendLog("Texturas de IA: ampliando $n ${if (n == 1) "textura nova" else "texturas novas"} em segundo plano.")
             refreshUiState()
         }
+    }
+
+    /**
+     * The game's options dialog (SELECT on the title, also the touch SELECT) writes the changed keys to
+     * filesDir/launcher.json. Take them into the preferences once and delete the file so they are not
+     * applied again. Only values the launcher itself offers are taken.
+     */
+    private fun applyGameOptionChanges() {
+        val f = File(filesDir, "launcher.json")
+        if (!f.isFile) return
+        try {
+            val j = org.json.JSONObject(f.readText())
+            // launcher.json key -> (preference, allowed values)
+            val map = mapOf(
+                "button_style" to Pair("buttons", BUTTONS_VALUES), "triggers_2t" to Pair("triggers_2t", TRIGGERS_VALUES),
+                "fever" to Pair("fever", RESPECT_ORIG_VALUES), "score" to Pair("score", RESPECT_ORIG_VALUES),
+                "speed" to Pair("speed", RESPECT_ORIG_VALUES), "confirm" to Pair("confirm", CONFIRM_VALUES),
+                "scale" to Pair("internal_scale", SCALE_VALUES), "present_filter" to Pair("present_filter", PRESENT_VALUES),
+                "aa" to Pair("aa", AA_VALUES), "high_fps" to Pair("high_fps", HIGH_FPS_VALUES),
+                "high_fps_effects" to Pair("high_fps_effects", HIGH_FPS_FX_VALUES), "bga_smooth" to Pair("bga_smooth", BGA_VALUES),
+                "renderer" to Pair("renderer", RENDERER_VALUES),
+            )
+            savePref {
+                for ((k, pv) in map) {
+                    val v = j.optString(k, "")
+                    if (v in pv.second) putString(pv.first, v)
+                }
+                if (j.has("keymap")) putString("keymap", Keymap.normalize(j.optString("keymap", "")))   // round 53: the game's Keyboard list
+            }
+        } catch (_: Exception) {
+            // damaged: dropped below, so it cannot be tried again at every resume
+        }
+        f.delete()
     }
 
     override fun onDestroy() {
@@ -674,6 +834,19 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         row2.addView(btnPlay, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) })
         prepCard.addView(row2)
 
+        // Round 51c: the edition played (two or more prepared) and the update of a prepared disc (a folder with its PBOOT.PBP)
+        spEdition = addSpinnerRow(prepCard, "Edição", emptyList()) { i ->
+            val k = pickerKeys.getOrNull(i)
+            if (k != null && k != edition) {
+                edition = k
+                savePref { putString("edition", k) }
+                refreshUiState()
+            }
+        }
+        btnUpdate = Button(this).apply { setOnClickListener { pickUpdate() } }
+        styleActionButton(btnUpdate, "Atualização: escolher a pasta do PBOOT.PBP...", COLOR_CYAN)
+        prepCard.addView(btnUpdate, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
             progress = 0
@@ -760,6 +933,10 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         spTriggers = addSpinnerRow(controlsCard, "Gatilhos nos modos .2T", TRIGGERS_LABELS) { pos ->
             savePref { putString("triggers_2t", TRIGGERS_VALUES.getOrElse(pos) { "stick" }) }
         }
+        val btnKeyboard = Button(this).apply { setOnClickListener { showKeymapList() } }
+        styleActionButton(btnKeyboard, "Teclado…", COLOR_PANEL_BORDER)
+        controlsCard.addView(btnKeyboard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         cbUnlock = addCheckBoxRow(rulesCard, "Desbloquear músicas e modos") { checked ->
             savePref { putBoolean("unlock", checked) }
         }
@@ -794,6 +971,9 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         gfxCard.addView(tvDrawWarn)
         spTexUpscale = addSpinnerRow(texOptCard, "Texturas: ampliar em tempo real", TEX_UPSCALE_LABELS) { pos ->
             savePref { putString("tex_upscale", TEX_UPSCALE_VALUES.getOrElse(pos) { "off" }) }
+        }
+        cbTexAuto = addCheckBoxRow(texOptCard, "Ampliar texturas novas ao voltar do jogo (em segundo plano)") { checked ->
+            savePref { putBoolean("texpack_auto", checked) }
         }
         spHighFps = addSpinnerRow(gfxCard, "Taxa de quadros alta (telas de 90 Hz ou mais)", HIGH_FPS_LABELS) { pos ->
             savePref { putString("high_fps", HIGH_FPS_VALUES.getOrElse(pos) { "auto" }) }
@@ -866,6 +1046,9 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         }
         spAudioDriver = addSpinnerRow(audioCard, "Driver de áudio", AUDIO_DRIVER_LABELS) { pos ->
             savePref { putString("audio_driver", AUDIO_DRIVER_VALUES.getOrElse(pos) { "auto" }) }
+        }
+        spAppUpdate = addSpinnerRow(advCard, "Procurar atualizações do app (1 vez por dia)", APP_UPDATE_LABELS) { pos ->
+            savePref { putString("app_update_check", APP_UPDATE_VALUES.getOrElse(pos) { "on" }) }
         }
         cbAutoLaunch = addCheckBoxRow(advCard, "Abrir jogo automaticamente ao iniciar (quando pronto)") { checked ->
             savePref { putBoolean("auto_launch", checked) }
@@ -1059,6 +1242,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectValue(spSpeed, RESPECT_ORIG_VALUES, prefs.getString("speed", "respect") ?: "respect")
             selectValue(spScore, RESPECT_ORIG_VALUES, prefs.getString("score", "respect") ?: "respect")
             selectValue(spButtons, BUTTONS_VALUES, prefs.getString("buttons", "auto") ?: "auto")
+            selectValue(spAppUpdate, APP_UPDATE_VALUES, prefs.getString("app_update_check", "on") ?: "on")
             selectValue(spTriggers, TRIGGERS_VALUES, prefs.getString("triggers_2t", "stick") ?: "stick")
             cbUnlock.isChecked = prefs.getBoolean("unlock", true)
             cbUnlockItems.isChecked = prefs.getBoolean("unlock_items", true)
@@ -1079,6 +1263,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectValue(spTouchMode, TOUCH_MODE_VALUES, prefs.getString("touch_mode", "auto") ?: "auto")
             selectValue(spAudioDriver, AUDIO_DRIVER_VALUES, prefs.getString("audio_driver", "auto") ?: "auto")
             cbAutoLaunch.isChecked = prefs.getBoolean("auto_launch", true)
+            cbTexAuto.isChecked = prefs.getBoolean("texpack_auto", true)
             cbVerbose.isChecked = prefs.getBoolean("verbose", false)
             cbPerf.isChecked = prefs.getBoolean("perf", false)
             cbMinDelay.isChecked = prefs.getBoolean("min_delay", false)
@@ -1102,6 +1287,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             .putString("score", RESPECT_ORIG_VALUES.getOrElse(spScore.selectedItemPosition) { "respect" })
             .putString("buttons", BUTTONS_VALUES.getOrElse(spButtons.selectedItemPosition) { "auto" })
             .putString("triggers_2t", TRIGGERS_VALUES.getOrElse(spTriggers.selectedItemPosition) { "stick" })
+            .putString("app_update_check", APP_UPDATE_VALUES.getOrElse(spAppUpdate.selectedItemPosition) { "on" })
             .putBoolean("unlock", cbUnlock.isChecked)
             .putBoolean("unlock_items", cbUnlockItems.isChecked)
             .putString("renderer", RENDERER_VALUES.getOrElse(spRenderer.selectedItemPosition) { "vulkan" })
@@ -1134,6 +1320,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
 
     private fun buildGameIntent(prefs: SharedPreferences): Intent {
         return Intent(this, GameActivity::class.java).apply {
+            putExtra(GameActivity.EXTRA_EDITION, edition)
             putExtra(GameActivity.EXTRA_RENDERER, prefs.getString("renderer", "vulkan") ?: "vulkan")
             putExtra(GameActivity.EXTRA_INTERNAL_SCALE, prefs.getString("internal_scale", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_TEX_FILTER, prefs.getString("tex_filter", "auto") ?: "auto")
@@ -1150,6 +1337,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             putExtra(GameActivity.EXTRA_SCORE, prefs.getString("score", "respect") ?: "respect")
             putExtra(GameActivity.EXTRA_BUTTONS, prefs.getString("buttons", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_TRIGGERS_2T, prefs.getString("triggers_2t", "stick") ?: "stick")
+            putExtra(GameActivity.EXTRA_KEYMAP, Keymap.normalize(prefs.getString("keymap", "")))
             putExtra(GameActivity.EXTRA_UNLOCK, prefs.getBoolean("unlock", true))
             putExtra(GameActivity.EXTRA_UNLOCK_ITEMS, prefs.getBoolean("unlock_items", true))
             putExtra(GameActivity.EXTRA_AUDIO_LATENCY_MS, prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500))
@@ -1197,8 +1385,9 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectedIso = IsoExtractor.IsoSourceSpec.LocalFile(found)
             tvIso.text = "ISO (auto): ${found.name} (${found.length() / (1024 * 1024)} MiB)"
             appendLog("Detected local disc image: ${found.absolutePath}")
-        } else if (IsoExtractor.isDiscReady(filesDir)) {
-            tvIso.text = "ISO: disco extraído pronto em filesDir/disc"
+            identifyIso()
+        } else if (IsoExtractor.extractedEditions(filesDir).isNotEmpty()) {
+            tvIso.text = "ISO: disco extraído pronto (${IsoExtractor.extractedEditions(filesDir).joinToString { Edition.label(it) }})"
         } else {
             tvIso.text = "ISO: nenhuma selecionada (coloque em ${extDir.absolutePath} ou selecione via SAF)"
         }
@@ -1237,8 +1426,43 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectedIso = IsoExtractor.IsoSourceSpec.ContentUri(uri, name)
             tvIso.text = "ISO (SAF): $name"
             appendLog("Selected SAF URI: $name ($uri)")
+            identifyIso()
             refreshUiState()
+        } else if (requestCode == REQ_PICK_UPDATE && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val iso = selectedIso
+            val isoUpdate = selectedIsoEdition?.let { Edition.updateOf(it) }
+            if (iso != null && isoUpdate != null) {         // the disc comes first: the update is checked against it and prepared after it
+                Thread {
+                    val msg = try {
+                        val key = UpdateInstaller.peekEdition(this, uri)
+                        if (key == isoUpdate.key) { pendingUpdate = uri; "Atualização ${Edition.label(key)} reconhecida; ela será preparada depois do disco." }
+                        else "Essa atualização é a $key, que não roda no disco ${selectedIsoEdition} escolhido."
+                    } catch (e: Exception) { e.message ?: "Atualização inválida." }
+                    runOnUiThread { appendLog(msg); setLogExpanded(true); refreshUiState() }
+                }.start()
+                return
+            }
+            if (UpdateInstaller.preparable(filesDir).isEmpty()) {
+                appendLog("Escolha primeiro o disco (Coreia 1.00 ou EUA 1.00); a atualização roda sobre ele.")
+                setLogExpanded(true)
+                return
+            }
+            appendLog("Atualização: pasta escolhida ($uri)")
+            prepareWith(null, uri)
         }
+    }
+
+    /** Reads the edition of the chosen image in the background; a new image drops the update chosen for the previous one. */
+    private fun identifyIso() {
+        val iso = selectedIso
+        pendingUpdate = null
+        selectedIsoEdition = null
+        if (iso == null) return
+        Thread {
+            val key = IsoExtractor.peekEdition(this, iso)
+            runOnUiThread { if (selectedIso === iso) { selectedIsoEdition = key; refreshUiState() } }
+        }.start()
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -1252,27 +1476,60 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     }
 
     private fun startPrepare() {
-        if (selectedIso == null && !IsoExtractor.isDiscReady(filesDir)) {
+        if (selectedIso == null && !ModuleState.sourceReady(this, edition)) {
             appendLog("Selecione uma ISO/CSO/ZSO primeiro.")
             setLogExpanded(true)
             return
         }
+        prepareWith(selectedIso, pendingUpdate)
+    }
+
+    /** The disc image picked (its SFO says the edition) or, for an update, the folder with its PBOOT.PBP; none: what is already there. */
+    private fun prepareWith(iso: IsoExtractor.IsoSourceSpec?, updateTree: Uri?) {
         requestNotificationPermission()
         savePref { putBoolean("tex_invite_pending", true) }        // the invite comes when the game is ready
-        val iso = selectedIso
+        val current = edition
         val started = PrepareJob.start(this, PrepareJob.Kind.PREPARE) { ctx ->
-            RecompPipeline.runFullPipeline(
-                context = ctx,
-                isoSpec = iso,
-                force = false,
-                log = { PrepareJob.log(it) },
-                progress = { frac, label -> PrepareJob.progress(ctx, frac, label) },
-                cancelled = { PrepareJob.cancelRequested.get() }
-            )
+            // a disc and an update chosen together: the base first, then the update, as one progress (half each)
+            val n = (if (iso != null) 1 else 0) + (if (updateTree != null) 1 else 0)
+            var stage = 0
+            fun run(spec: IsoExtractor.IsoSourceSpec?, ed: String?) {
+                val i = stage++
+                val so = RecompPipeline.runFullPipeline(
+                    context = ctx,
+                    isoSpec = spec,
+                    edition = ed,
+                    force = false,
+                    log = { PrepareJob.log(it) },
+                    progress = { frac, label -> PrepareJob.progress(ctx, (i + frac) / n, label) },
+                    cancelled = { PrepareJob.cancelRequested.get() }
+                )
+                val built = Edition.ALL.first { RecompPipeline.getBuiltGameSo(ctx, it.key) == so }
+                ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putString("edition", built.key).apply()
+                if (built.isUpdate) {
+                    UpdateInstaller.copyBaseSave(ctx.filesDir, built)?.let {
+                        PrepareJob.log("O save e os recordes de ${built.base} foram copiados para ${built.key} (cópia do original em save-backups).")
+                    }
+                }
+            }
+            if (iso != null) run(iso, null)
+            else if (updateTree == null) run(null, current)
+            if (updateTree != null) {
+                val key = UpdateInstaller.install(ctx, updateTree, ctx.filesDir, { l -> PrepareJob.log(l) },
+                    { _, _ -> }, { PrepareJob.cancelRequested.get() })
+                run(null, key)
+            }
+            pendingUpdate = null
         }
         if (!started) return
         setLogExpanded(true)
         refreshUiState()
+    }
+
+    private fun pickUpdate() {
+        android.widget.Toast.makeText(this, "Escolha a pasta que contém o PBOOT.PBP (a pasta da atualização: ULKS46236 ou ULUS10538).", android.widget.Toast.LENGTH_LONG).show()
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_PICK_UPDATE)
     }
 
     /** Android 13+: the progress notification of the preparation is shown only with this permission (the work runs either way). */
@@ -1285,7 +1542,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     }
 
     private fun startInstallModule() {
-        val soFile = RecompPipeline.getBuiltGameSo(this)
+        val soFile = RecompPipeline.getBuiltGameSo(this, edition)
         if (!soFile.isFile) {
             appendLog("Execute Preparar primeiro para compilar libemotionalsense_game.so.")
             setLogExpanded(true)
@@ -1304,7 +1561,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             return
         }
         val started = PrepareJob.start(this, PrepareJob.Kind.INSTALL) { ctx ->
-            val signedApk = GameModulePackager.buildAndSignModuleApk(ctx, soFile) { PrepareJob.log(it) }
+            val signedApk = GameModulePackager.buildAndSignModuleApk(ctx) { PrepareJob.log(it) }
             GameModulePackager.installModuleApk(ctx, signedApk) { PrepareJob.log(it) }
         }
         if (!started) return
@@ -1321,7 +1578,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             }
             return
         }
-        if (ModuleState.evaluate(this).readiness != ReadinessState.READY) {
+        if (ModuleState.evaluate(this, edition).readiness != ReadinessState.READY) {
             appendLog("Prepare e instale o jogo antes de montar o pacote de texturas.")
             setLogExpanded(true)
             return
@@ -1329,12 +1586,13 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         requestNotificationPermission()
         val queue = TexPack.isBuilt(this) && TexPack.queueCount(this) > 0
         val convert = !queue && TexPack.isBuilt(this) && TexPack.convertCount(this) > 0
+        val dumpEdition = edition
         val started = PrepareJob.start(this, PrepareJob.Kind.TEXPACK) { ctx ->
             val progress = { f: Float, label: String -> PrepareJob.progress(ctx, f, label) }
             val cancelled = { PrepareJob.cancelRequested.get() }
             val n = if (queue) TexPack.processQueue(ctx, progress, cancelled) { PrepareJob.log(it) }
             else if (convert) TexPack.convert(ctx, progress, cancelled) { PrepareJob.log(it) }
-            else TexPack.build(ctx, progress, cancelled) { PrepareJob.log(it) }
+            else TexPack.build(ctx, dumpEdition, progress, cancelled) { PrepareJob.log(it) }
             PrepareJob.log("Texturas de IA: $n texturas.")
         }
         if (!started) return
@@ -1371,23 +1629,49 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     }
 
     private fun launchGame() {
-        val status = ModuleState.evaluate(this)
+        val status = ModuleState.evaluate(this, edition)
         if (status.readiness != ReadinessState.READY) {
             appendLog("O módulo não está pronto (${status.readiness}).")
             refreshUiState()
             return
         }
         val prefs = persistAllUiToPrefs()
+        gameLaunched = true
         startActivity(buildGameIntent(prefs))
+    }
+
+    /** The edition row: shown with two or more prepared editions; the update button: when a prepared disc has an update to take. */
+    private fun refreshEditionPicker() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        edition = prefs.getString("edition", edition)?.takeIf { Edition.get(it) != null } ?: Edition.DEFAULT
+        val keys = ModuleState.preparedEditions(this)
+        if (keys != pickerKeys) {
+            pickerKeys = keys
+            suppressPrefCallbacks = true
+            spEdition.adapter = makeSpinnerAdapter(keys.map { Edition.label(it) })
+            suppressPrefCallbacks = false
+        }
+        val idx = pickerKeys.indexOf(edition)
+        if (idx >= 0 && spEdition.selectedItemPosition != idx) {
+            suppressPrefCallbacks = true
+            spEdition.setSelection(idx)
+            suppressPrefCallbacks = false
+        }
+        (spEdition.parent as View).visibility = if (pickerKeys.size >= 2) View.VISIBLE else View.GONE
+        val isoHasUpdate = selectedIso != null && selectedIsoEdition?.let { Edition.updateOf(it) } != null
+        btnUpdate.visibility = if (isoHasUpdate || UpdateInstaller.preparable(filesDir).isNotEmpty()) View.VISIBLE else View.GONE
+        styleActionButton(btnUpdate, "Atualização: escolher a pasta do PBOOT.PBP...", COLOR_CYAN, enabled = !PrepareJob.busy)
     }
 
     private fun refreshUiState() {
         val busy = PrepareJob.busy
+        refreshEditionPicker()
         // While preparing (minutes of extraction and compilation) the screen stays on, so the phone
         // does not sleep and throttle or pause the work.
         if (busy) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val status = ModuleState.evaluate(this)
+        val status = ModuleState.evaluate(this, edition)
+        val krReady = status.readiness == ReadinessState.READY   // the pack is shared; the dump runs the game of the edition on screen
         val hasKit = File(filesDir, "kit/kit_manifest.json").isFile
 
         val abi = try {
@@ -1532,11 +1816,11 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
                 else -> "Montar pacote (~${TexPack.estimateMinutes(this)} min)"
             },
             if (texBusy) COLOR_MAGENTA else COLOR_CYAN,
-            enabled = texAvail && (texBusy || (!busy && (!texBuilt || texQueue > 0 || texConvert > 0) && status.readiness == ReadinessState.READY))
+            enabled = texAvail && (texBusy || (!busy && (!texBuilt || texQueue > 0 || texConvert > 0) && krReady))
         )
         styleActionButton(btnTexRemove, "Remover pacote", COLOR_PANEL_BORDER, enabled = !busy && (texBuilt || TexPack.packCount(this) > 0))
 
-        maybeInviteTexPack(status.readiness == ReadinessState.READY, texAvail, texBuilt)
+        maybeInviteTexPack(krReady, texAvail, texBuilt)
 
         btnPlay.text = "JOGAR"
         btnPlay.isAllCaps = true

@@ -11,18 +11,25 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import es_edition  # noqa: E402
 import es_gui  # noqa: E402
 import es_prepare  # noqa: E402
 from es_pipeline import PipelineError  # noqa: E402
 
 
-def sfo(disc_id: str, title: str = "TEST DISC") -> bytes:
-    keys = b"DISC_ID\0TITLE\0"
-    vals = [disc_id.encode().ljust(16, b"\0"), title.encode().ljust(16, b"\0")]
-    kt = 20 + 16 * 2
+def sfo(disc_id: str, title: str = "TEST DISC", version: str = "1.08", app_ver: str = "01.00") -> bytes:
+    """A PARAM.SFO with the KR 1.00 identity unless told otherwise (the edition check reads all three fields)."""
+    items = [("DISC_ID", disc_id), ("TITLE", title), ("DISC_VERSION", version), ("APP_VER", app_ver)]
+    keys = b"".join(k.encode() + b"\0" for k, _ in items)
+    kt = 20 + 16 * len(items)
     dt = kt + len(keys)
-    ent = struct.pack("<HHIII", 0, 0x0204, len(disc_id) + 1, 16, 0) + struct.pack("<HHIII", 8, 0x0204, len(title) + 1, 16, 16)
-    return b"\x00PSF" + struct.pack("<IIII", 0x101, kt, dt, 2) + ent + keys + b"".join(vals)
+    ent, ko, do = b"", 0, 0
+    for k, v in items:
+        ent += struct.pack("<HHIII", ko, 0x0204, len(v) + 1, 16, do)
+        ko += len(k) + 1
+        do += 16
+    vals = b"".join(v.encode().ljust(16, b"\0") for _, v in items)
+    return b"\x00PSF" + struct.pack("<IIII", 0x101, kt, dt, len(items)) + ent + keys + vals
 
 
 def make_tree(root: Path, disc_id: str = "ULKS46236", skip: str = "") -> Path:
@@ -105,7 +112,48 @@ class ExtractedDisc(Fixture):
         (data / "prepared.json").write_text(json.dumps({"launcher": {"version_full": "0.0.9"},
                                                         "iso": {"size": 5, "sha256": "abc", "title": "T"}}))
         ui = es_gui.Ui(data, Path("/nonexistent-es-kit"))
-        self.assertEqual(ui.discover_sources(base=self.tmp / "none"), "data")
+        self.assertEqual(ui.discover_sources(base=self.tmp / "none"), "rebuild")     # round 58: the same, for every edition
+        self.assertEqual(ui.prepare_stages(None), [("kr100", None, None)])
+
+    def extracted(self, root: Path, key: str):
+        e = es_edition.EDITIONS[key]
+        d = es_edition.edition_dir(root, key)
+        make_tree(d / "disc")
+        (d / "disc" / "PSP_GAME" / "PARAM.SFO").write_bytes(sfo(e.disc_id, version=e.disc_version, app_ver=e.app_ver))
+        (d / ".extracted.json").write_text(json.dumps({"sha256": "abc"}))
+        return d
+
+    def test_round_58_every_extracted_edition_is_rebuilt_not_asked_for(self):
+        kit = Path("/nonexistent-es-kit")
+        data = self.tmp / "only-jp"                    # a JP-only player: nothing in the data folder itself
+        self.extracted(data, "jp")
+        (data / "launcher.json").write_text(json.dumps({"edition": "jp"}))
+        ui = es_gui.Ui(data, kit)
+        self.assertEqual(ui.edition, "jp")             # not the kr100 default
+        self.assertEqual(ui.discover_sources(base=self.tmp / "none"), "rebuild")
+        self.assertEqual(ui.prepare_stages(None), [("jp", None, None)])
+        data = self.tmp / "three"                      # jp + us100 + the us101 update (its base extracted, its PBOOT installed)
+        self.extracted(data, "jp")
+        self.extracted(data, "us100")
+        up = es_prepare.installed_update(self.extracted(data, "us101"), es_edition.EDITIONS["us101"].disc_id)
+        up.mkdir(parents=True)
+        (up / "PBOOT.PBP").write_bytes(b"x")
+        (data / "launcher.json").write_text(json.dumps({"edition": "us100"}))
+        ui = es_gui.Ui(data, kit)
+        self.assertEqual(ui.discover_sources(base=self.tmp / "none"), "rebuild")
+        self.assertEqual([k for k, _, _ in ui.prepare_stages(None)], ["us100", "jp", "us101"])    # the last played first
+        self.assertEqual(ui.edition, "us100")
+        data = self.tmp / "nothing"                    # nothing extracted: the setup, as before
+        data.mkdir()
+        ui = es_gui.Ui(data, kit)
+        self.assertIsNone(ui.discover_sources(base=self.tmp / "none"))
+
+    def test_round_58_an_update_without_its_pboot_is_not_rebuilt(self):
+        import es_main
+        data = self.tmp / "u"
+        self.extracted(data, "us100")
+        self.extracted(data, "us101")                  # no PBOOT.PBP installed
+        self.assertEqual(es_main.rebuildable_editions(data, Path("/nonexistent-es-kit")), ["us100"])
 
 
 class GameFolder(Fixture):

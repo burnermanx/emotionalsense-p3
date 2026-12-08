@@ -21,6 +21,7 @@ import json
 import re
 import os
 import queue
+import shutil
 import subprocess
 import sys
 import threading
@@ -29,6 +30,9 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import es_appupdate  # noqa: E402
+import es_edition  # noqa: E402
+import es_keymap  # noqa: E402
 import es_i18n  # noqa: E402
 import es_theme as th  # noqa: E402
 from es_i18n import t  # noqa: E402
@@ -82,14 +86,36 @@ def open_folder(p: Path) -> None:
                          env=es_env.child_env())
 
 
+PSP_SYMBOLS = ("up", "down", "left", "right", "cross", "circle", "square", "triangle")
+
+
+def draw_psp_symbol(d, act: str, x: int, y: int, s: int, col) -> None:
+    """A PSP button as its symbol, in an s x s box at (x, y): the d-pad arrows and the four face shapes."""
+    w = max(2, s // 8)
+    if act == "cross":
+        d.line([x + 3, y + 3, x + s - 3, y + s - 3], fill=col, width=w)
+        d.line([x + s - 3, y + 3, x + 3, y + s - 3], fill=col, width=w)
+    elif act == "circle":
+        d.ellipse([x + 2, y + 2, x + s - 2, y + s - 2], outline=col, width=w)
+    elif act == "square":
+        d.rectangle([x + 3, y + 3, x + s - 3, y + s - 3], outline=col, width=w)
+    elif act == "triangle":
+        d.polygon([(x + s // 2, y + 2), (x + s - 2, y + s - 4), (x + 2, y + s - 4)], outline=col, width=w)
+    else:                                   # a filled arrow head pointing the d-pad's way
+        c = s // 2
+        pts = {"up": [(c, 2), (s - 2, c + 4), (2, c + 4)], "down": [(c, s - 2), (s - 2, c - 4), (2, c - 4)],
+               "left": [(2, c), (c + 4, 2), (c + 4, s - 2)], "right": [(s - 2, c), (c - 4, 2), (c - 4, s - 2)]}[act]
+        d.polygon([(x + px, y + py) for px, py in pts], fill=col)
+
+
 # The option tabs (round 41e): name, rows. LB/RB and LT/RT (pad), Q/E or Ctrl+Tab (keyboard) switch.
 OPTION_TABS = (
     ("video", ("scale", "present_filter", "aa", "start_mode", "refresh", "vrr", "high_fps", "high_fps_effects",
                "bga_smooth", "renderer")),
-    ("textures", ("texpack", "texpack_model", "tex_upscale")),
-    ("controls", ("confirm", "button_style", "triggers_2t", "key_trim")),
-    ("rules", ("speed", "score", "fever", "unlock", "unlock_items", "update")),
-    ("general", ("language", "restore")),
+    ("textures", ("texpack", "texpack_model", "texpack_auto", "tex_upscale")),
+    ("controls", ("confirm", "button_style", "triggers_2t", "keymap", "key_trim")),
+    ("rules", ("speed", "score", "fever", "unlock", "unlock_items")),
+    ("general", ("language", "app_update_check", "restore")),
 )
 
 
@@ -105,11 +131,20 @@ class Ui:
         es_chd.configure(kit)
         self.cfg = es_main.load_config(data)
         es_i18n.set_language(self.cfg["language"])
+        self.edition = es_main.last_edition(data, self.cfg, kit)    # the edition played last, when still prepared
+        self.upd_edition: Optional[str] = None     # set_update: the update edition about to be prepared (its PBOOT.PBP in self.upd_src)
+        self.upd_src: Optional[Path] = None
+        self.upd_text = ""                         # setup screen: what the chosen update was recognized as
+        self.prep_edition = es_edition.DEFAULT
+        self.rebuild: list = []          # editions to rebuild without an image (discover_sources)
+        self.iso_edition = es_edition.DEFAULT      # set_iso: the edition of the chosen image
         self.screen = "setup"
-        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0}
+        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0, "appupdate": 0, "keymap": 0, "manage": 0}
+        self.km_capture = False             # keymap screen: the next key pressed is the answer
         self.tab = 0                        # options tab (index in OPTION_TABS)
         self.iso: Optional[Path] = None
         self.iso_status = ("", "")          # (kind ok|err|"", text)
+        self.setup_back = False             # the setup screen was opened from the play screen (round 55): back returns there
         self.message = ""
         self.progress = 0.0
         self.step = ""
@@ -122,6 +157,7 @@ class Ui:
         self.cancel_flag = False
         self.tp_state = "confirm"           # texpack screen: confirm, working, done
         self.tp_text = ""
+        self.au_later = False               # "Later": the notice is off until the next start
         self.tp_mode = "build"              # "build": the whole pack; "queue": only the textures the game queued
 
     # -- assets ---------------------------------------------------------------
@@ -236,10 +272,16 @@ class Ui:
                 d.polygon(pts, fill=th.WHITE)
             img.alpha_composite(label(t("nav.move")), (x + 28, y - 3))
 
+    def item_window(self, n, sel, y0, step):
+        """(first row, rows drawn): the rows end above the footer (a row is 34 px tall, its band reaches 20 px further); more than fit scroll with the selection."""
+        vis = max(1, min(n, (H - 94 - y0) // step + 1))
+        return min(max(sel - vis + 1, 0), n - vis), vis
+
     def _items(self, img, items, sel, y0=268, step=58, x=56, width=620):
         a = self.assets()
-        for i, (label, enabled) in enumerate(items):
-            y = y0 + i * step
+        first, vis = self.item_window(len(items), sel, y0, step)
+        for j, (label, enabled) in enumerate(items[first:first + vis]):
+            i, y = first + j, y0 + j * step
             if i == sel:
                 img.alpha_composite(a["band"], (x - 24, y - 16))
                 col = th.WHITE if enabled else (170, 180, 175)
@@ -267,12 +309,18 @@ class Ui:
         stat = status or t("welcome.no_iso")
         for ln in self.wrap(stat, 19, 800)[:2]:
             lines.append((ln, th.LIME if kind == "ok" else (255, 110, 110) if kind == "err" else th.DIM))
+        if kind == "ok" and self.update_of(self.iso_edition) is None:
+            lines.append((t("welcome.no_update"), th.DIM))
+        elif self.upd_text:
+            lines.append((self.upd_text, th.LIME))
+        if self.setup_update_ok():
+            lines += [(ln, th.DIM) for ln in self.wrap(t("welcome.update_hint"), 17, 800)[:1]]
         self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines)
-        items = [(t("welcome.browse"), True), (t("welcome.update"), False), (t("welcome.continue"), kind == "ok")]
-        self._items(img, items, self.sel["setup"], y0=300 + max(0, len(lines) - 4) * 28)
-        if self.sel["setup"] == 1:
-            img.alpha_composite(self.text(t("welcome.update_soon"), 17, th.DIM), (56, H - 78))
-        self._footer(img, back=False)
+        items = [(t("welcome.browse"), True), (t("welcome.update"), self.setup_update_ok()), (t("welcome.continue"), kind == "ok")]
+        self._items(img, items, self.sel["setup"], y0=300 + max(0, len(lines) - 4) * 28, step=58 if len(lines) < 7 else 44)
+        if self.message:
+            img.alpha_composite(self.text(self.message, 17, (255, 110, 110)), (56, H - 78))
+        self._footer(img, back=self.setup_back)
 
     def discover_sources(self, base=None):
         """Nothing to ask when the disc is already on disk: "data" = <data>/disc holds the extracted
@@ -280,6 +328,10 @@ class Ui:
         next to the program (offered as the source, copied, never moved), else None."""
         if self.es_prepare_ready():
             return None
+        self.rebuild = self.es_main.rebuildable_editions(self.data, self.kit, self.cfg)
+        if self.rebuild:                # round 58: a new version made every edition stale; their discs are extracted: rebuild them all
+            self.edition = self.rebuild[0]
+            return "rebuild"
         if self.es_prepare.data_ready(self.data):
             return "data"
         import es_portable
@@ -292,10 +344,13 @@ class Ui:
         self.dirty = True
         return "folder"
 
+    def edata(self) -> Path:
+        return es_edition.edition_dir(self.data, self.edition)
+
     def es_prepare_ready(self) -> bool:
         try:
             return self.es_prepare.Preparer(self.es_prepare.PrepareOptions(
-                iso=Path("."), data_dir=self.data, kit_dir=self.kit)).is_prepared()
+                iso=Path("."), data_dir=self.edata(), kit_dir=self.kit, edition=self.edition, root=self.data)).is_prepared()
         except Exception:               # noqa: BLE001
             return False
 
@@ -314,23 +369,110 @@ class Ui:
             img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(6)), (x0 - 10, y - 12))
         step = t("prepare.step." + self.step) if self.step else ""
         img.alpha_composite(self.text(step, 32, th.WHITE), (56, 270))
-        lines = [(ln, th.WHITE) for ln in self.wrap(t("prepare.first_run"), 19, 800)]
+        lines = [] if self.step == "appupdate" else [(ln, th.WHITE) for ln in self.wrap(t("prepare.first_run"), 19, 800)]
         if self.message:
             lines += [(ln, (255, 110, 110)) for ln in self.wrap(self.message, 19, 800)]
         self._panel(img, 56, 372, 848, 24 + len(lines) * 28, lines)
         self._footer(img, ok=False, move=False)
 
+    def edition_name(self, key: str) -> str:
+        return t("edition." + key)
+
+    def play_items(self) -> list:
+        """(id, label) of the play screen's rows: the edition picker and the update row only when they have something to offer."""
+        rows = [("play", t("main.play"))]
+        au = self.app_update_offer()
+        if au:
+            rows.append(("au_open", t("appupdate.open", version=au["version"])))
+        if len(self.es_main.prepared_editions(self.data, self.kit)) > 1:
+            rows.append(("edition", t("main.edition", name=self.edition_name(self.edition))))
+        return rows + [("options", t("main.options")), ("manage", t("main.manage")), ("quit", t("main.quit"))]
+
+    def manage_items(self) -> list:
+        """(id, label) of the "Disc and save" screen (round 57): what used to crowd the play screen."""
+        rows = []
+        if self.es_main.prepared_editions(self.data, self.kit):     # round 55: another disc can be prepared at any time
+            rows.append(("other_disc", t("main.other_disc")))
+        if self.es_main.preparable_updates(self.data, self.kit):
+            rows.append(("update", t("main.update")))
+        return rows + [("save", t("main.save")), ("open_save", t("main.open_save"))]
+
+    def app_update_offer(self) -> Optional[dict]:
+        """The new version of this program to announce on the play screen (round 52): known, not skipped, not put off."""
+        return None if self.au_later else es_appupdate.pending(self.cfg, self.program_version())
+
+    def au_rows(self) -> list:
+        """(id, label) of the update screen: Update (unless the RecompLauncher or a source checkout installs), Later, Skip this version."""
+        au = self.app_update_offer()
+        rows = [("au_update", t("appupdate.update", version=au["version"]))] if au and es_appupdate.can_apply() and au.get("url") else []
+        return rows + [("au_later", t("appupdate.later")), ("au_skip", t("appupdate.skip"))]
+
+    def draw_appupdate(self, img):
+        self._title(img, "UPDATE", "EMOTIONALSENSE-", "P3", th.CYAN)
+        au = self.app_update_offer() or {}
+        lines = [(t("appupdate.banner", version=au.get("version", ""), current=self.program_version()), th.LIME)]
+        lines += [(ln, th.WHITE) for ln in self.wrap(au.get("notes", "").replace("\n", " "), 17, 800)[:5]]
+        self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
+        self._items(img, [(label, True) for _, label in self.au_rows()], self.sel["appupdate"], y0=210 + len(lines) * 28 + 40, step=42)
+        self._footer(img, back=True)
+
+    def program_version(self) -> str:
+        return self.es_main._program_version(self.kit)
+
+    def save_of(self) -> Path:
+        return self.es_prepare.save_file(self.edata(), es_edition.EDITIONS[self.edition].disc_id)
+
+    def cycle_edition(self, d: int) -> None:
+        keys = self.es_main.prepared_editions(self.data, self.kit)
+        if self.edition in keys and len(keys) > 1:
+            self.edition = keys[(keys.index(self.edition) + d) % len(keys)]
+            self.message = ""
+
+    def set_update(self, p: Path) -> bool:
+        """An update chosen (its PBOOT.PBP or the folder that holds it): remember which edition it is. False and a message when not."""
+        from es_pipeline import PipelineError
+        try:
+            pb = self.es_prepare.find_pboot(p)
+            e = self.es_prepare.update_edition(pb)
+            if not self.es_main.edition_prepared(self.data, e.base, self.kit):
+                raise PipelineError(t("update.base_missing", edition=e.base, update=e.key))
+        except PipelineError as ex:
+            self.message = str(ex)
+            return False
+        self.upd_edition, self.upd_src = e.key, pb
+        return True
+
+    def finish_prepare(self) -> None:
+        """A preparation ended well: the new edition becomes the current one; a new update edition gets the base's save
+        (with a backup of it), as the CLI does."""
+        e = es_edition.EDITIONS[self.prep_edition]
+        self.edition = e.key
+        self.upd_edition = self.upd_src = None
+        self.rebuild = []
+        if e.base and self.es_prepare.copy_base_save(self.data, e):
+            self.message = t("update.save_copied", edition=e.key, base=e.base)
+
     def draw_play(self, img):
         self._title(img, "PLAY", "EMOTIONALSENSE-", "P3", th.CYAN)
-        save = self.es_prepare.save_file(self.data)
-        lines = [(t("main.save_path", path=short_path(save.parent, 760, self)), th.WHITE)]
+        lines = [(t("main.save_path", path=short_path(self.save_of().parent, 760, self)), th.WHITE)]
         if self.message:
-            lines.append((self.message, th.LIME))
+            for ln in self.wrap(self.message, 19, 800)[:4]:
+                lines.append((ln, th.LIME))
         self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
-        items = [(t("main.play"), True), (t("main.options"), True), (t("main.save"), True),
-                 (t("main.open_save"), True), (t("main.quit"), True)]
-        self._items(img, items, self.sel["play"], y0=268 + max(0, len(lines) - 1) * 28, step=42)
-        self._footer(img, back=False)
+        self._menu(img, self.play_items(), "play", len(lines))
+
+    def _menu(self, img, rows, screen, nlines, back=False):
+        items = [(label, True) for _, label in rows]
+        self._items(img, items, self.sel[screen], y0=262 + max(0, nlines - 1) * 28, step=42 if len(items) < 6 else 36)
+        self._footer(img, back=back)
+
+    def draw_manage(self, img):
+        self._title(img, "DISC", "DISC AND ", "SAVE", th.CYAN)
+        lines = [(t("main.save_path", path=short_path(self.save_of().parent, 760, self)), th.WHITE)]
+        for ln in self.wrap(self.message, 19, 800)[:4] if self.message else []:
+            lines.append((ln, th.LIME))
+        self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
+        self._menu(img, self.manage_items(), "manage", len(lines), back=True)
 
     def _version(self) -> str:
         try:
@@ -368,15 +510,73 @@ class Ui:
             ("fever", t("options.fever"), t("options.fever." + str(c.get("fever", "respect")))),
             ("score", t("options.score"), t("options.score." + str(c.get("score", "respect")))),
             ("speed", t("options.speed"), t("options.speed." + str(c.get("speed", "respect")))),
+            ("keymap", t("options.keyboard"), self.keymap_summary()),
             ("triggers_2t", t("options.triggers"), t("options.triggers." + str(c.get("triggers_2t", "stick")))),
             ("bga_smooth", t("options.bga"), t("options.bga." + str(c.get("bga_smooth", "0")))),
-            ("update", t("options.update"), self.update_label()),
             ("renderer", t("options.renderer"), t("options.auto") if c["renderer"] == "auto" else c["renderer"]),
+            ("app_update_check", t("options.app_update"), t("options." + str(c.get("app_update_check", "on")))),
             ("restore", t("options.restore"), ""),
         ]
         rows.append(("texpack", t("options.texpack"), self.texpack_label()))
         rows.append(("texpack_model", t("options.texpack_model"), t("options.texpack_model." + es_texpack_model(c))))
+        rows.append(("texpack_auto", t("options.texpack_auto"), t("options." + str(c.get("texpack_auto", "on")))))
         return rows
+
+    # -- keyboard map (round 53) ------------------------------------------------
+
+    def keymap_summary(self) -> str:
+        n = len(es_keymap.serialize(es_keymap.parse(str(self.cfg.get("keymap", "")))).split(",")) if self.cfg.get("keymap") else 0
+        return t("options.keyboard.custom", count=n) if n else t("options.keyboard.default")
+
+    def km_rows(self):
+        """(action, label, key shown) for each action, then the restore row."""
+        m = es_keymap.parse(str(self.cfg.get("keymap", "")))
+        rows = []
+        for a in es_keymap.ACTIONS:
+            lab = t("keymap.action." + a)
+            rows.append((a, lab, t("options.keyboard.none") if m[a] == "none" else m[a]))
+        rows.append(("reset", t("options.keyboard.reset"), ""))
+        return rows
+
+    def km_got(self, name) -> None:
+        """The key pressed while the keymap screen waits for one (an SDL name, None when unknown)."""
+        self.km_capture, self.dirty = False, True
+        if name is None:
+            self.message = t("options.keyboard.reserved")
+            return
+        act = self.km_rows()[self.sel["keymap"]][0]
+        m = es_keymap.parse(str(self.cfg.get("keymap", "")))
+        if es_keymap.set_key(m, act, name) == es_keymap.OK:
+            self.cfg["keymap"] = es_keymap.serialize(m)
+            self.es_main.save_config(self.data, self.cfg)
+            self.message = ""
+        else:
+            self.message = t("options.keyboard.reserved")
+
+    def draw_keymap(self, img):
+        self._title(img, "KEYBOARD", "KEY ", "MAP", th.MAGENTA)
+        a = self.assets()
+        rows = self.km_rows()
+        sel = min(self.sel["keymap"], len(rows) - 1)
+        vis = 7
+        top = max(0, min(sel - 3, len(rows) - vis))
+        for j, (act, label, key) in enumerate(rows[top:top + vis]):
+            i, y = top + j, 192 + j * 34
+            if i == sel:
+                img.alpha_composite(a["band"].resize((848, a["band"].height - 6)), (32, y - 14))
+            col = th.WHITE if i == sel else th.DIM
+            if act in PSP_SYMBOLS:          # the PSP's own symbol, drawn: the Latin face has no ×○□△ or arrows
+                draw_psp_symbol(ImageDraw.Draw(img), act, 58, y + 1, 24, col)
+            else:
+                img.alpha_composite(self.text(label, 24, col), (56, y - 2))
+            if key:
+                shown = t("options.keyboard.press") if (self.km_capture and i == sel) else key
+                v = self.text(shown, 24, th.LIME if i == sel else th.DIM)
+                img.alpha_composite(v, (860 - v.width - 28, y - 2))
+        hint = self.message or t("options.hint_keyboard")
+        for j, ln in enumerate(self.wrap(hint, 15, 860)[:3]):
+            img.alpha_composite(self.text(ln, 15, th.DIM if not self.message else th.LIME), (56, 447 + j * 18))
+        self._footer(img)
 
     def confirm_label(self) -> str:
         """The confirm row: "Circle confirms" in the PlayStation style, the letter of that button in the others."""
@@ -402,12 +602,6 @@ class Ui:
             return t("options.texpack.new", state=state, count=n)
         c = es_texpack.convert_count(self.data)
         return t("options.texpack.convert", state=state, count=c) if c else state
-
-    def update_label(self) -> str:
-        n = self.es_prepare.update_status(self.data)
-        if not n:
-            return t("options.update.none")
-        return t("options.update.on" if self.cfg.get("update", True) else "options.update.off", count=n)
 
     def _tab_bar(self, img, y=140):
         """The tab names with the shoulder/trigger symbols of the controller in use at both ends."""
@@ -478,9 +672,9 @@ class Ui:
                 else t("options.hint_texpack", size=self._tp().download_size_mb(es_texpack_model(self.cfg)),
                        minutes=self._tp().estimate_minutes(es_texpack_model(self.cfg))) if key == "texpack"
                 else t("options.hint_texpack_model") if key == "texpack_model"
-                else t("options.hint_update") if key == "update" else t("options.hint_save"))
-        if self.message and key == "update":
-            hint = self.message
+                else t("options.hint_texpack_auto") if key == "texpack_auto"
+                else t("options.hint_app_update") if key == "app_update_check"
+                else t("options.hint_save"))
         # three lines of 15 px fit between the last row and the footer (the hints of Fever, Scoring and Speed
         # end with "in MISSION the Original rules apply")
         for j, ln in enumerate(self.wrap(hint, 15, 860)[:3]):
@@ -547,6 +741,8 @@ class Ui:
     def goto(self, screen: str):
         self.prev_img = self.compose()
         self.screen = screen
+        if screen == "play":
+            self.setup_back = False
         self.trans_t0 = time.monotonic()
         self.message = "" if screen not in ("loading",) else self.message
         self.dirty = True
@@ -580,11 +776,18 @@ class Ui:
                 self.sel[s] = (self.sel[s] - 1) % n
             elif k == "down":
                 self.sel[s] = (self.sel[s] + 1) % n
+            elif k == "back" and self.setup_back:
+                self.goto("play")
             elif k == "ok":
+                self.message = ""
                 if self.sel[s] == 0:
                     p = host.ask_iso()
                     if p:
                         self.set_iso(Path(p))
+                elif self.sel[s] == 1:
+                    p = host.ask_dir() if self.setup_update_ok() else None
+                    if p:
+                        self.set_setup_update(Path(p))
                 elif self.sel[s] == 2 and self.iso_status[0] == "ok":
                     host.start_prepare(self.iso)
                 elif self.sel[s] == 2 and self.es_prepare_ready():
@@ -592,6 +795,23 @@ class Ui:
         elif s == "loading":
             if k == "back":
                 self.cancel_flag = True
+        elif s == "keymap":
+            rows = self.km_rows()
+            if self.km_capture:
+                if k == "back":
+                    self.km_capture = False
+            elif k == "back":
+                self.goto("options")
+            elif k in ("up", "down"):
+                self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
+                self.message = ""
+            elif k == "ok":
+                if rows[self.sel[s]][0] == "reset":
+                    self.cfg["keymap"] = ""
+                    self.es_main.save_config(self.data, self.cfg)
+                    self.message = ""
+                else:
+                    self.km_capture, self.message = True, ""
         elif s == "texpack":
             if self.tp_state == "confirm":
                 if k == "back":
@@ -606,29 +826,72 @@ class Ui:
             elif k in ("ok", "back"):
                 self.goto("options")
         elif s == "play":
-            n = 5
+            rows = [r for r, _ in self.play_items()]
+            self.sel[s] = min(self.sel[s], len(rows) - 1)
+            cur = rows[self.sel[s]]
             if k == "up":
-                self.sel[s] = (self.sel[s] - 1) % n
+                self.sel[s] = (self.sel[s] - 1) % len(rows)
             elif k == "down":
-                self.sel[s] = (self.sel[s] + 1) % n
+                self.sel[s] = (self.sel[s] + 1) % len(rows)
+            elif cur == "edition" and k in ("left", "right", "ok"):
+                self.cycle_edition(-1 if k == "left" else 1)
             elif k == "ok":
-                i = self.sel[s]
-                if i == 0:
+                if cur == "play":
                     host.launch()
-                elif i == 1:
+                elif cur == "options":
                     self.goto("options")
-                elif i == 2:
-                    try:
-                        self.message = t("main.backup_done", path=self.es_main.backup_save(self.data))
-                    except OSError as e:
-                        self.message = t("main.backup_failed", error=str(e)) if self.es_prepare.save_file(self.data).exists() else t("main.backup_none")
-                elif i == 3:
-                    try:
-                        open_folder(self.es_prepare.save_file(self.data).parent)
-                    except OSError as e:
-                        self.message = t("main.open_failed", error=str(e))
+                elif cur == "au_open":
+                    self.sel["appupdate"] = 0
+                    self.goto("appupdate")
+                elif cur == "manage":
+                    self.sel["manage"] = 0
+                    self.goto("manage")
                 else:
                     host.quit()
+        elif s == "manage":
+            rows = [r for r, _ in self.manage_items()]
+            self.sel[s] = min(self.sel[s], len(rows) - 1)
+            cur = rows[self.sel[s]]
+            if k in ("up", "down"):
+                self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
+            elif k == "back":
+                self.goto("play")
+            elif k == "ok":
+                self.message = ""
+                if cur == "other_disc":
+                    self.iso, self.iso_status, self.upd_edition, self.upd_src, self.upd_text = None, ("", ""), None, None, ""
+                    self.sel["setup"], self.setup_back = 0, True
+                    self.goto("setup")
+                elif cur == "update":
+                    p = host.ask_dir()
+                    if p and self.set_update(Path(p)):
+                        host.start_prepare(None)
+                elif cur == "save":
+                    disc = es_edition.EDITIONS[self.edition].disc_id
+                    try:
+                        self.message = t("main.backup_done", path=self.es_main.backup_save(self.edata(), disc))
+                    except OSError as e:
+                        self.message = t("main.backup_failed", error=str(e)) if self.save_of().exists() else t("main.backup_none")
+                elif cur == "open_save":
+                    try:
+                        open_folder(self.save_of().parent)
+                    except OSError as e:
+                        self.message = t("main.open_failed", error=str(e))
+        elif s == "appupdate":
+            rows = [r for r, _ in self.au_rows()]
+            self.sel[s] = min(self.sel[s], len(rows) - 1)
+            if k in ("up", "down"):
+                self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
+            elif k == "back" or (k == "ok" and rows[self.sel[s]] == "au_later"):
+                self.au_later = True
+                self.goto("play")
+            elif k == "ok" and rows[self.sel[s]] == "au_update":
+                host.start_app_update()
+            elif k == "ok":                                   # au_skip
+                au = self.app_update_offer()
+                self.cfg["app_update_skipped"] = au["version"] if au else ""
+                self.es_main.save_config(self.data, self.cfg)
+                self.goto("play")
         elif s == "invite":
             if k in ("up", "down"):
                 self.sel[s] = 1 - self.sel[s]
@@ -670,6 +933,10 @@ class Ui:
             c[key] = not c[key]
         elif key == "key_trim":
             c["key_trim"] = cyc(KEY_TRIMS, str(c["key_trim"]))
+        elif key == "keymap":
+            self.sel["keymap"], self.km_capture, self.message = 0, False, ""
+            self.goto("keymap")
+            return
         elif key == "texpack":
             import es_texpack
             self.message = ""
@@ -705,6 +972,8 @@ class Ui:
         elif key == "button_style":
             c["button_style"] = cyc(list(self.es_main.BUTTON_STYLE_VALUES), str(c.get("button_style", "auto")))
             host.set_confirm(self.confirm_mode())
+        elif key in ("app_update_check", "texpack_auto"):
+            c[key] = cyc(list(self.es_main.APP_UPDATE_VALUES), str(c.get(key, "on")))
         elif key == "triggers_2t":
             c["triggers_2t"] = cyc(list(self.es_main.TRIGGERS_2T_VALUES), str(c.get("triggers_2t", "stick")))
         elif key == "start_mode":
@@ -723,32 +992,23 @@ class Ui:
             c[key] = cyc(list(self.es_main.VRR_VALUES), str(c.get(key, "auto")))
         elif key == "bga_smooth":
             c["bga_smooth"] = cyc(list(self.es_main.BGA_VALUES), str(c.get("bga_smooth", "0")))
-        elif key == "update":
-            from es_pipeline import PipelineError
-            self.message = ""
-            if d < 0:
-                self.es_prepare.remove_update(self.data)
-            else:
-                p = host.ask_dir()
-                if p:
-                    try:
-                        self.message = t("update.installed", count=self.es_prepare.install_update(self.data, Path(p)))
-                    except PipelineError as e:
-                        self.message = str(e)
         elif key == "renderer":
             c["renderer"] = cyc(RENDERERS, c["renderer"])
         elif key == "restore":
-            lang = c["language"]
+            keep = {k: v for k, v in c.items() if k in ("language", "app_update_last", "app_update_info", "app_update_skipped", "app_update_shown")}
             c.update(self.es_main.CONFIG_DEFAULTS)
-            c["language"] = lang
+            c.update(keep)
             host.set_confirm(self.confirm_mode())
         self.es_main.save_config(self.data, c)
 
     def set_iso(self, p: Path):
         from es_chd import ChdError
         from es_cso import CsoError
-        from es_pipeline import GAME_ID, Iso9660, PipelineError, parse_sfo
+        from es_pipeline import Iso9660, PipelineError, parse_sfo
         self.iso = p
+        self.upd_edition = self.upd_src = None      # an update chosen for the previous image no longer applies
+        self.upd_text = ""
+        self.iso_edition = es_edition.DEFAULT
         self.dirty = True        # the dialog's own redraws cleared it: the result must be drawn on return
         try:
             iso = Iso9660(p)
@@ -769,11 +1029,51 @@ class Ui:
                 self.iso_status = ("err", t("welcome.not_psp") if "ISO9660" in msg else t("welcome.unreadable", error=msg))
             return
         did, title = sfo.get("DISC_ID", "?"), sfo.get("TITLE", "?")
-        if did != GAME_ID:
+        if did not in es_edition.DISC_IDS:
             self.iso_status = ("err", t("welcome.wrong_region", title=title, id=did))
+        elif es_edition.identify(sfo) is None or not es_edition.identify(sfo).supported:
+            try:
+                es_edition.require_supported(sfo)
+            except es_edition.EditionError as e:
+                self.iso_status = ("err", str(e))
         else:
             self.iso_status = ("ok", t("welcome.ok", title=title, id=did) + "  -  " + p.name)
+            self.iso_edition = es_edition.identify(sfo).key
             self.sel["setup"] = 2
+
+    def prepare_stages(self, iso: Optional[Path]) -> list:
+        """(edition, image, update PBOOT) in the order they are prepared: an update alone, or the image's base and then
+        the update chosen with it (one progress bar, the current edition ends as the update's)."""
+        if iso is None and self.rebuild:            # round 58: the editions to rebuild, the one played last first
+            return [(k, None, None) for k in self.rebuild]
+        if iso is None and self.upd_edition:        # an update on an already prepared base
+            return [(self.upd_edition, None, self.upd_src)]
+        stages = [(self.iso_edition if iso else self.edition, iso, None)]
+        if iso and self.upd_edition:
+            stages.append((self.upd_edition, None, self.upd_src))
+        return stages
+
+    def update_of(self, base: str) -> Optional[es_edition.Edition]:
+        return next((e for e in es_edition.EDITIONS.values() if e.base == base), None)
+
+    def setup_update_ok(self) -> bool:
+        """The setup screen's update row is usable: a valid image of an edition that has an update."""
+        return self.iso_status[0] == "ok" and self.update_of(self.iso_edition) is not None
+
+    def set_setup_update(self, p: Path) -> bool:
+        """An update chosen on the setup screen, after the image: it must be this edition's. It is prepared right after the base."""
+        from es_pipeline import PipelineError
+        try:
+            pb = self.es_prepare.find_pboot(p)
+            e = self.es_prepare.update_edition(pb)
+            if e.base != self.iso_edition:
+                raise PipelineError(t("update.wrong_edition", update=e.key, edition=self.iso_edition))
+        except PipelineError as ex:
+            self.message = str(ex)
+            return False
+        self.upd_edition, self.upd_src = e.key, pb
+        self.upd_text = t("update.recognized", version=e.app_ver.lstrip("0"))
+        return True
 
 
 import struct  # noqa: E402
@@ -824,31 +1124,94 @@ class App:
         names = {"Up": "up", "Down": "down", "Left": "left", "Right": "right", "Return": "ok",
                  "KP_Enter": "ok", "space": "ok", "Escape": "back", "BackSpace": "back"}
         for ks, nm in names.items():
-            self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
+            self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm, e))
         for ks, nm in (("q", "tab_prev"), ("Q", "tab_prev"), ("e", "tab_next"), ("E", "tab_next"),
                        ("Control-Tab", "tab_next"), ("Control-Shift-Tab", "tab_prev"),
                        ("Control-ISO_Left_Tab", "tab_prev")):
-            self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm))
+            self.root.bind(f"<{ks}>", lambda e, nm=nm: self.press(nm, e))
+        self.root.bind("<Key>", lambda e: self.press("", e))      # any other key: only the keymap screen waiting for one wants it
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         import es_pad
         self.pad = es_pad.Pad(ui.kit)
         self.set_confirm(ui.confirm_mode())
+        self.auto_started = False
         if ui.es_prepare_ready():
             ui.screen = "play"
+            note = ui.es_main.update_notice(ui.data, ui.cfg)      # the old 1.02 mix: say it once, on the launcher
+            ui.message = note or ""
+            news = es_appupdate.opens_launcher(ui.cfg, ui.program_version())     # a new version known from an earlier check: say it once
+            if news:
+                ui.cfg["app_update_shown"] = es_appupdate.pending(ui.cfg, ui.program_version())["version"]
+                ui.es_main.save_config(ui.data, ui.cfg)
+                if not note:
+                    ui.screen = "appupdate"
+            if ui.es_main.startup_action(True, back_to_launcher=bool(note), app_update=news) == "game":      # ready: open the game itself (round 50)
+                self.root.after(0, self.launch_auto)
         else:
             try:
                 src = ui.discover_sources()
             except Exception:                  # noqa: BLE001  looking around must never stop the launcher
                 src = None
-            if src == "data":                  # the disc is already extracted here: no image, no extraction
+            if src in ("data", "rebuild"):     # the disc is already extracted here: no image, no extraction
                 self.root.after(50, lambda: self.start_prepare(None))
+        self.after_update_start()
         self.tick()
         if self.pad.available:
             self.pad_tick()
 
-    def press(self, k: str):
+    def after_update_start(self):
+        """Round 52: delete what the last update left behind, then look for a new version in a thread (silent on any error)."""
+        ui = self.ui
+        own = Path(os.environ["APPIMAGE"]).name if os.environ.get("APPIMAGE") else None
+        try:
+            es_appupdate.cleanup_old(es_portable_app_dir(), own)
+        except Exception:                      # noqa: BLE001
+            pass
+        if not es_appupdate.enabled(ui.cfg) or not es_appupdate.package_suffix() and not os.environ.get(es_appupdate.API_ENV):
+            return
+        cfg, cur = dict(ui.cfg), ui.program_version()
+
+        def work():
+            info = es_appupdate.check(cfg, cur, log=lambda s: print(s, file=sys.stderr))
+            self.q.put(("au_info", (cfg.get("app_update_last"), cfg.get("app_update_info"), info)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def start_app_update(self):
+        """The player's click: download (progress, cancel on Back), check the sha256, swap the files, start the new program."""
+        ui = self.ui
+        info = es_appupdate.pending(ui.cfg, ui.program_version())
+        if not info or not es_appupdate.can_apply() or not info.get("url"):
+            return
+        ui.progress, ui.step, ui.message, ui.cancel_flag = 0.0, "appupdate", "", False
+        ui.goto("loading")
+        appdir = es_portable_app_dir()
+        appimage = os.environ.get("APPIMAGE")
+
+        import es_texpack
+
+        def work():
+            try:
+                self.q.put(("au_done", es_appupdate.apply(info, appdir, appimage, lambda f: self.q.put(("p", f)), lambda: ui.cancel_flag)))
+            except es_texpack.Cancelled:
+                self.q.put(("au_fail", t("appupdate.cancelled")))
+            except Exception as e:             # noqa: BLE001
+                self.q.put(("au_fail", t("appupdate.failed", error=str(e))))
+        self.thread = threading.Thread(target=work, daemon=True)
+        self.thread.start()
+
+    def press(self, k: str, ev=None):
         """A key (keyboard or pad): act now and redraw at once (idle callbacks coalesce a burst
         into one frame), not at the next timer tick."""
+        if ev is not None and self.ui.screen == "keymap" and self.ui.km_capture:
+            if ev.keysym == "Escape":
+                self.ui.km_capture = False
+            else:
+                self.ui.km_got(es_keymap.from_tk(ev.keysym, ev.char))
+            self.ui.dirty = True
+            self.root.after_idle(self.redraw)
+            return
+        if not k:
+            return
         self.ui.key(k, self)
         self.ui.dirty = True       # a system dialog inside key() may have redrawn (and cleared it) meanwhile
         self.root.after_idle(self.redraw)
@@ -916,7 +1279,8 @@ class App:
             title=t("welcome.browse"), filetypes=[("ISO / CHD / CSO", "*.iso *.ISO *.chd *.CHD *.cso *.CSO"), ("*", "*")]))
 
     def ask_dir(self):
-        return self._modal(lambda: self.fd.askdirectory(title=t("options.update")))
+        return self._modal(lambda: self.fd.askopenfilename(
+            title=t("welcome.update_dialog"), filetypes=[("PBOOT.PBP", "*.PBP *.pbp"), ("*", "*")]))
 
     def quit(self):
         if self.ui.running and self.ui.running.poll() is None:
@@ -926,17 +1290,25 @@ class App:
     def start_prepare(self, iso: Optional[Path]):
         ui = self.ui
         ui.progress, ui.step, ui.message, ui.cancel_flag = 0.0, "verify", "", False
+        stages = ui.prepare_stages(iso)
+        ui.prep_edition = ui.rebuild[0] if ui.rebuild and iso is None else stages[-1][0]
         ui.goto("loading")
-        prep = ui.es_prepare.Preparer(
-            ui.es_prepare.PrepareOptions(iso=iso, data_dir=ui.data, kit_dir=ui.kit, jobs=ui.jobs),
-            log=lambda s: None,
-            progress=lambda f, s: self.q.put(("p", f)),
-            step=lambda s: self.q.put(("s", s)),
-            cancelled=lambda: ui.cancel_flag)
+        n = len(stages)
+
+        def prepper(i, ed, img, upd):
+            return ui.es_prepare.Preparer(
+                ui.es_prepare.PrepareOptions(iso=img, data_dir=es_edition.edition_dir(ui.data, ed), kit_dir=ui.kit, jobs=ui.jobs,
+                                             edition=ed, update_src=upd, root=ui.data),
+                log=lambda s: None,
+                progress=lambda f, s: self.q.put(("p", (i + f) / n)),
+                step=lambda s: self.q.put(("s", s)),
+                cancelled=lambda: ui.cancel_flag)
+        preps = [prepper(i, *st) for i, st in enumerate(stages)]
 
         def work():
             try:
-                prep.run()
+                for pr in preps:
+                    pr.run()
                 self.q.put(("done", None))
             except Exception as e:                 # noqa: BLE001
                 self.q.put(("fail", str(e)))
@@ -946,8 +1318,9 @@ class App:
     def start_texpack(self):
         ui = self.ui
         import es_texpack
-        prep = ui.es_prepare.Preparer(ui.es_prepare.PrepareOptions(iso=Path("."), data_dir=ui.data, kit_dir=ui.kit))
-        job = es_texpack.Job(ui.data, prep.game_exe(), ui.cfg,
+        prep = ui.es_prepare.Preparer(ui.es_prepare.PrepareOptions(iso=Path("."), data_dir=ui.edata(), kit_dir=ui.kit,
+                                                                     edition=ui.edition, root=ui.data))
+        job = es_texpack.Job(ui.data, prep.game_exe(), ui.cfg, edition=ui.edition,
                              progress=lambda f: self.q.put(("tp", f)), step=lambda s: self.q.put(("ts", s)),
                              cancelled=lambda: ui.cancel_flag)
 
@@ -964,16 +1337,25 @@ class App:
         self.thread = threading.Thread(target=work, daemon=True)
         self.thread.start()
 
+    def launch_auto(self):
+        self.auto_started = True
+        self.launch()
+        if not self.ui.running:                # it did not start (not prepared after all): the launcher as before
+            self.auto_started = False
+
     def launch(self):
         ui = self.ui
-        prep = ui.es_prepare.Preparer(ui.es_prepare.PrepareOptions(iso=Path("."), data_dir=ui.data, kit_dir=ui.kit))
+        prep = ui.es_prepare.Preparer(ui.es_prepare.PrepareOptions(iso=Path("."), data_dir=ui.edata(), kit_dir=ui.kit,
+                                                                     edition=ui.edition, root=ui.data))
         if not prep.is_prepared():
             ui.message = t("main.game_missing")
             return
-        cmd, env = ui.es_main.game_command(prep.game_exe(), ui.data, ui.cfg)
+        ui.es_main.remember_edition(ui.data, ui.cfg, ui.edition)
+        cmd, env = ui.es_main.game_command(prep.game_exe(), ui.data, ui.cfg, edition=ui.edition)
+        env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the game's options dialog offers "Restart the game" (76) and "Open the launcher" (75)
         self.crashes_before = set(ui.es_main.crash_reports(ui.data))
         self.game_started = time.time()
-        ui.running = ui.es_main.spawn_game(cmd, env, ui.data)
+        ui.running = ui.es_main.spawn_game(cmd, env, ui.data, cfg=ui.cfg)
         ui.message = ""
         # Out of the way while the game runs (it may be full screen); tick() brings
         # the launcher back, focused, when the game process ends.
@@ -1004,9 +1386,23 @@ class App:
                 elif kind == "done":
                     ui.message = ""
                     ui.goto("invite" if ui.invite_wanted() else "play")
+                    ui.finish_prepare()          # after goto, which clears the message
+                elif kind == "au_info":
+                    last, cached, info = v
+                    ui.es_main.reload_config(ui.data, ui.cfg)
+                    ui.cfg.update(app_update_last=last, app_update_info=cached)
+                    ui.es_main.save_config(ui.data, ui.cfg)
+                elif kind == "au_done":
+                    es_appupdate.restart(v)
+                    self.quit()
+                    return
+                elif kind == "au_fail":
+                    ui.goto("play")
+                    ui.message = v
                 elif kind == "fail":
                     cancelled = ui.cancel_flag
                     ui.message = t("prepare.cancelled") if cancelled else t("prepare.failed", error=v)
+                    ui.rebuild = []
                     ui.goto("setup")
                     ui.iso_status = ("err" if not cancelled else "", ui.message)
                 ui.dirty = True
@@ -1014,9 +1410,21 @@ class App:
             pass
         if ui.running and ui.running.poll() is not None:
             code = ui.running.returncode
-            ui.es_main.finish_game(ui.running)
+            ui.es_main.finish_game(ui.running, wait=False)
             ui.running = None
-            ui.message = t("main.game_ended", code=code) if code else ""
+            # the game's options dialog (SELECT on the title) writes launcher.json: take it before any save_config of ours
+            ui.es_main.reload_config(ui.data, ui.cfg)
+            act = ui.es_main.after_game(code, self.auto_started)
+            if act == "restart":               # the same command again (launch() re-reads the options just saved), the window stays hidden
+                self.launch()
+                if ui.running:
+                    self.root.after(60, self.tick)
+                    return
+            self.auto_started = False
+            ui.message = t("main.game_ended", code=code) if act == "launcher_error" else ""
+            if act == "quit" and not self.has_report():
+                self.quit()
+                return
             ui.dirty = True
             self.pad.rearm()                   # held while the game had the pad: must be released first
             self.bring_back()
@@ -1030,6 +1438,12 @@ class App:
         # transition, relaxed on idle screens (a key press redraws on its own).
         working = ui.screen == "loading" or (ui.screen == "texpack" and ui.tp_state == "working")
         self.root.after(8 if working else 16 if ui.prev_img is not None else 60, self.tick)
+
+    def has_report(self):
+        """A crash report or a renderer report from the run that just ended: the launcher stays to show it."""
+        ui = self.ui
+        new = [p for p in ui.es_main.crash_reports(ui.data) if p not in getattr(self, "crashes_before", set())]
+        return bool(new) or bool(ui.es_main.renderer_report(ui.data, getattr(self, "game_started", 0.0)))
 
     def check_crash(self, code):
         """A new report after the game ended: offer to open the folder, copy it or open an issue.
@@ -1199,6 +1613,11 @@ def offer_migration(data: Path) -> None:
         root.destroy()
 
 
+def es_portable_app_dir() -> Path:
+    import es_portable
+    return es_portable.app_dir()
+
+
 def run_gui(data: Path, kit: Path, jobs: int) -> int:
     try:
         offer_migration(data)
@@ -1223,7 +1642,7 @@ def shots(out: Path, data: Path, kit: Path, langs=None, confirm=None) -> None:
         ui.progress, ui.step = 0.42, "recomp"
         ui.message = ""
         sfx = '-' + confirm if confirm else ''
-        for name in ("setup", "loading", "play", "options", "texpack", "invite"):
+        for name in ("setup", "loading", "play", "options", "texpack", "invite", "appupdate"):
             ui.screen = name
             ui.prev_img = None
             if name == "options":

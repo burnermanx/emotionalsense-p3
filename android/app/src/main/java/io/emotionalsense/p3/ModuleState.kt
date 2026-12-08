@@ -20,7 +20,6 @@ enum class ReadinessState {
 object ModuleState {
     const val MODULE_SCHEMA_VERSION = 1
     private const val STATE_FILE = "module_state.json"
-    private const val SO_NAME = "libemotionalsense_game.so"
 
     data class PersistedState(
         val schemaVersion: Int = MODULE_SCHEMA_VERSION,
@@ -60,11 +59,8 @@ object ModuleState {
         val sha256: String
     )
 
-    @Volatile
-    private var cachedInstalledHash: CachedSoHash? = null
-
-    @Volatile
-    private var cachedPreparedHash: CachedSoHash? = null
+    /** by library path: the installed and the prepared ones are different files, and so are the editions' */
+    private val hashCache = java.util.concurrent.ConcurrentHashMap<String, CachedSoHash>()
 
     val currentKitStamp: String
         get() = BuildConfig.KIT_VERSION_STAMP
@@ -74,10 +70,12 @@ object ModuleState {
         return if (tail.length > 8) tail.take(8) else tail
     }
 
-    fun stateFile(context: Context): File = File(context.filesDir, STATE_FILE)
+    /** One state per edition, next to its data (kr100: the files folder, as before the editions). */
+    fun stateFile(context: Context, edition: String = Edition.DEFAULT): File =
+        File(Edition.dir(context.filesDir, edition), STATE_FILE)
 
-    fun load(context: Context): PersistedState {
-        val f = stateFile(context)
+    fun load(context: Context, edition: String = Edition.DEFAULT): PersistedState {
+        val f = stateFile(context, edition)
         if (!f.isFile) return PersistedState()
         return try {
             val j = JSONObject(f.readText())
@@ -95,7 +93,7 @@ object ModuleState {
         }
     }
 
-    fun save(context: Context, state: PersistedState) {
+    fun save(context: Context, state: PersistedState, edition: String = Edition.DEFAULT) {
         val j = JSONObject()
             .put("schemaVersion", state.schemaVersion)
             .put("preparedKitStamp", state.preparedKitStamp)
@@ -104,7 +102,7 @@ object ModuleState {
             .put("installedKitStamp", state.installedKitStamp)
             .put("installedSoSha256", state.installedSoSha256)
             .put("installedVersionCode", state.installedVersionCode)
-        stateFile(context).writeText(j.toString(2))
+        stateFile(context, edition).apply { parentFile?.mkdirs() }.writeText(j.toString(2))
     }
 
     fun sha256File(file: File): String {
@@ -120,21 +118,16 @@ object ModuleState {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun sha256FileCached(file: File, isInstalled: Boolean): String {
+    private fun sha256FileCached(file: File): String {
         val len = file.length()
         val mtime = file.lastModified()
         val path = file.absolutePath
-        val cached = if (isInstalled) cachedInstalledHash else cachedPreparedHash
-        if (cached != null && cached.path == path && cached.length == len && cached.lastModified == mtime) {
+        val cached = hashCache[path]
+        if (cached != null && cached.length == len && cached.lastModified == mtime) {
             return cached.sha256
         }
         val hash = sha256File(file)
-        val entry = CachedSoHash(path, len, mtime, hash)
-        if (isInstalled) {
-            cachedInstalledHash = entry
-        } else {
-            cachedPreparedHash = entry
-        }
+        hashCache[path] = CachedSoHash(path, len, mtime, hash)
         return hash
     }
 
@@ -163,13 +156,14 @@ object ModuleState {
         }
     }
 
-    fun getSystemModuleInfo(context: Context): Pair<Boolean, SystemModuleInfo?> {
+    /** (package installed, the edition's library in it). One package carries the library of every prepared edition. */
+    fun getSystemModuleInfo(context: Context, edition: String = Edition.DEFAULT): Pair<Boolean, SystemModuleInfo?> {
         val pkg = getPackageInfo(context) ?: return false to null
         val appInfo = pkg.applicationInfo ?: return true to null
-        val soFile = File(appInfo.nativeLibraryDir, SO_NAME)
+        val soFile = File(appInfo.nativeLibraryDir, Edition.soName(edition))
         if (!soFile.isFile) return true to null
         val sha = try {
-            sha256FileCached(soFile, isInstalled = true)
+            sha256FileCached(soFile)
         } catch (_: Throwable) {
             ""
         }
@@ -180,79 +174,90 @@ object ModuleState {
         )
     }
 
-    fun recordPrepared(context: Context, soFile: File, soSha256: String): PersistedState {
-        val prev = load(context)
-        val (_, sysMod) = getSystemModuleInfo(context)
-        val sysVc = sysMod?.versionCode ?: 0L
+    fun recordPrepared(context: Context, soFile: File, soSha256: String, edition: String = Edition.DEFAULT): PersistedState {
+        val prev = load(context, edition)
+        val sysVc = packageVersionCodeOrZero(context)
         val nextVc = maxOf(
             prev.preparedVersionCode + 1L,
             prev.installedVersionCode + 1L,
             sysVc + 1L,
             1L
         )
-        cachedPreparedHash = CachedSoHash(
-            path = soFile.absolutePath,
-            length = soFile.length(),
-            lastModified = soFile.lastModified(),
-            sha256 = soSha256
-        )
+        hashCache[soFile.absolutePath] = CachedSoHash(soFile.absolutePath, soFile.length(), soFile.lastModified(), soSha256)
         val updated = prev.copy(
             schemaVersion = MODULE_SCHEMA_VERSION,
             preparedKitStamp = currentKitStamp,
             preparedSoSha256 = soSha256,
             preparedVersionCode = nextVc
         )
-        save(context, updated)
+        save(context, updated, edition)
         return updated
     }
 
+    /** The editions whose library is built; they all go into the one module package. */
+    fun builtEditions(context: Context): List<String> =
+        Edition.ALL.map { it.key }.filter { RecompPipeline.getBuiltGameSo(context, it).isFile }
+
+    private fun packageVersionCodeOrZero(context: Context): Long =
+        getPackageInfo(context)?.let { packageVersionCode(it) } ?: 0L
+
+    /** The version code of the package to install now: above the installed one when any library in it changes. */
     fun nextInstallVersionCode(context: Context): Long {
-        val state = load(context)
-        val (_, sysMod) = getSystemModuleInfo(context)
-        val sysVc = sysMod?.versionCode ?: 0L
-        val builtSo = RecompPipeline.getBuiltGameSo(context)
-        val preparedSha = if (state.preparedSoSha256.isNotEmpty()) {
-            state.preparedSoSha256
-        } else if (builtSo.isFile) {
-            sha256FileCached(builtSo, isInstalled = false)
-        } else {
-            ""
+        val sysVc = packageVersionCodeOrZero(context)
+        var changes = false
+        var want = 1L
+        for (key in builtEditions(context)) {
+            val state = load(context, key)
+            val sysMod = getSystemModuleInfo(context, key).second
+            val preparedSha = state.preparedSoSha256.ifEmpty { sha256FileCached(RecompPipeline.getBuiltGameSo(context, key)) }
+            if (sysMod == null || sysMod.soSha256 != preparedSha) changes = true
+            want = maxOf(want, state.preparedVersionCode)
         }
-        val minUpgrade = if (sysMod != null && sysMod.soSha256 != preparedSha) sysVc + 1L else sysVc
-        return maxOf(state.preparedVersionCode, minUpgrade, 1L)
+        return maxOf(want, if (changes) sysVc + 1L else sysVc, 1L)
     }
 
-    fun recordInstalled(context: Context, fallbackVersionCode: Long = 0L): PersistedState {
-        val prev = load(context)
-        cachedInstalledHash = null
-        val (_, sysMod) = getSystemModuleInfo(context)
-        val builtSo = RecompPipeline.getBuiltGameSo(context)
-        val builtSha = if (builtSo.isFile) sha256FileCached(builtSo, isInstalled = false) else prev.preparedSoSha256
-        val installedSha = sysMod?.soSha256?.ifEmpty { builtSha } ?: builtSha
-        val installedVc = sysMod?.versionCode ?: maxOf(fallbackVersionCode, prev.preparedVersionCode, 1L)
-        val kitStamp = if (prev.preparedKitStamp.isNotEmpty()) prev.preparedKitStamp else currentKitStamp
-        val updated = prev.copy(
-            schemaVersion = MODULE_SCHEMA_VERSION,
-            installedKitStamp = kitStamp,
-            installedSoSha256 = installedSha,
-            installedVersionCode = installedVc
-        )
-        save(context, updated)
-        return updated
+    /** After an install: every built edition now has its library in the package. */
+    fun recordInstalled(context: Context, fallbackVersionCode: Long = 0L) {
+        for (key in builtEditions(context)) {
+            val prev = load(context, key)
+            val sysMod = getSystemModuleInfo(context, key).second
+            val builtSha = sha256FileCached(RecompPipeline.getBuiltGameSo(context, key))
+            val installedSha = sysMod?.soSha256?.ifEmpty { builtSha } ?: builtSha
+            val installedVc = sysMod?.versionCode ?: maxOf(fallbackVersionCode, prev.preparedVersionCode, 1L)
+            val kitStamp = if (prev.preparedKitStamp.isNotEmpty()) prev.preparedKitStamp else currentKitStamp
+            save(context, prev.copy(
+                schemaVersion = MODULE_SCHEMA_VERSION,
+                installedKitStamp = kitStamp,
+                installedSoSha256 = installedSha,
+                installedVersionCode = installedVc
+            ), key)
+        }
     }
 
-    fun evaluate(context: Context): StatusSnapshot {
-        val state = load(context)
+    /** The edition's data is there to build from: its extracted disc, or (an update) its base's disc and its own installed files. */
+    fun sourceReady(context: Context, edition: String): Boolean {
+        val e = Edition.get(edition) ?: return false
+        return if (e.isUpdate) {
+            UpdateInstaller.baseReady(context.filesDir, e) &&
+                File(UpdateInstaller.installedDir(Edition.dir(context.filesDir, edition), e.discId), "PBOOT.PBP").isFile
+        } else IsoExtractor.isDiscReady(context.filesDir, edition)
+    }
+
+    /** The editions that were prepared (a library is built): what the picker offers. */
+    fun preparedEditions(context: Context): List<String> = builtEditions(context)
+
+    fun evaluate(context: Context, edition: String = Edition.DEFAULT): StatusSnapshot {
+        val state = load(context, edition)
         val stamp = currentKitStamp
-        val discReady = IsoExtractor.isDiscReady(context.filesDir)
-        val builtSo = RecompPipeline.getBuiltGameSo(context)
+        val discReady = sourceReady(context, edition)
+        val builtSo = RecompPipeline.getBuiltGameSo(context, edition)
         val builtExists = builtSo.isFile
-        val (pkgPresent, sysMod) = getSystemModuleInfo(context)
+        val (pkgPresent, sysMod) = getSystemModuleInfo(context, edition)
 
         val preparedSha = when {
             !builtExists -> ""
             state.preparedSoSha256.isNotEmpty() -> state.preparedSoSha256
-            else -> sha256FileCached(builtSo, isInstalled = false)
+            else -> sha256FileCached(builtSo)
         }
 
         val targetVc = maxOf(
@@ -263,8 +268,8 @@ object ModuleState {
 
         val readiness = when {
             !discReady -> ReadinessState.NEEDS_ISO
-            !builtExists && !pkgPresent -> ReadinessState.NEEDS_PREPARE_FIRST
-            !builtExists && pkgPresent -> ReadinessState.NEEDS_REPREPARE_LAUNCHER_UPDATED
+            !builtExists && sysMod == null -> ReadinessState.NEEDS_PREPARE_FIRST
+            !builtExists -> ReadinessState.NEEDS_REPREPARE_LAUNCHER_UPDATED
             state.preparedKitStamp != stamp -> ReadinessState.NEEDS_REPREPARE_LAUNCHER_UPDATED
             sysMod == null || sysMod.soSha256.isEmpty() || sysMod.soSha256 != preparedSha ->
                 ReadinessState.NEEDS_INSTALL

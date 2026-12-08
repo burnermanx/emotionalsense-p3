@@ -276,3 +276,77 @@ class CompressedPackTest(unittest.TestCase):
             with mock.patch.object(T.subprocess, "run", return_value=bad):
                 with self.assertRaises(T.TexPackError):
                     T.compress_pack(Path(d), Path("/x/game"))
+
+
+class SharedPackTest(unittest.TestCase):
+    """Round 51d: one pack for every edition; the dump runs with the game of the edition the player has."""
+
+    def test_glyph_keys_are_the_union_of_every_edition(self):
+        with tempfile.TemporaryDirectory() as d:
+            data = Path(d)
+            (data / "editions" / "jp").mkdir(parents=True)
+            (data / "editions" / "us200").mkdir()
+            (data / "glyph_keys.txt").write_text("00000000000000a1\n")
+            (data / "editions" / "jp" / "glyph_keys.txt").write_text("00000000000000b1\n00000000000000a1\n")
+            (data / "editions" / "us200" / "glyph_keys.txt").write_text("00000000000000c1\n")
+            self.assertEqual(T.glyph_keys(data), {"00000000000000a1", "00000000000000b1", "00000000000000c1"})
+            self.assertEqual(T.glyph_keys(data / "nothing"), set())
+
+    def test_pack_paths_are_the_root_for_any_edition(self):
+        with tempfile.TemporaryDirectory() as d:
+            data = Path(d)
+            (data / "textures").mkdir()
+            (data / "textures" / T.COMPLETE_MARKER).write_text("{}")
+            env = T.pack_env(data, {"texpack": "on"})                        # the root is what every caller passes
+            self.assertEqual(env["EMOTIONALSENSE_TEX_PACK"], str(data / "textures"))
+            self.assertEqual(env["EMOTIONALSENSE_TEX_QUEUE"], str(data / "texqueue"))
+
+    def test_scratch_layout_per_edition(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "data"
+            for key in ("jp", "kr100"):
+                e = T.es_edition.edition_dir(root, key)
+                (e / "disc").mkdir(parents=True)
+                (e / "module").mkdir()
+                (e / "ms" / "PSP" / "SAVEDATA" / "X").mkdir(parents=True)
+                (e / "ms" / "PSP" / "SAVEDATA" / "X" / "SD.BIN").write_bytes(b"s")
+            (root / "editions" / "jp" / "disc_lba.txt").write_text("x")
+            s = T.scratch_data(root, Path(d) / "s1", edition="jp")
+            e = s / "editions" / "jp"
+            self.assertTrue((e / "disc").is_symlink() and (e / "module").is_symlink())
+            self.assertTrue((e / "ms" / "PSP" / "SAVEDATA" / "X" / "SD.BIN").is_file())   # a copy, not a link
+            self.assertEqual((e / "disc_lba.txt").read_text(), "x")
+            # an update edition: no disc of its own, the base's goes where the host looks; PBOOT/DATA ride in its ms
+            u = root / "editions" / "kr102"
+            (u / "module").mkdir(parents=True)
+            (u / "ms" / "PSP" / "GAME" / "ULKS46236").mkdir(parents=True)
+            (u / "ms" / "PSP" / "GAME" / "ULKS46236" / "DATA.TPA").write_bytes(b"d")
+            s = T.scratch_data(root, Path(d) / "s2", ms=T.EMPTY, edition="kr102")
+            self.assertTrue((s / "disc").is_symlink())                       # kr100's disc: the scratch root itself
+            self.assertTrue((s / "editions" / "kr102" / "ms" / "PSP" / "GAME" / "ULKS46236" / "DATA.TPA").is_file())
+            self.assertFalse(any((s / "editions" / "kr102" / "ms" / "PSP" / "SAVEDATA").glob("*")))
+
+    def test_route_variant_and_poke_pointer(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(T, "routes_dir", return_value=Path(d)):
+            (Path(d) / "menu.script").write_text("")
+            (Path(d) / "menu_us200.script").write_text("")
+            (Path(d) / "r.poke").write_text("*0xC8B30+0*+0xC*+0x7FC:0x42C80000\n")
+            self.assertEqual(T.route_script("menu", "us200").name, "menu_us200.script")
+            self.assertEqual(T.route_script("menu", "jp").name, "menu.script")
+            self.assertEqual(T.route_poke("r", "kr100"), "*0xC8B30+0*+0xC*+0x7FC:0x42C80000")
+            self.assertEqual(T.route_poke("r", "jp"), "*0xCA72C+0*+0xC*+0x7FC:0x42C80000")
+            self.assertEqual(T.route_poke("none", "jp"), "")
+
+    def test_app_ptr_matches_the_edition_tables(self):
+        import re
+        for key, ptr in T.APP_PTR.items():
+            h = Path(__file__).resolve().parents[2] / "game" / "editions" / (key + ".h")
+            m = re.search(r"#define ES_APP_PTR\s+0x([0-9A-Fa-f]+)u", h.read_text())
+            self.assertEqual(int(m.group(1), 16), ptr, key)
+
+    def test_build_textures_cli_reaches_the_prepared_check(self):
+        """`--build-textures` on a folder with nothing prepared answers "not ready" (it used to die on a missing import)."""
+        import es_main
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(es_main, "t", lambda k, **kw: k):
+            a = type("A", (), {"edition": "jp"})()
+            self.assertEqual(es_main._build_textures(Path(d), Path(d), {}, a), 2)

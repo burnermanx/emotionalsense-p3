@@ -6,19 +6,48 @@ set -eu
 # The game prints nothing by default; every check below reads its log.
 export EMOTIONALSENSE_LOG=1
 root=$(cd "$(dirname "$0")/.." && pwd)
-game=${EMOTIONALSENSE_GAME:-"$root/build/game/EmotionalSense-P3-game"}
+# ES_CHECK_EDITION=kr100 (default) | kr102 | us100 | us101 | us200 | jp: which edition's routes run. The updates (kr102, us101; round 51)
+# are prepared by the launcher (es_main.py --update), so their game is <folder>/game/EmotionalSense-P3-game, their ms/ holds the
+# PBOOT.PBP and DATA.TPA, and their disc is the base edition's (ES_DISC_EDITION in the table): the scratch copy links that one too. kr100 is the data folder itself (work/data or
+# ES_CHECK_DATA); another edition lives in <ES_CHECK_DATA>/editions/<key> (the layout es_dev.py --edition writes) and its host is
+# built for it (game/editions/<key>.h): EMOTIONALSENSE_GAME defaults to the build es_dev.py leaves in that folder. Every KR
+# address a route uses (the .data/.bss ones in pokes and polls, the scene machine pointer) is moved to the edition's with the
+# table: tbl reads a name from it, da shifts a KR .data/.bss address (one shift for all of them in each edition).
+ed=${ES_CHECK_EDITION:-kr100}
+table="$root/game/editions/$ed.h"
+[ -f "$table" ] || { echo "no edition table $table" >&2; exit 1; }
+tbl() { sed -n "s/^#define $1[[:space:]][[:space:]]*\(0x[0-9A-Fa-f]*\)u\{0,1\}\([^0-9A-Fa-f].*\)\{0,1\}$/\1/p" "$table" | head -1; }
+DS=$(( $(tbl ES_PLAY_MODE_BYTE) - 0x130E5C ))     # 0 in kr100
+da() { printf '0x%X' $(( $1 + DS )); }
+dp() { printf '0x%08X' $(( $1 + DS )); }           # the same, as the poll lines print it
 data=${ES_CHECK_DATA:-"$root/work/data"}   # read-only source: linked/copied below, never run against
+if [ "$ed" = kr100 ]; then src=$data; sub=""; else src="$data/editions/$ed"; sub="/editions/$ed"; fi
+base=$(sed -n 's/^#define ES_DISC_EDITION "\([a-z0-9]*\)".*/\1/p' "$table" | head -1)   # an update: the edition whose disc it uses
+if [ -n "$base" ]; then dev=$src/game; else dev=$src/build/game; fi
+game=${EMOTIONALSENSE_GAME:-$( [ "$ed" = kr100 ] && echo "$root/build/game/EmotionalSense-P3-game" || echo "$dev/EmotionalSense-P3-game" )}
+edir() { echo "$1$sub"; }    # the folder the game uses inside a data directory made by mkdata
 
 # The game rewrites SD.BIN while it runs, so the routes must never see the real
 # save: the read-only parts are linked, ms/ is copied to a scratch directory.
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT INT TERM
-ln -s "$data/disc" "$tmp/disc"
-ln -s "$data/module" "$tmp/module"
-cp -a "$data/ms" "$tmp/ms"
-# ES_CHECK_UPDATE=<DATA.TPA of the 1.02 update>: run every route with the update
-# overlay active (the scene word moves with it, so the poll below is "scene").
-if [ -n "${ES_CHECK_UPDATE:-}" ]; then mkdir "$tmp/update"; cp "$ES_CHECK_UPDATE" "$tmp/update/DATA.TPA"; fi
+wrap=$(mktemp -d)
+trap 'rm -rf "$tmp" "$wrap"' EXIT INT TERM
+mkdata() {   # <dir>: disc and module linked, ms copied (and the disc's LBAs), the way the game reads an edition folder
+    case $(mkdir -p "$1" && cd "$1" && pwd -P) in */work/data) echo "refusing to run on work/data" >&2; return 1 ;; esac
+    e=$(edir "$1"); mkdir -p "$e"
+    ln -s "$src/disc" "$e/disc"; ln -s "$src/module" "$e/module"; cp -a "$src/ms" "$e/ms"
+    if [ -f "$src/disc_lba.txt" ]; then cp "$src/disc_lba.txt" "$e/disc_lba.txt"; fi
+    if [ -n "$base" ]; then   # an update: the base edition's disc (and its LBAs) next to it, where the host looks (psp_io_set_disc_root)
+        if [ "$base" = kr100 ]; then bs=$data; bd=$1; else bs=$data/editions/$base; bd=$1/editions/$base; fi
+        mkdir -p "$bd"; ln -s "$bs/disc" "$bd/disc"
+        if [ -f "$bs/disc_lba.txt" ]; then cp "$bs/disc_lba.txt" "$bd/disc_lba.txt"; fi
+    fi
+}
+if [ "$ed" != kr100 ]; then   # every call gets --edition; --data stays the root that holds editions/<key>
+    printf '#!/bin/sh\nLD_LIBRARY_PATH="%s:${LD_LIBRARY_PATH:-}" exec "%s" --edition %s "$@"\n' "$(dirname "$game")" "$game" "$ed" > "$wrap/game"; chmod +x "$wrap/game"; game="$wrap/game"
+fi
+mkdata "$tmp"
+echo "edition $ed: game $game, data $src"
 # Guard: the directory the game runs on must be the scratch copy, never work/data.
 case $(cd "$tmp" && pwd -P) in */work/data) echo "refusing to run on work/data" >&2; exit 1 ;; esac
 
@@ -73,7 +102,7 @@ check "$root/scripts/lounge.script" 1900 9
 # fills, never presses CROSS (the Fever button) and forces the game's own auto-fever
 # flag (F+0x148) to 0, so only the host's Respect mode can start the Fever. The poll
 # is the Fever-running byte (F+0x13B) through the scene machine, no heap address.
-J='*0xC8B30+0*+0xC*'
+J="*$(tbl ES_APP_PTR)+0*+0xC*"
 fever_pokes="${J}+0x7FC:0x42C80000,${J}+0x560*+0x10:0x7f:1,${J}+0x564*+0x148:0:1"
 check_fever() {   # mode expectation(1 = Fever must start, 0 = must not)
     log=$(mktemp)
@@ -109,6 +138,96 @@ check_exit() {
 }
 check_exit
 
+# --- The options dialog (round 50): SELECT on the title opens it, RIGHT twice makes the button symbols Xbox (live) and writes
+# <root>/launcher.json, SELECT closes it (R/L change the tab: Video, Controls, Game rules; round 55). The title must stay (no exit dialog, nothing leaked to the game) and the title's
+# version line must be the CMake project() version without a trailing ".0".
+check_options() {
+    log=$(mktemp)
+    rm -f "$tmp/launcher.json"
+    printf '400:2000:5\n600:0001:6\n680:0020:5\n700:0200:5\n720:0040:5\n735:0020:5\n750:0020:5\n770:0200:5\n790:0020:5\n810:0100:5\n850:0001:6\n' > "$wrap/options.script"
+    rc=0
+    EMOTIONALSENSE_BUTTONS=auto EMOTIONALSENSE_SCRIPT="@$wrap/options.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames 900 --renderer null >"$log" 2>&1 || rc=$?
+    ok=1
+    [ "$rc" = 0 ] || ok=0
+    [ "$(grep -c 'options: dialog opened' "$log")" = 1 ] || ok=0
+    [ "$(grep -c 'options: dialog closed' "$log")" = 1 ] || ok=0
+    grep -q 'options: button_style = xbox (live, saved)' "$log" || ok=0
+    grep -q '"button_style": "xbox"' "$tmp/launcher.json" || ok=0
+    # one option on each of three tabs (round 55): R/L switch tabs, each tab's first rows are the launcher's (OPTION_TABS)
+    grep -q 'options: scale = native' "$log" || ok=0
+    grep -q 'options: speed = original' "$log" || ok=0
+    grep -q '"scale": "native"' "$tmp/launcher.json" || ok=0
+    grep -q '"speed": "original"' "$tmp/launcher.json" || ok=0
+    [ "$(grep -c 'options: tab 2' "$log")" = 2 ] || ok=0
+    [ "$(grep -c 'options: tab 3' "$log")" = 1 ] || ok=0
+    grep -q 'exit: confirmation opened' "$log" && ok=0
+    grep -q 'title: left' "$log" && ok=0
+    want=$(sed -n 's/^project(emotionalsense VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt" | sed 's/\.0$//')
+    grep -q "^version on the title: $want\$" "$log" || ok=0
+    if [ "$ok" != 1 ]; then echo "FAIL: options dialog (rc=$rc, version '$want')" >&2; grep -E 'options:|title:|version on|exit:' "$log" | tail -8 >&2; rm -f "$log"; return 1; fi
+    rm -f "$log" "$tmp/launcher.json"
+    echo "OK: options dialog: SELECT opens, Xbox symbols written to launcher.json, SELECT closes, the title stays"
+}
+check_options
+
+# --- The keyboard map in the options dialog (round 53): UP on the first row wraps to "Keyboard", confirm opens the list, confirm on "Up"
+# waits for a key; EMOTIONALSENSE_TEST_CAPTURE_KEY presses K then (the window hands it over, nothing reaches the game); the map is applied and
+# written to launcher.json as "keymap". Then confirm on "Restore default" (DOWN 16 times is too many frames: UP once wraps to it) writes it empty.
+check_keymap() {
+    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
+    log=$(mktemp)
+    rm -f "$tmp/launcher.json"
+    printf '400:%s:5\n600:0001:6\n640:0200:5\n680:0010:5\n720:%s:5\n780:%s:50\n900:0010:5\n940:%s:5\n' "$k" "$k" "$k" "$k" > "$wrap/keymap.script"
+    rc=0
+    EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_TEST_CAPTURE_KEY=k EMOTIONALSENSE_SCRIPT="@$wrap/keymap.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames 1100 --renderer null >"$log" 2>&1 || rc=$?
+    ok=1
+    [ "$rc" = 0 ] || ok=0
+    grep -q "options: keyboard list opened" "$log" || ok=0
+    grep -q "options: keymap = 'up=k' (saved)" "$log" || ok=0
+    grep -q "options: keymap = '' (saved)" "$log" || ok=0
+    grep -q '"keymap": ""' "$tmp/launcher.json" || ok=0
+    # confirm stayed down 50 frames after the capture ended (round 53b): one capture only, the held key does not reopen it
+    [ "$(grep -c 'options: keymap = .up=k. (saved)' "$log")" = 1 ] || ok=0
+    if [ "$ok" != 1 ]; then echo "FAIL: keyboard map in the options dialog (rc=$rc)" >&2; grep -E 'options:|title:' "$log" | tail -8 >&2; rm -f "$log"; return 1; fi
+    rm -f "$log" "$tmp/launcher.json"
+    echo "OK: options dialog: the Keyboard list captured K for Up, saved keymap, Restore default cleared it"
+}
+check_keymap
+
+# --- "Open the launcher" (round 50): the last row of the options dialog, shown when a launcher started the game
+# (EMOTIONALSENSE_LAUNCHER_BACK=1), leaves with the exit code 75 (launcher/es_main.py GAME_EXIT_OPEN_LAUNCHER).
+check_launcher_back() {
+    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi   # the confirm key of the edition
+    printf '400:2000:5\n600:0001:6\n680:0010:5\n720:%s:5\n' "$k" > "$wrap/back.script"
+    rc=0
+    EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$wrap/back.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames 900 --renderer null >/dev/null 2>&1 || rc=$?
+    rm -f "$tmp/launcher.json"
+    [ "$rc" = 75 ] || { echo "FAIL: options dialog, Open the launcher (exit code $rc, expected 75)" >&2; return 1; }
+    echo "OK: options dialog: Open the launcher leaves with exit code 75"
+}
+check_launcher_back
+
+# --- "Restart the game" (round 59): the row above "Open the launcher"; OK opens the yes/no box (No by default), LEFT picks Yes, OK
+# leaves with the exit code 76 (GAME_EXIT_RESTART). Without the launcher variable the row is not there (no 76).
+check_restart() {
+    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
+    printf '400:2000:5\n600:0001:6\n680:0010:5\n700:0010:5\n720:%s:5\n760:0080:5\n790:%s:5\n' "$k" "$k" > "$wrap/restart.script"
+    rc=0
+    EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$wrap/restart.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames 1000 --renderer null >/dev/null 2>&1 || rc=$?
+    [ "$rc" = 76 ] || { echo "FAIL: options dialog, Restart the game (exit code $rc, expected 76)" >&2; return 1; }
+    rc=0
+    EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$wrap/restart.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames 1000 --renderer null >/dev/null 2>&1 || rc=$?
+    rm -f "$tmp/launcher.json"
+    [ "$rc" != 76 ] && [ "$rc" != 75 ] || { echo "FAIL: options dialog shows Restart the game without a launcher (exit code $rc)" >&2; return 1; }
+    echo "OK: options dialog: Restart the game leaves with exit code 76, and is absent without the launcher"
+}
+check_restart
+
 # --- RecompLauncher pad hint (RL1): `auto` starts from RECOMPLAUNCHER_PAD before a controller is seen; a named
 # style wins over it; no hint = the PlayStation default. The first "buttons: style" line of a short run tells.
 check_pad_hint() {   # hint option expected-style(1 playstation, 2 xbox)
@@ -136,8 +255,7 @@ check_pad_hint bogus auto 1
 #   score_low, respect:   N == round(1000000 * W / (100 * C)) in exact integers
 check_score() {   # name route mode expectation(max|formula|original) pokes
     log=$(mktemp); sdata=$(mktemp -d)
-    ln -s "$data/disc" "$sdata/disc"; ln -s "$data/module" "$sdata/module"; cp -a "$data/ms" "$sdata/ms"
-    case $(cd "$sdata" && pwd -P) in */work/data) echo "refusing to run on work/data" >&2; return 1 ;; esac
+    mkdata "$sdata" || return 1
     EMOTIONALSENSE_SCORE=$3 EMOTIONALSENSE_POKE="$5" \
     EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_SCRIPT="@$root/scripts/$2.script" EMOTIONALSENSE_POLL=scene \
         SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
@@ -149,7 +267,7 @@ check_score() {   # name route mode expectation(max|formula|original) pokes
     w=$(printf '%s' "$line" | sed -n 's/.*weights \([0-9]*\) \/ .*/\1/p')
     c=$(printf '%s' "$line" | sed -n 's/.*\/ \([0-9]*\) notes.*/\1/p')
     shown=$(grep -c 'score: result shows Respect' "$log" || true)
-    [ -f "$sdata/es_scores.json" ] && grep -q ": $n" "$sdata/es_scores.json" || ok=0
+    [ -f "$(edir "$sdata")/es_scores.json" ] && grep -q ": $n" "$(edir "$sdata")/es_scores.json" || ok=0
     case $4 in
         max)      [ "$n" = 1000000 ] && [ "$shown" = 1 ] || ok=0 ;;
         formula)  [ -n "$w" ] && [ "$c" -gt 0 ] && [ "$n" = $(( (w * 10000 + c / 2) / c )) ] && [ "$shown" = 1 ] || ok=0 ;;
@@ -167,8 +285,7 @@ check_score "low formula" score_low respect formula "$life"
 # --- Respect speed (SP, round 35). A fresh copy of the save per run (the list remembers the last song).
 fresh_data() {   # prints a new data dir (disc/module linked, ms copied), the caller removes it
     d=$(mktemp -d)
-    ln -s "$data/disc" "$d/disc"; ln -s "$data/module" "$d/module"; cp -a "$data/ms" "$d/ms"
-    case $(cd "$d" && pwd -P) in */work/data) echo "refusing to run on work/data" >&2; return 1 ;; esac
+    mkdata "$d" || return 1
     echo "$d"
 }
 # Buttons: 18 L, 20 R, 40 R and 3 R from the start speed S (read from the log: the save in use may hold any speed): L stops at 1.0,
@@ -222,10 +339,11 @@ check_effector
 # R and L (and LT / RT) during the song, in each of the five styles: the first five presses (R L R R L) give S+1 S S+1 S+2 S+1.
 # LT / RT: 4T and 6T are L / R (two more steps); with triggers_2t=stick they are the analog stick in 3.2T and 4.2T (no step).
 # 6.2T too: exactly 5 (LT/RT are the stick, never a step; 14 runs measured in round 36c, none with a sixth).
+rt() { if [ -f "$root/scripts/$1_$ed.script" ]; then echo "$root/scripts/$1_$ed.script"; else echo "$root/scripts/$1.script"; fi; }   # the edition's variant of a route, if it has one
 check_speed_play() {   # style
     log=$(mktemp); sdata=$(fresh_data)
     EMOTIONALSENSE_SPEED=respect EMOTIONALSENSE_POKE="${J}+0x7FC:0x42C80000" EMOTIONALSENSE_CONFIRM=circle \
-    EMOTIONALSENSE_SCRIPT="@$root/scripts/speed_play_$1.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+    EMOTIONALSENSE_SCRIPT="@$(rt speed_play_$1)" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$sdata" --frames 3300 --renderer null >/dev/null 2>"$log" || true
     s=$(tenths_of "$log"); ok=1; [ -n "$s" ] || ok=0
     want="up -> $(fmt_t $((s + 1))) down -> $(fmt_t "$s") up -> $(fmt_t $((s + 1))) up -> $(fmt_t $((s + 2))) down -> $(fmt_t $((s + 1)))"
@@ -234,7 +352,7 @@ check_speed_play() {   # style
     n=$(grep -c 'speed: \(up\|down\) ->' "$log" || true)
     case $1 in 4t|6t) [ "$n" = 7 ] || ok=0 ;; 32t|42t) [ "$n" = 5 ] || ok=0 ;; *) [ "$n" = 5 ] || ok=0 ;; esac
     last=$(grep -o 'speed: \(up\|down\) -> [0-9]*\.[0-9]' "$log" | tail -1 | sed 's/.*-> //; s/\.//')
-    saved=$(sed -n 's/.*"tenths": \([0-9]*\).*/\1/p' "$sdata/es_speed.json" 2>/dev/null | head -1)
+    saved=$(sed -n 's/.*"tenths": \([0-9]*\).*/\1/p' "$(edir "$sdata")/es_speed.json" 2>/dev/null | head -1)
     [ -n "$saved" ] && [ "$saved" = "$last" ] || ok=0    # the value of the last step is the shared one (list, pause, effector, next song)
     rm -rf "$log" "$sdata"
     [ "$ok" = 1 ] || { echo "FAIL: speed in play, $1 (wanted: $want; got: $got; $n steps, saved ${saved:-none} / last ${last:-none})" >&2; return 1; }
@@ -252,25 +370,24 @@ for m in 4t 6t 32t 42t 62t; do check_speed_play $m; done
 # song, nothing played). Every measure runs on a copy of that, with the Respect speed set by es_speed.json
 # (2.5) and the Original speed byte poked to 2.5 (index 5). Rebuilt on every run, never stored in the repository.
 make_speed_base() {   # builds $tmp/speedbase/ms once
-    [ -d "$tmp/speedbase/ms" ] && return 0
-    mkdir -p "$tmp/speedbase/ms"
-    ln -s "$data/disc" "$tmp/speedbase/disc"; ln -s "$data/module" "$tmp/speedbase/module"
+    [ -d "$(edir "$tmp/speedbase")/ms" ] && return 0
+    mkdata "$tmp/speedbase" && rm -rf "$(edir "$tmp/speedbase")/ms" && mkdir -p "$(edir "$tmp/speedbase")/ms"
     EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_SCRIPT="@$root/scripts/dump/profile.script" \
     EMOTIONALSENSE_CLOCK=virtual EMOTIONALSENSE_UNCAP=1 SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$tmp/speedbase" --frames 2700 --renderer null >/dev/null 2>&1 || true
-    ls "$tmp"/speedbase/ms/PSP/SAVEDATA/*/SD.BIN >/dev/null 2>&1 || { echo "FAIL: the profile route did not create a save (scripts/dump/profile.script)" >&2; return 1; }
+    ls "$(edir "$tmp/speedbase")"/ms/PSP/SAVEDATA/*/SD.BIN >/dev/null 2>&1 || { echo "FAIL: the profile route did not create a save (scripts/dump/profile.script)" >&2; return 1; }
 }
 speed_data() {   # prints a new data dir: disc/module linked, the fresh save copied, Respect speed 2.5
     d=$(mktemp -d)
-    ln -s "$data/disc" "$d/disc"; ln -s "$data/module" "$d/module"; cp -a "$tmp/speedbase/ms" "$d/ms"
-    printf '{\n "version": 1,\n "tenths": 25\n}\n' > "$d/es_speed.json"
-    case $(cd "$d" && pwd -P) in */work/data) echo "refusing to run on work/data" >&2; return 1 ;; esac
+    mkdata "$d" || return 1
+    rm -rf "$(edir "$d")/ms"; cp -a "$(edir "$tmp/speedbase")/ms" "$(edir "$d")/ms"
+    printf '{\n "version": 1,\n "tenths": 25\n}\n' > "$(edir "$d")/es_speed.json"
     echo "$d"
 }
 measure_song() {   # script mode -> prints "px_per_vblank tempo"
     sdata=$(speed_data); log=$(mktemp); shots=$(mktemp -d)
     pokes="${J}+0x7FC:0x42C80000"
-    [ "$2" = original ] && pokes="$pokes,0x130E62:5:1"    # the game's own speed index: 2.5
+    [ "$2" = original ] && pokes="$pokes,$(da 0x130E62):5:1"    # the game's own speed index: 2.5
     export EMOTIONALSENSE_SPEED=$2 EMOTIONALSENSE_POKE="$pokes" EMOTIONALSENSE_CONFIRM=circle \
            EMOTIONALSENSE_CLOCK=virtual EMOTIONALSENSE_UNCAP=1 SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy
     EMOTIONALSENSE_SCRIPT="@$root/scripts/$1.script" EMOTIONALSENSE_POLL=scene \
@@ -323,17 +440,17 @@ fi
 check_mission() {
     log=$(mktemp); sdata=$(fresh_data)
     EMOTIONALSENSE_FEVER=respect EMOTIONALSENSE_SCORE=respect EMOTIONALSENSE_SPEED=respect \
-    EMOTIONALSENSE_POKE="$fever_pokes" EMOTIONALSENSE_POLL="${J}+0x564*+0x13A:b,${J}+0x564*+0x13B:b,0x130E5C:b" \
+    EMOTIONALSENSE_POKE="$fever_pokes" EMOTIONALSENSE_POLL="${J}+0x564*+0x13A:b,${J}+0x564*+0x13B:b,$(da 0x130E5C):b" \
     EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_SCRIPT="@$root/scripts/mission_fever.script" \
         SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$sdata" --frames 5000 --renderer null >/dev/null 2>"$log" || true
     ok=1
-    grep -q '0x00130E5C = 0x00000002' "$log" || ok=0                       # the play mode byte says MISSION
-    full=$(grep '= 0x00000001' "$log" | grep -v '0x00130E5C' | head -1 | sed 's/poll\[\([0-9]*\)\].*/\1/')
-    run=$(grep '= 0x00000001' "$log" | grep -v '0x00130E5C' | sed -n 2p | sed 's/poll\[\([0-9]*\)\].*/\1/')
+    grep -q "$(dp 0x130E5C) = 0x00000002" "$log" || ok=0                       # the play mode byte says MISSION
+    full=$(grep '= 0x00000001' "$log" | grep -v "$(dp 0x130E5C)" | head -1 | sed 's/poll\[\([0-9]*\)\].*/\1/')
+    run=$(grep '= 0x00000001' "$log" | grep -v "$(dp 0x130E5C)" | sed -n 2p | sed 's/poll\[\([0-9]*\)\].*/\1/')
     [ -n "$full" ] && [ -n "$run" ] && [ $((run - full)) -ge 10 ] || ok=0 # gauge full, the Fever waited for CROSS
     ! grep -q 'speed: song start' "$log" || ok=0
-    [ ! -f "$sdata/es_scores.json" ] || ok=0
+    [ ! -f "$(edir "$sdata")/es_scores.json" ] || ok=0
     if [ "$ok" != 1 ]; then echo "FAIL: mission is Original (full=$full run=$run)" >&2; grep -E 'poll\[|speed:|score:' "$log" | head -12 >&2; rm -rf "$log" "$sdata"; return 1; fi
     rm -rf "$log" "$sdata"
     echo "OK: mission with Respect options: Fever waited for CROSS (gauge full at vblank $full, started $run), game's speed, no record"
@@ -345,11 +462,11 @@ check_mission
 # triggers_2t=stick must beat lr by far (lr: LT/RT are L/R, the speed buttons). In 4T a trigger is L/R whatever the option says.
 check_style_byte() {
     log=$(mktemp); sdata=$(fresh_data)
-    EMOTIONALSENSE_POLL="scene,0x130E5D:b" EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_SCRIPT="@$root/scripts/mode_62t.script" \
+    EMOTIONALSENSE_POLL="scene,$(da 0x130E5D):b" EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_SCRIPT="@$root/scripts/mode_62t.script" \
         SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy "$game" --data "$sdata" --frames 2000 --renderer null >/dev/null 2>"$log" || true
-    ok=1; grep -q '0x00130E5D = 0x00000004' "$log" || ok=0
+    ok=1; grep -q "$(dp 0x130E5D) = 0x00000004" "$log" || ok=0
     s3=$(grep '0x0805E874 = 0x00000003' "$log" | head -1 | sed 's/poll\[\([0-9]*\)\].*/\1/')
-    sb=$(grep '0x00130E5D = 0x00000004' "$log" | head -1 | sed 's/poll\[\([0-9]*\)\].*/\1/')
+    sb=$(grep "$(dp 0x130E5D) = 0x00000004" "$log" | head -1 | sed 's/poll\[\([0-9]*\)\].*/\1/')
     [ -n "$s3" ] && [ -n "$sb" ] && [ "$sb" -le "$s3" ] || ok=0
     rm -rf "$log" "$sdata"
     if [ "$ok" != 1 ]; then echo "FAIL: style byte 0x130E5D in 6.2T" >&2; return 1; fi
@@ -407,7 +524,7 @@ check_unlock_notices() {
     prof=$(printf '0x%X' $(( ((300 << 11) | (1 << 4)) ^ 0xC34F931B )))
     d1=$(fresh_data); d2=$(fresh_data); d3=$(fresh_data); l1=$(mktemp); l2=$(mktemp); l3=$(mktemp)
     run_notices() {   # datadir log env
-        env $3 EMOTIONALSENSE_TRACE_MSG=1 EMOTIONALSENSE_POKE="<0x130EAC:$prof,${J}+0x7FC:0x42C80000,${J}+0x560*+0x10:0x7f:1" \
+        env $3 EMOTIONALSENSE_TRACE_MSG=1 EMOTIONALSENSE_POKE="<$(da 0x130EAC):$prof,${J}+0x7FC:0x42C80000,${J}+0x560*+0x10:0x7f:1" \
         EMOTIONALSENSE_POLL=scene EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_SCRIPT="@$root/scripts/unlock_notices.script" \
             SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy "$game" --data "$1" --frames 9800 --renderer null >/dev/null 2>"$2" || true
     }
@@ -424,7 +541,7 @@ check_unlock_notices() {
     grep -q "msg: .* id=0x12 .* shown" "$l1" || ok=0                         # the special mission is not unlocked by us
     grep -q 'poll\[[0-9]*\]: 0x0805E874 = 0x0000000A' "$l1" || ok=0         # still goes through the level-up scene
     grep 'poll\[' "$l1" | grep -A1 '0x0805E874 = 0x0000000A' | grep -q '0x0805E874 = 0x00000002' || ok=0   # and back to the list
-    sd1=$(md5sum "$d1"/ms/PSP/SAVEDATA/*/SD.BIN | cut -d' ' -f1); sd2=$(md5sum "$d2"/ms/PSP/SAVEDATA/*/SD.BIN | cut -d' ' -f1)
+    sd1=$(md5sum "$(edir "$d1")"/ms/PSP/SAVEDATA/*/SD.BIN | cut -d' ' -f1); sd2=$(md5sum "$(edir "$d2")"/ms/PSP/SAVEDATA/*/SD.BIN | cut -d' ' -f1)
     [ "$sd1" = "$sd2" ] || ok=0
     if [ "$ok" != 1 ]; then echo "FAIL: unlock notices (SD.BIN $sd1 / $sd2)" >&2; grep -h 'msg:' "$l1" "$l2" "$l3" >&2; rm -rf "$d1" "$d2" "$d3" "$l1" "$l2" "$l3"; return 1; fi
     rm -rf "$d1" "$d2" "$d3" "$l1" "$l2" "$l3"
@@ -443,14 +560,14 @@ check_first_play_notice() {
     d1=$(fresh_data); d2=$(fresh_data); d3=$(fresh_data); d4=$(fresh_data); l1=$(mktemp); l2=$(mktemp); l3=$(mktemp); l4=$(mktemp)
     allm=$(printf '0x%X' $(( 0x3FFFFFFF ^ 0x9D321C55 )))
     run_first() {   # datadir log extra-poke env
-        env $4 EMOTIONALSENSE_TRACE_MSG=1 EMOTIONALSENSE_POKE="0x1392AB:3:1,<0x13195E:0xB07F:2,$3${J}+0x7FC:0x42C80000,${J}+0x560*+0x10:0x7f:1" \
+        env $4 EMOTIONALSENSE_TRACE_MSG=1 EMOTIONALSENSE_POKE="$(da 0x1392AB):3:1,<$(da 0x13195E):0xB07F:2,$3${J}+0x7FC:0x42C80000,${J}+0x560*+0x10:0x7f:1" \
         EMOTIONALSENSE_POLL=scene EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_SCRIPT="@$root/scripts/unlock_notices.script" \
             SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy "$game" --data "$1" --frames 9800 --renderer null >/dev/null 2>"$2" || true
     }
     run_first "$d1" "$l1" "" EMOTIONALSENSE_UNLOCK=1 &
     run_first "$d2" "$l2" "" EMOTIONALSENSE_SHOW_NOTICES=1 &
     run_first "$d3" "$l3" "" EMOTIONALSENSE_UNLOCK=0 &
-    run_first "$d4" "$l4" "<0x134A30:$allm," EMOTIONALSENSE_UNLOCK=1 &
+    run_first "$d4" "$l4" "<$(da 0x134A30):$allm," EMOTIONALSENSE_UNLOCK=1 &
     wait
     ok=1
     grep -q "msg: .* id=0x16 .* skipped" "$l1" || ok=0
@@ -459,7 +576,7 @@ check_first_play_notice() {
     grep -q "msg: .* id=0x12 .* shown" "$l1" || ok=0               # a locked mission unlocked by this song: the notice stays
     ! grep -q "msg: .* id=0x12 " "$l4" || ok=0                     # every mission already unlocked: the game raises no notice
     grep 'poll\[' "$l1" | grep -A1 '0x0805E874 = 0x0000000A' | grep -q '0x0805E874 = 0x00000002' || ok=0
-    sd1=$(md5sum "$d1"/ms/PSP/SAVEDATA/*/SD.BIN | cut -d' ' -f1); sd2=$(md5sum "$d2"/ms/PSP/SAVEDATA/*/SD.BIN | cut -d' ' -f1)
+    sd1=$(md5sum "$(edir "$d1")"/ms/PSP/SAVEDATA/*/SD.BIN | cut -d' ' -f1); sd2=$(md5sum "$(edir "$d2")"/ms/PSP/SAVEDATA/*/SD.BIN | cut -d' ' -f1)
     [ "$sd1" = "$sd2" ] || ok=0
     if [ "$ok" != 1 ]; then echo "FAIL: first-play pattern notice (SD.BIN $sd1 / $sd2)" >&2; grep -h 'msg:' "$l1" "$l2" "$l3" "$l4" >&2; rm -rf "$d1" "$d2" "$d3" "$d4" "$l1" "$l2" "$l3" "$l4"; return 1; fi
     rm -rf "$d1" "$d2" "$d3" "$d4" "$l1" "$l2" "$l3" "$l4"
@@ -469,6 +586,7 @@ check_first_play_notice
 
 # --- B: button style. The PLAY MODE SELECT footer (No / Yes) is repainted: Xbox letters are green (A) and red (B); the PlayStation
 # footer has no such colours. Needs PIL and Vulkan (skipped otherwise).
+# The glyph rules are the edition's (game/editions/<key>_glyphs.inc, round 48b), so the check runs in every supported edition.
 if python3 -c "import PIL" 2>/dev/null && [ "${ES_CHECK_NO_VULKAN:-0}" != 1 ]; then
     footer_colors() {   # style -> "green red" pixel counts of the footer, 480x272 capture at vblank 1000 of the modes route
         sdata=$(fresh_data); shots=$(mktemp -d)

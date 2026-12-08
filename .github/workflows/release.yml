@@ -88,6 +88,8 @@ jobs:
           mkdir -p out
           curl -fsSL -o "out/pspdecrypt-source-${PSPDECRYPT_REV%${PSPDECRYPT_REV#???????}}.tar.gz" \
             "https://github.com/John-K/pspdecrypt/archive/${PSPDECRYPT_REV}.tar.gz"
+          # the same patch the binaries are built with (GPL-3.0 corresponding source = the archive + this file)
+          cp packaging/pspdecrypt-pboot-seed.patch "out/pspdecrypt-pboot-seed.patch"
 
       - name: Release notes from CHANGELOG.md
         run: |
@@ -172,6 +174,7 @@ jobs:
           set -eu
           git clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
           git -C tools-src/pspdecrypt checkout -q "$PSPDECRYPT_REV"
+          git -C tools-src/pspdecrypt apply "$GITHUB_WORKSPACE/packaging/pspdecrypt-pboot-seed.patch"
           # libcrypto and libz are linked statically so the program runs on any distro;
           # this link-line edit is the only change to the pinned source
           sed -i 's/-lz -lcrypto/-Wl,-Bstatic -lz -lcrypto -Wl,-Bdynamic -ldl -lpthread/' tools-src/pspdecrypt/Makefile
@@ -307,6 +310,7 @@ jobs:
           set -eu
           git clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
           git -C tools-src/pspdecrypt checkout -q "$PSPDECRYPT_REV"
+          git -C tools-src/pspdecrypt apply "$GITHUB_WORKSPACE/packaging/pspdecrypt-pboot-seed.patch"
           sed -i 's/-lz -lcrypto/-static -lz -lcrypto -lws2_32 -lcrypt32/' tools-src/pspdecrypt/Makefile
           if [ "${{ matrix.target }}" = windows-arm64 ]; then CC=clang; CXX=clang++; else CC=gcc; CXX=g++; fi
           make -C tools-src/pspdecrypt -j4 CC=$CC CXX=$CXX
@@ -517,7 +521,7 @@ jobs:
         run: |
           set -eu
           mkdir -p release
-          cp parts/source/*.tar.gz release/
+          cp parts/source/*.tar.gz parts/source/*.patch release/
           for t in linux-x86_64 linux-aarch64 windows-x86_64 windows-arm64 android-arm64; do
             cp parts/$t/EmotionalSense-P3-* release/
           done
@@ -528,8 +532,10 @@ jobs:
           # the source tarball is named ...-source.tar.gz (never "-src": RecompLauncher must not take it for a game package)
           test "$(ls release/emotionalsense-*-source.tar.gz | wc -l)" = 1
           test "$(ls release/*-src.tar.gz 2>/dev/null | wc -l)" = 0
+          test "$(ls release/*.patch | wc -l)" = 1   # the pspdecrypt patch (GPL corresponding source)
           python3 scripts/release_guard.py release/*
-          (cd release && sha256sum * > SHA256SUMS)
+          # SHA256SUMS: the program's update checker installs a package only if its sha256 is listed here (launcher/es_appupdate.py)
+          (cd release && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
           cat release/SHA256SUMS
       - name: Draft release
         env:

@@ -492,7 +492,7 @@ in one side (the plain 1x1, 4x4, 64x8 fills) into black. Study and numbers: [`te
 
 The packages contain only the code
 (`texpack/`, `scripts/dump/`); the pack is always built on the player's machine and `release_guard` refuses
-`textures/`, `textures-dump/` and `texqueue/`. Packs made by hand (`<data>/textures/` or `texture_pack` in
+`textures/`, `textures-dump/` (and `textures-dump-<edition>/`) and `texqueue/`. Packs made by hand (`<data>/textures/` or `texture_pack` in
 `launcher.json`) work normally. What it does: it walks the game along the routes in
 `scripts/dump/` (menus, option, lounge, all five FreeStyle lists, studio, gameplay in each style, the
 result screens) on a scratch copy of the data -- with a throwaway profile registered in the scratch when
@@ -500,12 +500,41 @@ the player has no save yet (`scripts/dump/profile.script`) -- merges the dumps a
 `texpack/make_tex_pack.py` (profile `avideo4`, or for Maximum the **default profile**, which treats each texture class with its own
 method (worked out on the player's machine by `texpack/classify_textures.py` from the dump and kept in `<data>/tex_classes.txt`; no list of the game's keys ships; an optional `<data>/tex_class_overrides.txt` holds the player's own exceptions)):
 
+**One pack for every edition (round 51d).** `<data>/textures` and `<data>/texqueue` sit in the data root whatever the edition (the
+game of an edition runs on `<data>/editions/<key>`, but the launcher hands it the pack with `EMOTIONALSENSE_TEX_PACK` and
+`EMOTIONALSENSE_TEX_QUEUE`), and a key is the hash of the texture's bytes, so a texture two editions share is one file. The dump is
+made with the game of the edition the player has (the one on screen, or the last played; `--build-textures --edition <key>`): the
+scratch folder is laid out like the player's (`--data <scratch> --edition <key>`, an update edition with its base's disc linked where
+the host looks for it), every route is `scripts/dump/<route>.script` or, where it does not reach the right screen in that edition,
+`<route>_<edition>.script`, and a route's `.poke` holds KR 1.00's scene machine pointer, which the launcher swaps for the edition's
+(`es_texpack.APP_PTR`, checked against `game/editions/*.h` by a test). A pack made with one edition is used by all: what another
+edition draws that the pack lacks goes to the queue and is upscaled later like any new texture. The button-rule textures stay PNG in
+every edition (`glyph_keys.txt` of each edition's folder; the union is passed to the converter, `EMOTIONALSENSE_KEEP_PNG`, because
+each edition's rules have their own keys). The dump of a non-KR edition is `textures-dump-<edition>/`.
+
 **Growing cache.** With the pack on, the game runs with `EMOTIONALSENSE_TEX_QUEUE=<data>/texqueue`: every
 texture it uses that has no file in the pack (and none in the queue yet) is written there once, by the same
 rule as the dump (seen in three batches, outside VRAM video, so text and counters stay out). The Options row
 then reads "On (N new, press to process)"; processing (`--build-textures` does the same when the pack exists)
 upscales the queue with the pack's own model (the same classes and methods for Maximum) into the pack and empties it, and the next run loads
 them from disk. Until then the game uses `--tex-upscale` (Lanczos) or the original. Nothing leaves the machine.
+
+**Growing while you play (round 56).** With the option `texpack_auto` on (default; `--texpack-auto on|off`, `EMOTIONALSENSE_TEXPACK_AUTO`, the
+Textures tab), the launcher (window and `--run`, which RecompLauncher uses) starts `es_texpack.AutoUpscaler` beside the game: a low priority
+thread (nice 19, BELOW_NORMAL on Windows, `realesrgan-ncnn-vulkan` with `-j 1:1:1 -t 128` started the same way) that 30 s after the game starts, and then
+every 30 s, takes up to 8 files of `texqueue/` that the game finished writing (3 s old), upscales them into `<data>/texstage`, compresses them
+there (BC7, `compress_pack(folder=)`), renames them into `textures/` (an atomic rename: the game never sees half a file) and rewrites
+`textures/.added` (a counter). It never removes the pack's `.es-complete`, never downloads (no tools on disk or a pack made with Maximum: it does
+nothing and says so in the log), stops after three failed batches in a row, and when the game ends the batch in hand finishes (`--run`; the window
+lets it finish in the background) and what is left stays queued. The game checks `.added` at every scene change that is not a song (`pack_check_added`
+in `render_vulkan.c`), reads the directory only then, and adds the names it did not know to the load tasks (`tex pack: +N new files`, same workers,
+same `EMOTIONALSENSE_TEX_PACK_MAX` budget). Why a second list: the first scan's `g_pj[]` is sorted and `pack_want` searches it without the
+lock, so it is never changed after the scan; the new names go to `g_pa[]` (512), appended by the render thread only and published with a release
+store of its count, read by the workers under `g_pack_m` and by `pack_want` with an acquire load of the count. A texture the GPU already holds
+with the original art is replaced the next time it is looked up (the cache entry made from the original art is not a hit for a pack texture),
+that is the next frame that uses it, and inside a song `pack_lookup` still holds a file that became ready in the same scene until the next one.
+On Android nothing runs during the game; when the player comes back to the launcher with the option on (`texpack_auto` preference, a checkbox in
+the Textures card) and a queue, the same job as "Montar pacote" processes it in the foreground service.
 
 Maximum (`dat2`) per class:
 
@@ -540,6 +569,26 @@ anything from the game.
 `texpack/make_tex_pack.py <dump> <pack> --profile dat2` keeps the older single-model
 mode. The software renderer ignores packs; the pack's decoded size is capped by
 `EMOTIONALSENSE_TEX_PACK_MAX` (default 1024 MiB).
+
+## Editions
+
+The host is built for one edition of the game: every guest address and struct offset it uses is in `game/editions/<key>.h`
+(`kr100`, `us100` and `us200` are filled), the `--wrap` list of the link is made from that table (`-DES_EDITION=<key>`; the kit manifest
+lists the wraps of every filled table and `es_build.build_game(edition=...)` compiles with that edition's header and wraps; the Android
+
+**Incremental build stamp (round 59).** `es_build.build_game` keeps `<obj>.o.sha` = hash(source, command line, headers). The header part is one hash of every `.h`/`.inc` under the kit's `runtime/` (`psprecomp/src`, `psprecomp/include`, `game/`, `game/editions`), the generated C folder and `generated/version.h` (rewritten from the manifest first), for the runtime, the game and the generated sources alike: a header that any source may include changes the memory layout or the edition addresses, so any change rebuilds all. Covered by `launcher/tests/test_build_stamp.py` (a fake compiler counts the recompiled objects).
+build script takes `--edition`), and the data of the edition lives in the data folder (`kr100`) or in `<data>/editions/<key>/`.
+A table also says which face button the game confirms with (`ES_NATIVE_CONFIRM_CROSS`: circle in KR, cross in the US builds) and the
+edition's disc layout for the anti-copy check is in `<edition folder>/disc_lba.txt` (`docs/anti-copy.md`). The launcher recognises the edition from the `PARAM.SFO` and the
+decrypted module (`launcher/es_edition.py`). Details, the address tables and the study behind them: `docs/editions.md`.
+
+**Wrapped functions are emitted alone (round 58).** `--wrap=psp_func_<addr>` redirects only references that are *undefined* in the object, so a
+call to a wrapped function from the file that defines it went to the original and the host's wrapper never ran. `allegrexrecomp emit <elf>
+<outdir> djmax --extern <hexaddr> ...` (repeatable) writes each listed function alone in `djmax_ext_<ADDR>.c`; the numbered units keep their
+chunking (a function leaving a unit moves no other). The addresses are the `ES_FN_` lines of the edition's table: the launcher reads them from the
+kit manifest (`editions.<key>.wrap`), `es_pipeline` from `game/editions/<key>.h`, Android from `kit_manifest.json`. The list is part of the
+launcher's `launcher_stamp` (`wraps`) and of Android's `.recomp_stamp`, so a changed list or recompiler regenerates the C of a prepared edition.
+`scripts/check_wraps.py <gen> <table>...` counts, in each generated tree, the calls to a wrapped function inside its defining file (must be 0).
 
 ## How correctness is decided
 

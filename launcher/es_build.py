@@ -84,13 +84,15 @@ def _digest(*parts: bytes) -> str:
     return h.hexdigest()
 
 
-def _headers_digest(kit: Kit) -> bytes:
-    """One hash for every header the runtime sources can include (the guest
-    memory layout lives there, so a change must rebuild everything)."""
+def _headers_digest(kit: Kit, gen_dir: Path, inc_generated: Path) -> bytes:
+    """One hash for every header the sources can include: all .h/.inc under the
+    kit runtime (public and private headers, game/editions), the generated
+    headers and version.h. Any change rebuilds everything (the guest memory
+    layout and the edition tables live there)."""
     h = hashlib.sha256()
-    for d in kit.manifest["include_dirs"]:
-        base = kit.path("runtime") / d
-        for f in sorted(base.rglob("*.h")):
+    rt = kit.path("runtime")
+    for base in (rt, Path(gen_dir), Path(inc_generated)):
+        for f in sorted(p for p in base.rglob("*") if p.suffix in (".h", ".inc") and p.is_file()):
             h.update(str(f.relative_to(base)).encode())
             h.update(f.read_bytes())
     return h.digest()
@@ -117,11 +119,12 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
                progress: Callable[[float, str], None] = lambda f, s: None,
                log: Callable[[str], None] = print,
                cancelled: Callable[[], bool] = lambda: False,
-               only_runtime: bool = False, mode: str = "") -> Path:
+               only_runtime: bool = False, mode: str = "", edition: str = "kr100") -> Path:
     """Compile and link. ``gen_dir`` holds djmax_*.c. mode "selftest" (or
     only_runtime=True) builds the runtime plus a test program and needs no game;
     mode "recompiler" builds allegrexrecomp itself with the kit compiler (how the
-    release builds the Windows tool)."""
+    release builds the Windows tool). ``edition`` picks the address table (game/editions/<key>.h)
+    the host is compiled with and the functions it wraps (manifest "editions")."""
     mode = mode or ("selftest" if only_runtime else "game")
     only_runtime = mode != "game"
     m, t = kit.manifest, kit.target
@@ -135,13 +138,19 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
     inc_generated = write_version_header(kit, out_dir)
     rt = kit.path("runtime")
     defs = [f"-D{d}" for d in m["defines"]]
+    if mode == "game":
+        try:
+            wraps = m["editions"][edition]["wrap"]
+        except KeyError:
+            raise BuildError(f"this kit has no host table for the edition {edition}")
+        defs.append(f'-DES_EDITION_HEADER="editions/{edition}.h"')
     incs = ["-I" + str(rt / d) for d in m["include_dirs"]]
     incs += ["-I" + str(inc_generated), "-I" + str(Path(gen_dir))]
     if mode == "recompiler":
         incs += ["-I" + str(rt / "psprecomp" / "tools" / "allegrexrecomp")]
     incs += ["-isystem" + str(kit.path(d)) for d in t["include"]]
     base = cc + defs + incs + m["cflags"] + t.get("cflags", [])
-    hdr = _headers_digest(kit)
+    hdr = _headers_digest(kit, gen_dir, inc_generated)
     runtime_set = {rt / s for s in m["runtime_sources"]}
 
     jobsl = []
@@ -153,8 +162,7 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
         obj = obj_dir / (src.name + ".o") if src in gen else \
             obj_dir / (src.relative_to(rt).as_posix().replace("/", "_") + ".o")
         cmd = base + extra + ["-o", str(obj), "-c", str(src)]
-        stamp = _digest(src.read_bytes(), " ".join(cmd).encode(),
-                        b"" if src in gen else hdr)
+        stamp = _digest(src.read_bytes(), " ".join(cmd).encode(), hdr)
         jobsl.append((src, obj, cmd, stamp))
 
     pending = []
@@ -213,7 +221,7 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
                 a = str(find_system_lib(a[6:]))
             p = kit.path(a)
             libs.append(str(p) if p.exists() else a)
-    wrap = [t["wrap_format"] % w for w in m["wrap"]] if not only_runtime else []
+    wrap = [t["wrap_format"] % w for w in wraps] if not only_runtime else []
     exe = out_dir / ((mode if mode == "selftest" else "allegrexrecomp") + Path(t["exe"]).suffix
                      if mode != "game" else t["exe"])
     # Prebuilt resource objects (the game's Windows icon and version info).

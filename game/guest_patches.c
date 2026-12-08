@@ -3,6 +3,7 @@
  * Linked in with -Wl,--wrap=<symbol> (see CMakeLists.txt), so the generated C
  * stays untouched and can be regenerated freely. */
 
+#include "edition.h"
 #include <psprecomp/cpu.h>
 #include "psprecomp/log.h"
 #include <psprecomp/dispatch.h>
@@ -68,13 +69,13 @@ static void call_guest(uint32_t addr, uint32_t a0, uint32_t a1, uint32_t a2)
     psp_call_from_host(addr);
 }
 
-void __real_psp_func_0007F438(void);
+void ES_REAL(ES_FN_PACK_LOAD)(void);
 
-void __wrap_psp_func_0007F438(void)
+void ES_WRAP(ES_FN_PACK_LOAD)(void)
 {
     /* Escape hatch for A/B runs: the original crashes only on the pause-exit
      * path, so a straight run to gameplay can still use it. */
-    if (getenv("EMOTIONALSENSE_PACK_ORIGINAL")) { __real_psp_func_0007F438(); return; }
+    if (getenv("EMOTIONALSENSE_PACK_ORIGINAL")) { ES_REAL(ES_FN_PACK_LOAD)(); return; }
 
     static int trace = -1;
     if (trace < 0) trace = getenv("EMOTIONALSENSE_TRACE_PACK") != NULL;
@@ -97,13 +98,13 @@ void __wrap_psp_func_0007F438(void)
                     type, i, dq_size(dq));
         for (int w = 0; w < 4; w++) psp_write32(buf + 16 + (uint32_t)w * 4, it[w]);
         psp_cpu.r[PSP_REG_SP] = buf;
-        call_guest(0x000B11FCu, dq, buf, buf + 16);   /* deque::erase(out, pos) */
+        call_guest(ES_CALL_DEQUE_ERASE, dq, buf, buf + 16);   /* deque::erase(out, pos) */
         psp_cpu.r[PSP_REG_SP] = saved.r[PSP_REG_SP];
         /* Not i++: the next element has moved into slot i. */
     }
 
     psp_cpu.r[PSP_REG_SP] = buf;
-    call_guest(0x0006E1F4u, mgr, type, 0);
+    call_guest(ES_CALL_PACK_REMOVE, mgr, type, 0);
     psp_cpu = saved;
 }
 
@@ -111,18 +112,18 @@ void __wrap_psp_func_0007F438(void)
  * from the same generated unit that defines it, so --wrap cannot see it; this
  * is the same point the gdb script uses. The verdict is in a2..a5 when a1 is
  * one of the check's format strings. */
-void __real_psp_func_00061270(void);
+void ES_REAL(ES_FN_UMD_CHECK_LOG)(void);
 
-void __wrap_psp_func_00061270(void)
+void ES_WRAP(ES_FN_UMD_CHECK_LOG)(void)
 {
     psp_cpu_state saved = psp_cpu;
     uint32_t fmt = saved.r[PSP_REG_A1];
-    if (getenv("EMOTIONALSENSE_TRACE_UMD") && fmt >= 0xB9A00 && fmt < 0xB9D00)
+    if (getenv("EMOTIONALSENSE_TRACE_UMD") && fmt >= ES_UMD_FMT_LO && fmt < ES_UMD_FMT_HI)
         psp_log("umd: check vblank=%llu fmt=%x a2=%d a3=%d a4=%d a5=%d\n",
                 (unsigned long long)psp_display_vblanks(), fmt,
                 (int)saved.r[PSP_REG_A2], (int)saved.r[PSP_REG_A3],
                 (int)saved.r[PSP_REG_T0], (int)saved.r[PSP_REG_T1]);
-    __real_psp_func_00061270();
+    ES_REAL(ES_FN_UMD_CHECK_LOG)();
 }
 
 /* 0x547F0 -- player level, from the profile word at 0x130EAC. PLAY MODE
@@ -133,9 +134,9 @@ void __wrap_psp_func_00061270(void)
  *
  * The lock itself cannot be wrapped: caller and callee live in the same
  * generated file, and --wrap only catches cross-unit calls. */
-void __real_psp_func_000547F0(void);
+void ES_REAL(ES_FN_PLAYER_LEVEL)(void);
 
-void __wrap_psp_func_000547F0(void)
+void ES_WRAP(ES_FN_PLAYER_LEVEL)(void)
 {
     static int on = -1;
     uint32_t ra = psp_cpu.r[PSP_REG_RA];
@@ -143,8 +144,8 @@ void __wrap_psp_func_000547F0(void)
         const char *e = getenv("EMOTIONALSENSE_UNLOCK");
         on = !(e && !strcmp(e, "0"));
     }
-    __real_psp_func_000547F0();
-    if (on && (ra == 0x00027CBCu || ra == 0x0002D7B0u) && psp_cpu.r[PSP_REG_V0] < 5)
+    ES_REAL(ES_FN_PLAYER_LEVEL)();
+    if (on && (ra == ES_RA_LEVEL_A || ra == ES_RA_LEVEL_B) && psp_cpu.r[PSP_REG_V0] < 5)
         psp_cpu.r[PSP_REG_V0] = 5;
 }
 
@@ -166,10 +167,10 @@ void __wrap_psp_func_000547F0(void)
 static uint32_t g_song_player;
 void djmax_speed_song_start(uint32_t judge);   /* speed.c */
 
-void __real_psp_func_00077124(void);
-void __real_psp_func_0007718C(void);
+void ES_REAL(ES_FN_SOUND_START_A)(void);
+void ES_REAL(ES_FN_SOUND_START_B)(void);
 
-void __wrap_psp_func_00077124(void)
+void ES_WRAP(ES_FN_SOUND_START_A)(void)
 {
     uint32_t obj = psp_cpu.r[PSP_REG_A0];
     if (SCENE_WORD == SCENE_PLAY) { g_song_player = obj; djmax_speed_song_start(obj); }
@@ -177,16 +178,16 @@ void __wrap_psp_func_00077124(void)
         psp_log("player: start obj=%08X vb=%llu scene=%u ra=%08X\n",
                 obj, (unsigned long long)psp_display_vblanks(),
                 SCENE_WORD, psp_cpu.r[PSP_REG_RA]);
-    __real_psp_func_00077124();
+    ES_REAL(ES_FN_SOUND_START_A)();
 }
 
-void __wrap_psp_func_0007718C(void)
+void ES_WRAP(ES_FN_SOUND_START_B)(void)
 {
     if (getenv("EMOTIONALSENSE_TRACE_PLAYER"))
         psp_log("player: stop  obj=%08X vb=%llu scene=%u ra=%08X\n",
                 psp_cpu.r[PSP_REG_A0], (unsigned long long)psp_display_vblanks(),
                 SCENE_WORD, psp_cpu.r[PSP_REG_RA]);
-    __real_psp_func_0007718C();
+    ES_REAL(ES_FN_SOUND_START_B)();
 }
 
 /* 1 while the player is actively playing a song: the lanes are live and a
@@ -238,7 +239,7 @@ int djmax_fever_respect = 0;
  * from the moment the match scene (3) is entered, so nothing flips in the middle of
  * a song. The Fever, the scoring and the speed system of the host consult it: in a
  * mission all three are Original, whatever the options say. */
-#define PLAY_MODE_BYTE 0x00130E5Cu
+#define PLAY_MODE_BYTE ES_PLAY_MODE_BYTE
 static int g_mission;
 
 int djmax_mission_active(void)
@@ -270,7 +271,7 @@ void djmax_mode_tick(void) { (void)djmax_mission_active(); }
  * opened is not busy).
  *
  * EMOTIONALSENSE_TRACE_MSG=1 logs every call: vblank, message id, the call site. */
-void __real_psp_func_0000163C(void);
+void ES_REAL(ES_FN_MESSAGE)(void);
 
 static int unlock_env(const char *name)
 {
@@ -278,7 +279,7 @@ static int unlock_env(const char *name)
     return !(e && !strcmp(e, "0"));
 }
 
-void __wrap_psp_func_0000163C(void)
+void ES_WRAP(ES_FN_MESSAGE)(void)
 {
     static int trace = -1, unlock = -1, items = -1;
     if (trace < 0) {
@@ -292,11 +293,11 @@ void __wrap_psp_func_0000163C(void)
     const uint32_t ra = psp_cpu.r[PSP_REG_RA];
     int skip = 0;
     if (psp_scene_now() == 4) {
-        if (items && (ra == 0x000413A8u || ra == 0x0004321Cu || ra == 0x0004326Cu)) skip = 1;
-        if (unlock && (ra == 0x000413FCu || ra == 0x0004142Cu)) skip = 1;
+        if (items && (ra == ES_RA_ITEM_MSG_A || ra == ES_RA_ITEM_MSG_B || ra == ES_RA_ITEM_MSG_C)) skip = 1;
+        if (unlock && (ra == ES_RA_UNLOCK_MSG_A || ra == ES_RA_UNLOCK_MSG_B)) skip = 1;
         /* "You have acquired a new HD / SS pattern": the first play of a chart (the play mark of (song, style, diff 1) is 0,
          * 0x54EF4 at 0x42958) -- the pattern was already unlocked by the unlock, so there is nothing new to announce. */
-        if (unlock && (ra == 0x000430DCu || ra == 0x000430FCu)) skip = 1;
+        if (unlock && (ra == ES_RA_PATTERN_MSG_A || ra == ES_RA_PATTERN_MSG_B)) skip = 1;
     }
     if (trace)
         psp_log("msg: vb=%llu id=0x%X ra=0x%08X scene=%u %s\n", (unsigned long long)psp_display_vblanks(),
@@ -305,20 +306,20 @@ void __wrap_psp_func_0000163C(void)
     /* EMOTIONALSENSE_MSG_PROBE=<id>: the mission notice's window opens with that message id instead (reads the text of an id) */
     static long probe = -2;
     if (probe == -2) { const char *e = getenv("EMOTIONALSENSE_MSG_PROBE"); probe = e && *e ? strtol(e, NULL, 0) : -1; }
-    if (probe >= 0 && ra == 0x00043028u) psp_cpu.r[PSP_REG_A1] = (uint32_t)probe;
-    __real_psp_func_0000163C();
+    if (probe >= 0 && ra == ES_RA_MSG_PROBE) psp_cpu.r[PSP_REG_A1] = (uint32_t)probe;
+    ES_REAL(ES_FN_MESSAGE)();
 }
 
 /* 0x54EF4(table, song, style, difficulty): "this chart has a play mark" (the 2 low bits of the record's first halfword,
  * XOR 0xB07F, are not 0). The result screen (0x427B8) tests it before the song's first mark is written and opens the
  * "new pattern" window when it is 0. EMOTIONALSENSE_TRACE_MSG=1 logs the arguments and the answer. */
-void __real_psp_func_00054EF4(void);
+void ES_REAL(ES_FN_PLAY_MARK)(void);
 
-void __wrap_psp_func_00054EF4(void)
+void ES_WRAP(ES_FN_PLAY_MARK)(void)
 {
     const uint32_t a0 = psp_cpu.r[PSP_REG_A0], a1 = psp_cpu.r[PSP_REG_A1], a2 = psp_cpu.r[PSP_REG_A2], a3 = psp_cpu.r[PSP_REG_A3],
                    ra = psp_cpu.r[PSP_REG_RA];
-    __real_psp_func_00054EF4();
+    ES_REAL(ES_FN_PLAY_MARK)();
     static int trace = -1;
     if (trace < 0) trace = getenv("EMOTIONALSENSE_TRACE_MSG") != NULL;
     if (trace && psp_scene_now() == 4)
@@ -327,13 +328,13 @@ void __wrap_psp_func_00054EF4(void)
 }
 
 /* 0x55EF4 -- "the song has this pattern" (song a1 < 100, style a2... see 0x427B8); logged with TRACE_MSG. */
-void __real_psp_func_00055EF4(void);
+void ES_REAL(ES_FN_HAS_PATTERN)(void);
 
-void __wrap_psp_func_00055EF4(void)
+void ES_WRAP(ES_FN_HAS_PATTERN)(void)
 {
     const uint32_t a0 = psp_cpu.r[PSP_REG_A0], a1 = psp_cpu.r[PSP_REG_A1], a2 = psp_cpu.r[PSP_REG_A2], a3 = psp_cpu.r[PSP_REG_A3],
                    ra = psp_cpu.r[PSP_REG_RA];
-    __real_psp_func_00055EF4();
+    ES_REAL(ES_FN_HAS_PATTERN)();
     static int trace = -1;
     if (trace < 0) trace = getenv("EMOTIONALSENSE_TRACE_MSG") != NULL;
     if (trace && psp_scene_now() == 4)
@@ -350,7 +351,7 @@ void __wrap_psp_func_00055EF4(void)
  * game's own tables and round keys; other block sizes still go to the original.
  * EMOTIONALSENSE_AES_NATIVE=0 keeps the original; EMOTIONALSENSE_AES_CHECK=1 runs both and logs any
  * block they disagree on. */
-void __real_psp_func_00081294(void);
+void ES_REAL(ES_FN_AES_BLOCK)(void);
 
 static const uint8_t *g_aes_td, *g_aes_s;
 
@@ -368,8 +369,8 @@ static inline uint32_t aes_be32(uint32_t a) {
 /* Decrypt the block at `in` into o[16]. 0 if this is not the case it handles. */
 static int aes_dec16(uint32_t ctx, uint32_t in, uint8_t o[16]) {
     if (!g_aes_td) {
-        g_aes_td = (const uint8_t *)psp_mem_ptr(0x000C4648u, 4096);
-        g_aes_s  = (const uint8_t *)psp_mem_ptr(0x000C3548u, 256);
+        g_aes_td = (const uint8_t *)psp_mem_ptr(ES_AES_TD, 4096);
+        g_aes_s  = (const uint8_t *)psp_mem_ptr(ES_AES_S, 256);
     }
     const int nr = (int32_t)psp_read32(ctx + 984);
     if (!g_aes_td || !g_aes_s || nr < 1 || nr > 14) return 0;
@@ -396,7 +397,7 @@ static int aes_dec16(uint32_t ctx, uint32_t in, uint8_t o[16]) {
     return 1;
 }
 
-void __wrap_psp_func_00081294(void)
+void ES_WRAP(ES_FN_AES_BLOCK)(void)
 {
     static int mode = -1;   /* 0 original, 1 native, 2 both and compare */
     if (mode < 0) {
@@ -405,10 +406,10 @@ void __wrap_psp_func_00081294(void)
     }
     const uint32_t ctx = psp_cpu.r[PSP_REG_A0], in = psp_cpu.r[PSP_REG_A1], out = psp_cpu.r[PSP_REG_A2];
     uint8_t o[16];
-    if (mode == 0 || psp_read32(ctx + 4) != 16 || !aes_dec16(ctx, in, o)) { __real_psp_func_00081294(); return; }
+    if (mode == 0 || psp_read32(ctx + 4) != 16 || !aes_dec16(ctx, in, o)) { ES_REAL(ES_FN_AES_BLOCK)(); return; }
     if (mode == 2) {
         static unsigned long long blocks, bad;
-        __real_psp_func_00081294();
+        ES_REAL(ES_FN_AES_BLOCK)();
         blocks++;
         int same = 1;
         for (int i = 0; i < 16; i++) if (psp_read8(out + (uint32_t)i) != o[i]) same = 0;

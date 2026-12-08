@@ -164,7 +164,8 @@ def main() -> int:
             + manifest["recompiler_sources"]:
         (rt / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, rt / rel)
-    for h in (sorted((ROOT / "psprecomp" / "src").rglob("*.h")) + sorted((ROOT / "game").glob("*.h"))
+    for h in (sorted((ROOT / "psprecomp" / "src").rglob("*.h")) + sorted((ROOT / "game").rglob("*.h"))
+              + sorted((ROOT / "game").rglob("*.inc"))             # the glyph rules of each edition (round 48b)
               + sorted((ROOT / "psprecomp" / "tools" / "allegrexrecomp").rglob("*.h"))):
         dst = rt / h.relative_to(ROOT)          # private headers sit beside the sources
         dst.parent.mkdir(parents=True, exist_ok=True)

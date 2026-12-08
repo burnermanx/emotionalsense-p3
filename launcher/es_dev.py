@@ -22,12 +22,21 @@ def main() -> int:
     ap.add_argument("--iso", required=True)
     ap.add_argument("--data")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--edition", default="kr100", metavar="KEY",
+                    help="kr100 (the data folder itself), us100, us200: prepared in <data>/editions/<key>, built in its build/")
     ap.add_argument("--only")
     a = ap.parse_args()
     refuse_real_data(a.data if a.data else default_data_dir())
-    opts = Options(iso=Path(a.iso).expanduser().resolve(),
-                   data_dir=Path(a.data).expanduser() if a.data else default_data_dir(),
-                   force=a.force)
+    import es_edition
+    try:
+        es_edition.check_key(a.edition)
+    except es_edition.EditionError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+    data = Path(a.data).expanduser() if a.data else default_data_dir()
+    edata = es_edition.edition_dir(data, a.edition)
+    kw = {} if a.edition == "kr100" else {"build_dir": edata / "build"}   # the repo's build/ is the kr100 one
+    opts = Options(iso=Path(a.iso).expanduser().resolve(), data_dir=edata, force=a.force, edition=a.edition, **kw)
     try:
         out = Pipeline(opts, log=lambda s: print(s, flush=True),
                        progress=lambda f, w: sys.stderr.write(f"\r[{int(f * 100):3d}%] {w[:70]:<70}")

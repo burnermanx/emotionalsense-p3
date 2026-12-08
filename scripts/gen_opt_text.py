@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""Regenerates game/opt_text.c and game/opt_text.h: the texts of the in-game options dialog (round 50) as 4-bit
+coverage masks at twice the 480x272 resolution, in the five languages. The labels and values come from the launcher's
+own locale files (launcher/locales/*.json, keys options.*), so nothing is translated twice; the few strings the
+launcher has no key for are in EXTRA below. Same font as exit_text.c (Noto Sans CJK Bold, SIL OFL 1.1).
+usage: gen_opt_text.py   (needs Pillow and the Noto CJK fonts; run from the repository root)"""
+import ast
+import json
+import re
+import sys
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gen_exit_text as g  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+ACTIONS = "up down left right cross circle square triangle l r start select stick_left stick_right trigger_left trigger_right".split()
+LANGS = ["en", "pt-BR", "es", "ja", "ko"]            # the order of es_exit_lang_codes
+LOC = {l: json.loads((ROOT / "launcher/locales" / (l + ".json")).read_text()) for l in LANGS}
+
+
+def option_tabs():
+    """OPTION_TABS of launcher/es_gui.py (the one list the launcher and the game share), read without importing the Tk module."""
+    for n in ast.parse((ROOT / "launcher/es_gui.py").read_text()).body:
+        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "OPTION_TABS":
+            return ast.literal_eval(n.value)
+    sys.exit("OPTION_TABS not found in launcher/es_gui.py")
+
+
+TABS = option_tabs()
+SIZE, TRACK, CANVAS_H = 11.0, 0.25, 15               # font size, tracking and canvas height, in units
+MAX_W = {"label": 205, "value": 120, "note": 440, "hint": 120}
+SIZES = {"hint": 8.0}                                # font size per kind (default SIZE)    # widest allowed text, in units
+
+EXTRA = {   # strings the locales have no key for: (en, pt-BR, es, ja, ko)
+    "title": ("Options", "Opções", "Opciones", "オプション", "옵션"),
+    "note": ("This change appears after restarting the game.", "Esta mudança aparece ao reiniciar o jogo.",
+             "Este cambio aparece al reiniciar el juego.", "この変更はゲームの再起動後に反映されます。",
+             "이 변경은 게임을 다시 시작하면 적용됩니다."),
+    "hint_pre": ("Press ", "Pressione ", "Pulsa ", "", ""),     # the title's hint: pre + the SELECT symbol + post (round 50)
+    "hint_post": (" for options", " para as opções", " para las opciones", "でオプション", " 으로 옵션 열기"),
+    "select": ("SELECT",) * 5,                                    # the pill's word
+    "native": ("Native", "Nativa", "Nativa", "ネイティブ", "네이티브"),
+}
+
+
+def loc(key):
+    return tuple(LOC[l][key] for l in LANGS)
+
+
+def lit(s):
+    return (s,) * 5
+
+
+# key (launcher.json), label key, [(value, text source)], live ("1" when applied at once), android value count (0: all)
+OPTS = [
+    ("button_style", "options.buttons", [("auto", loc("options.buttons.auto")), ("playstation", lit("PlayStation")), ("xbox", lit("Xbox")),
+                                         ("steamdeck", lit("Steam Deck")), ("switch", lit("Switch"))], 1, 0),
+    ("triggers_2t", "options.triggers", [("stick", loc("options.triggers.stick")), ("lr", loc("options.triggers.lr"))], 0, 0),
+    ("fever", "options.fever", [("respect", loc("options.fever.respect")), ("original", loc("options.fever.original"))], 0, 0),
+    ("score", "options.score", [("respect", loc("options.score.respect")), ("original", loc("options.score.original"))], 0, 0),
+    ("speed", "options.speed", [("respect", loc("options.speed.respect")), ("original", loc("options.speed.original"))], 0, 0),
+    ("confirm", "options.confirm", [("auto", loc("options.confirm.auto")), ("circle", loc("options.confirm.circle")),
+                                    ("cross", loc("options.confirm.cross"))], 0, 0),
+    ("start_mode", "options.startmode", [("last", loc("options.startmode.last")), ("window", loc("options.startmode.window")),
+                                         ("fullscreen", loc("options.startmode.fullscreen"))], 0, -1),   # -1: not on Android
+    ("scale", "options.scale", [("auto", loc("options.auto")), ("native", EXTRA["native"])] + [(str(i), lit("%dx" % i)) for i in range(1, 9)], 0, 6),
+    ("present_filter", "options.present", [("sharp", loc("options.present.sharp")), ("nearest", loc("options.present.nearest")),
+                                            ("linear", loc("options.present.linear"))], 0, 0),
+    ("aa", "options.aa", [("off", loc("options.aa.off")), ("ssaa2", loc("options.aa.ssaa2")), ("ssaa4", loc("options.aa.ssaa4"))], 0, 0),
+    ("high_fps", "options.high_fps", [("auto", loc("options.auto")), ("off", loc("options.off")), ("on", loc("options.on"))], 0, 0),
+    ("high_fps_effects", "options.high_fps_effects", [("on", loc("options.on")), ("off", loc("options.off"))], 0, 0),
+    ("vrr", "options.vrr", [("auto", loc("options.auto")), ("on", loc("options.on")), ("off", loc("options.off"))], 0, -1),
+    ("bga_smooth", "options.bga", [("0", loc("options.bga.0")), ("blend", loc("options.bga.blend"))], 0, 0),
+    ("renderer", "options.renderer", [("auto", loc("options.auto")), ("vulkan", lit("Vulkan")), ("software", lit("Software"))], 0, 0),
+]
+
+fonts = {}
+
+
+def font_for(kind):
+    if kind not in fonts:
+        fonts[kind] = ImageFont.truetype(g.FONT, int(round(SIZES.get(kind, SIZE) * g.S * 4)), index=0)
+    return fonts[kind]
+
+
+
+def render(text, kind="label"):
+    font = font_for(kind)
+    asc = font.getmetrics()[0]
+    cap = font.getbbox("H")[3] - font.getbbox("H")[1]
+    pen, glyphs = 0.0, []
+    for ch in text:
+        glyphs.append((ch, pen))
+        pen += font.getlength(ch) + TRACK * g.S * 4
+    W, H = int(pen + 8 * g.S * 4), CANVAS_H * g.S * 4
+    im = Image.new("L", (W, H), 0)
+    base = H // 2 + cap // 2
+    for ch, x in glyphs:
+        gl = Image.new("L", (int(font.getlength(ch)) + 16, H), 0)
+        ImageDraw.Draw(gl).text((4, base - asc), ch, font=font, fill=255)
+        im.paste(gl, (int(x), 0), gl)
+    bb = im.getbbox()
+    if bb is None:                         # an empty text (the Japanese and Korean hints have no words before the symbol)
+        return Image.new("L", (1, H // 4), 0)
+    im = im.crop((bb[0], 0, bb[2], H))
+    return im.resize((max(1, im.width // 4), H // 4), Image.LANCZOS)
+
+
+def render_glyph(ch):
+    """One printable ASCII character on a fixed-advance canvas (no cropping), for the key names the game draws at run time."""
+    font = font_for("label")
+    asc = font.getmetrics()[0]
+    cap = font.getbbox("H")[3] - font.getbbox("H")[1]
+    adv = font.getlength(ch) + TRACK * g.S * 4
+    wm = max(1, int(round(adv / 4)))
+    H = CANVAS_H * g.S * 4
+    im = Image.new("L", (wm * 4, H), 0)
+    ImageDraw.Draw(im).text((0, H // 2 + cap // 2 - asc), ch, font=font, fill=255)
+    return im.resize((wm, H // 4), Image.LANCZOS)
+
+
+def fit(texts, kind):   # a text too wide for its column loses its parenthesis (the launcher keeps the full one)
+    out = []
+    for t in texts:
+        im = render(t, kind)
+        if im.width / g.S > MAX_W[kind]:
+            t = re.sub(r"\s*[（(][^）)]*[）)]", "", t)
+            im = render(t, kind)
+        if im.width / g.S > MAX_W[kind]:
+            sys.exit("too wide (%d units): %r" % (im.width / g.S, t))
+        out.append(t)
+    return out
+
+
+strs, index = [], {}      # every distinct 5-tuple of texts
+
+
+def sid(texts, kind):
+    texts = tuple(fit(texts, kind))
+    if (texts, kind) not in index:      # the kind sets the font size: the same words at two sizes are two strings
+        index[(texts, kind)] = len(strs)
+        strs.append((texts, kind))
+    return index[(texts, kind)]
+
+
+def short(t):             # the values lose their parenthesis: "Respect (Auto Velocity, ...)" -> "Respect"
+    return tuple(re.sub(r"\s*[（(][^）)]*[）)]", "", x) for x in t)
+
+
+def main():
+    title, note = sid(EXTRA["title"], "label"), sid(EXTRA["note"], "note")
+    hpre, hpost, hsel = sid(EXTRA["hint_pre"], "hint"), sid(EXTRA["hint_post"], "hint"), sid(EXTRA["select"], "hint")
+    olaunch = sid(loc("options.open_launcher"), "label")
+    orestart = [sid(loc("options.restart"), "label"), sid(loc("options.restart.confirm"), "label"), sid(loc("options.restart.hint"), "note")]
+    kb = [sid(loc("options.keyboard"), "label"), sid(loc("options.keyboard.reset"), "label"), sid(loc("options.keyboard.press"), "note"),
+          sid(loc("options.keyboard.none"), "value"), sid(loc("options.keyboard.reserved"), "note")]
+    tabs = [sid(loc("options.tab." + name), "value") for name, _ in TABS]
+    tabof = {k: (i, j) for i, (_, ks) in enumerate(TABS) for j, k in enumerate(ks)}
+    kbtab, kbpos = tabof["keymap"]
+    acts = [sid(loc("keymap.action." + a), "label") for a in ACTIONS]
+    rows = []
+    for key, label, vals, live, andn in OPTS:
+        rows.append((key, sid(loc(label), "label"), [(v, sid(short(t), "value")) for v, t in vals], live, andn, *tabof[key]))
+    body = ["/* Generated by scripts/gen_opt_text.py, do not edit. 4-bit coverage masks (two pixels a byte, high nibble first)\n"
+            " * at 2 pixels per 480x272 unit; Noto Sans CJK Bold, SIL OFL 1.1; the words are the launcher's own (launcher/locales). */\n"
+            "#include \"opt_text.h\"\n\n"]
+    cells = []
+    for i, (texts, kind) in enumerate(strs):
+        row = []
+        for li, t in enumerate(texts):
+            im = render(t, kind)
+            px = im.tobytes()
+            if len(px) % 2:
+                px += b"\0"
+            pk = bytes(((px[k] >> 4) << 4) | (px[k + 1] >> 4) for k in range(0, len(px), 2))
+            body.append("static const unsigned char s%d_%d[] = {%s};\n" % (i, li, ",".join(str(b) for b in pk)))
+            row.append("{ %d, %d, s%d_%d }" % (im.width, im.height, i, li))
+        cells.append("    { %s },\n" % ", ".join(row))
+    gl = []
+    for c in range(32, 127):
+        im = render_glyph(chr(c))
+        px = im.tobytes()
+        if len(px) % 2:
+            px += b"\0"
+        pk = bytes(((px[k] >> 4) << 4) | (px[k + 1] >> 4) for k in range(0, len(px), 2))
+        body.append("static const unsigned char g%d[] = {%s};\n" % (c, ",".join(str(b) for b in pk)))
+        gl.append("    { %d, %d, g%d },\n" % (im.width, im.height, c))
+    body.append("\n/* printable ASCII 32..126, one fixed-advance mask each (w = the advance), for the key names drawn at run time */\nconst es_opt_mask es_opt_glyphs[95] = {\n" + "".join(gl) + "};\n")
+    body.append("\nconst es_opt_mask es_opt_masks[ES_OPT_NSTR][ES_OPT_LANGS] = {\n" + "".join(cells) + "};\n\n")
+    out = []
+    for key, lab, vals, live, andn, tab, pos in rows:
+        out.append('    { "%s", %d, %d, %d, %d, %d, %d, { %s }, { %s } },\n' % (
+            key, lab, len(vals), live, andn, tab, pos, ", ".join('"%s"' % v for v, _ in vals), ", ".join(str(s) for _, s in vals)))
+    body.append("const int es_opt_kb_act[16] = { %s };   /* string ids of the 16 keyboard actions */\n\n" % ", ".join(map(str, acts)))
+    body.append("const int es_opt_tab_str[ES_OPT_NTABS] = { %s };   /* the tab names, in OPTION_TABS order */\n\n" % ", ".join(map(str, tabs)))
+    body.append("const es_opt_def es_opt_defs[ES_OPT_N] = {\n" + "".join(out) + "};\n")
+    (ROOT / "game/opt_text.c").write_text("".join(body))
+    (ROOT / "game/opt_text.h").write_text("""/* The texts and the table of the in-game options dialog (generated by scripts/gen_opt_text.py). */
+#ifndef ES_OPT_TEXT_H
+#define ES_OPT_TEXT_H
+
+#define ES_OPT_LANGS 5
+#define ES_OPT_N %d
+#define ES_OPT_NSTR %d
+#define ES_OPT_MAXV 10
+#define ES_OPT_TITLE %d       /* string ids */
+#define ES_OPT_NOTE %d
+#define ES_OPT_HINT_PRE %d       /* "Press ", the SELECT word, " for options" */
+#define ES_OPT_HINT_POST %d
+#define ES_OPT_HINT_SELECT %d
+#define ES_OPT_LAUNCHER %d      /* the last row: open the launcher */
+#define ES_OPT_RESTART %d       /* the row above it: restart the game; its question and its hint */
+#define ES_OPT_RESTART_Q %d
+#define ES_OPT_RESTART_HINT %d
+#define ES_OPT_KEYBOARD %d      /* the keyboard map: the row, "Restore default", "Press a key", "none", "reserved" */
+#define ES_OPT_KB_RESET %d
+#define ES_OPT_KB_PRESS %d
+#define ES_OPT_KB_NONE %d
+#define ES_OPT_KB_RESERVED %d
+#define ES_OPT_NTABS %d         /* the launcher's OPTION_TABS: names in es_opt_tab_str; each option has its tab and its place in it */
+#define ES_OPT_KB_TAB %d        /* the tab and the place of the "Keyboard" row (the launcher's "keymap") */
+#define ES_OPT_KB_POS %d
+
+typedef struct { int w, h; const unsigned char *a; } es_opt_mask;     /* w x h pixels, 4 bits each, packed */
+
+typedef struct {
+    const char *key;               /* the launcher.json key */
+    int label;                     /* string id */
+    int nvals;
+    int live;                      /* 1: applied at once; 0: after a restart (measured, docs/options-dialog.md) */
+    int android_n;                 /* values on Android (0: all of them, -1: the option is not there) */
+    int tab, pos;                  /* its tab (index in OPTION_TABS) and its place among that tab's rows */
+    const char *val[ES_OPT_MAXV];  /* the launcher.json values */
+    int str[ES_OPT_MAXV];          /* their string ids */
+} es_opt_def;
+
+extern const es_opt_mask es_opt_masks[ES_OPT_NSTR][ES_OPT_LANGS];
+extern const es_opt_mask es_opt_glyphs[95];
+extern const es_opt_def es_opt_defs[ES_OPT_N];
+extern const int es_opt_kb_act[16];
+extern const int es_opt_tab_str[ES_OPT_NTABS];
+
+#endif
+""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch, *orestart, *kb, len(TABS), kbtab, kbpos))
+    print("wrote game/opt_text.[ch]: %d strings, %d options" % (len(strs), len(rows)))
+
+
+main()

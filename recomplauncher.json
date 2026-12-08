@@ -6,13 +6,15 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your DJMAX Portable 3 disc image (Korea, ULKS-46236): .iso, .chd, .cso or .zso, or a folder that holds the extracted PSP_GAME.",
+      "label": "Your DJMAX Portable 3 disc image (Korea, Japan or USA; or the USA PSN version, decrypted): .iso, .chd, .cso or .zso, or a folder that holds the extracted PSP_GAME.",
       "formats": [
         { "type": "file", "extensions": ["iso", "chd", "cso", "zso"] },
         { "type": "folder" }
       ],
       "dumps": [
-        { "name": "Korea (ULKS-46236)", "size": 1777631232, "crc32": "d3ed5d32" }
+        { "name": "Korea (ULKS-46236)", "size": 1777631232, "crc32": "d3ed5d32" },
+        { "name": "Japan (ULJM-05836)", "size": 1769144320, "crc32": "8fd5d732" },
+        { "name": "USA (ULUS-10538)", "size": 1774223360, "crc32": "ff14bcc6" }
       ]
     }
   ],
@@ -24,7 +26,7 @@
     "program": ["EmotionalSense-P3.exe", "EmotionalSense-P3.AppImage", "EmotionalSense-P3"],
     "args": ["--prepare", "--progress-lines", "--iso={input:game}", "--data", "{data}"],
     "label": "Recompiling the game for this computer from your disc",
-    "done": ["{data}/prepared.json"],
+    "done": ["{data}/es_prepared.json"],
     "keeps_copy": true,
     "options": [
       {
@@ -52,6 +54,20 @@
     { "id": "Advanced", "advanced": true }
   ],
   "settings": [
+    {
+      "id": "edition", "label": "Edition to play", "group": "Gameplay",
+      "help": "Which prepared version of the game starts (Last played: the one you played last). An edition that is not prepared on this computer falls back to Korea 1.00. Updates (Korea 1.02, USA 1.01) are prepared from their PBOOT.PBP with the launcher or --update.",
+      "choices": [
+        { "label": "Last played", "set": { "edition": "\"auto\"" } },
+        { "label": "Korea 1.00", "set": { "edition": "\"kr100\"" } },
+        { "label": "Korea 1.02 (update)", "set": { "edition": "\"kr102\"" } },
+        { "label": "Japan 1.01", "set": { "edition": "\"jp\"" } },
+        { "label": "USA 1.00", "set": { "edition": "\"us100\"" } },
+        { "label": "USA 1.01 (update)", "set": { "edition": "\"us101\"" } },
+        { "label": "USA PSN 2.00", "set": { "edition": "\"us200\"" } }
+      ],
+      "defaults": { "edition": "\"auto\"" }
+    },
     {
       "id": "fever", "label": "Fever mode", "group": "Gameplay",
       "help": "Respect: Fever starts by itself and the lane keeps your speed. Original: the X button, as on the PSP. MISSION always uses Original.",
@@ -109,6 +125,23 @@
         { "label": "L/R", "set": { "triggers_2t": "\"lr\"" } }
       ],
       "defaults": { "triggers_2t": "\"stick\"" }
+    },
+    {
+      "id": "keymap", "label": "Keyboard keys", "group": "Gameplay",
+      "help": "Restores the default keyboard keys (Z X A S, Q W, Enter, Backspace, arrows). Choosing the keys is done in the game (Options, SELECT on the title) or in the launcher's own Options > Controls: this schema has no way to ask for a key.",
+      "choices": [
+        { "label": "Default keys", "set": { "keymap": "\"\"" } }
+      ],
+      "defaults": { "keymap": "\"\"" }
+    },
+    {
+      "id": "app_update_check", "label": "Check for program updates", "group": "Advanced",
+      "help": "Shows a notice when a new version of EmotionalSense-P3 is out (once a day at most). RecompLauncher installs the update itself; this only turns the notice off.",
+      "choices": [
+        { "label": "On", "set": { "app_update_check": "\"on\"" } },
+        { "label": "Off", "set": { "app_update_check": "\"off\"" } }
+      ],
+      "defaults": { "app_update_check": "\"on\"" }
     },
     {
       "id": "unlock", "label": "Unlock all songs", "group": "Gameplay",
@@ -207,6 +240,16 @@
       "defaults": { "texpack_model": "\"avideo4\"" }
     },
     {
+      "id": "texpack_auto", "label": "Upscale new textures while playing", "group": "Video",
+      "when": { "texpack": "\"on\"" },
+      "help": "With the AI texture pack on, textures the game finds that the pack does not have yet are upscaled in the background, at low priority, while you play, and show up in the pack during the same session (never in the middle of a song). Needs the Standard (avideo4) pack and the tools already downloaded: nothing is downloaded during a game.",
+      "choices": [
+        { "label": "On", "set": { "texpack_auto": "\"on\"" } },
+        { "label": "Off", "set": { "texpack_auto": "\"off\"" } }
+      ],
+      "defaults": { "texpack_auto": "\"on\"" }
+    },
+    {
       "id": "high_fps", "label": "High frame rate", "group": "Video",
       "help": "Draws extra frames between the game's own 60 per second so notes and menus move smoothly on a 75 to 240 Hz screen. Timing and score do not change. Needs Vulkan. Automatic turns it on for a fixed refresh screen above 62 Hz and leaves it off on a 60 Hz or VRR screen.",
       "choices": [
@@ -274,15 +317,6 @@
         { "label": "Software", "set": { "renderer": "\"software\"" } }
       ],
       "defaults": { "renderer": "\"auto\"" }
-    },
-    {
-      "id": "update", "label": "Data update 1.02", "group": "Advanced",
-      "help": "Uses the 1.02 data update when you installed it from the EmotionalSense-P3 window.",
-      "choices": [
-        { "label": "On", "set": { "update": "true" } },
-        { "label": "Off", "set": { "update": "false" } }
-      ],
-      "defaults": { "update": "true" }
     }
   ],
   "folders": {

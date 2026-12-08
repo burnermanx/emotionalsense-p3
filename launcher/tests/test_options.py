@@ -57,3 +57,35 @@ class GameOptions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HostWritesConfig(unittest.TestCase):
+    def test_reload_keeps_the_key_the_game_wrote(self):
+        import json
+        import tempfile
+        d = Path(tempfile.mkdtemp())
+        cfg = es_main.load_config(d)
+        es_main.save_config(d, cfg)                                   # the launcher's copy, button_style auto
+        (d / "launcher.json").write_text(json.dumps({**cfg, "button_style": "xbox"}, indent=1))   # the game, SELECT dialog
+        es_main.reload_config(d, cfg)
+        self.assertEqual(cfg["button_style"], "xbox")
+        es_main.save_config(d, cfg)                                   # a later save of ours must not undo it
+        self.assertEqual(es_main.load_config(d)["button_style"], "xbox")
+
+
+class OpenDirect(unittest.TestCase):
+    """Round 50: opening the app starts a ready game; what happens when it ends."""
+    def test_startup(self):
+        self.assertEqual(es_main.startup_action(True), "game")
+        self.assertEqual(es_main.startup_action(False), "launcher")
+        self.assertEqual(es_main.startup_action(True, back_to_launcher=True), "launcher")
+
+    def test_after_game(self):
+        self.assertEqual(es_main.after_game(0, True), "quit")                       # a normal exit closes everything
+        self.assertEqual(es_main.after_game(0, False), "launcher")                  # started from the launcher: as before
+        self.assertEqual(es_main.after_game(es_main.GAME_EXIT_OPEN_LAUNCHER, True), "launcher")
+        self.assertEqual(es_main.GAME_EXIT_RESTART, 76)
+        self.assertEqual(es_main.after_game(es_main.GAME_EXIT_RESTART, True), "restart")      # the same game opens again
+        self.assertEqual(es_main.after_game(es_main.GAME_EXIT_RESTART, False), "restart")
+        for code in (1, 139, -11):                                                  # an error or a crash is never hidden
+            self.assertEqual(es_main.after_game(code, True), "launcher_error")
