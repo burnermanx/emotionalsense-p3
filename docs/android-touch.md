@@ -1,6 +1,6 @@
 # Android: touch control by gestures (round 62)
 
-Three styles, one setting: the switch at the top of the game screen cycles PAD -> MISTO -> GESTOS, and "Controle de toque" in the
+Three styles, one setting: the switch at the top of the game screen cycles PAD -> MIXED -> GESTURES, and "Touch control" in the
 Android launcher shows and sets the same value (the word is kept in `<files>/touch_style.txt`, a file because the game runs in another
 process and SharedPreferences are not shared between processes; `TouchStyle` in `TouchTable.kt`). Android only: nothing of this goes into the
 PC launcher, `launcher.json` or `recomplauncher.json` (the user's explicit exception to the new-option rule; its texts follow the system language like the rest of the Android app, see `docs/android-i18n.md`).
@@ -8,10 +8,10 @@ PC launcher, `launcher.json` or `recomplauncher.json` (the user's explicit excep
 | Style | Outside a song | In a song |
 |---|---|---|
 | PAD | the on-screen pad, unchanged | the same pad |
-| MISTO (default) | the PAD | the touch keyboard below; PAUSE and GAME OVER go back to the PAD |
-| GESTOS | gestures and taps (below) | the touch keyboard |
+| MIXED (default) | the PAD | the touch keyboard below; PAUSE and GAME OVER go back to the PAD |
+| GESTURES | gestures and taps (below) | the touch keyboard |
 
-The gear stays in every style; MISTO and GESTOS add a START button at the top (pause) while the pad is not on screen.
+The gear stays in every style; MIXED and GESTURES add a START button at the top (pause) while the pad is not on screen.
 
 ## What the overlay reads from the game
 
