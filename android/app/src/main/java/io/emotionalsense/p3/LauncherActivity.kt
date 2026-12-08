@@ -117,6 +117,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             "steamdeck" to listOf("L1/L2", "R1/R2"), "switch" to listOf("L/ZL", "R/ZR")
         )
 
+        private val TOUCH_STYLE_VALUES = listOf("pad", "mixed", "gestures")
+        private val TOUCH_STYLE_LABELS = listOf("PAD", "PAD nos menus, toque na partida (padrão)", "Gestos")
         private val TOUCH_MODE_VALUES = listOf("auto", "on", "off")
         private val TOUCH_MODE_LABELS = listOf("Auto (padrão)", "Sempre", "Desligado")
         // SDL 2.30 lists OpenSL ES before AAudio, so "auto" is OpenSL ES; the other two force a driver.
@@ -171,6 +173,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
 
     // Controles & Avançado
     private lateinit var spTouchMode: Spinner
+    private lateinit var spTouchStyle: Spinner
     private lateinit var spAudioDriver: Spinner
     private lateinit var cbAutoLaunch: CheckBox
     private lateinit var cbTexAuto: CheckBox
@@ -651,6 +654,15 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         return sp
     }
 
+    private fun addHintRow(card: LinearLayout, text: String) {
+        card.addView(TextView(this).apply {
+            this.text = text
+            textSize = 11.5f
+            setTextColor(COLOR_TEXT_SECONDARY)
+            setPadding(0, 0, 0, dp(6))
+        })
+    }
+
     private fun addCheckBoxRow(card: LinearLayout, label: String, onChanged: (Boolean) -> Unit): CheckBox {
         val tint = ColorStateList(
             arrayOf(
@@ -1044,6 +1056,11 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         spTouchMode = addSpinnerRow(controlsCard, "Controles na tela", TOUCH_MODE_LABELS) { pos ->
             savePref { putString("touch_mode", TOUCH_MODE_VALUES.getOrElse(pos) { "auto" }) }
         }
+        // Same setting as the switch at the top of the game screen (TouchStyle): a file both processes read.
+        spTouchStyle = addSpinnerRow(controlsCard, "Controle de toque", TOUCH_STYLE_LABELS) { pos ->
+            TouchStyle.write(this, TOUCH_STYLE_VALUES.getOrElse(pos) { "pad" })
+        }
+        addHintRow(controlsCard, "PAD: os botões na tela de sempre. PAD nos menus, toque na partida (padrão): o PAD fora da música e um teclado de toque (com toque entre teclas) durante a música. Gestos: deslizar e tocar nos menus, mais o teclado de toque na música. O botão no topo da tela do jogo troca entre os três.")
         spAudioDriver = addSpinnerRow(audioCard, "Driver de áudio", AUDIO_DRIVER_LABELS) { pos ->
             savePref { putString("audio_driver", AUDIO_DRIVER_VALUES.getOrElse(pos) { "auto" }) }
         }
@@ -1261,6 +1278,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             etLatency.setText(prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500).toString())
 
             selectValue(spTouchMode, TOUCH_MODE_VALUES, prefs.getString("touch_mode", "auto") ?: "auto")
+            selectValue(spTouchStyle, TOUCH_STYLE_VALUES, TouchStyle.read(this))
             selectValue(spAudioDriver, AUDIO_DRIVER_VALUES, prefs.getString("audio_driver", "auto") ?: "auto")
             cbAutoLaunch.isChecked = prefs.getBoolean("auto_launch", true)
             cbTexAuto.isChecked = prefs.getBoolean("texpack_auto", true)
