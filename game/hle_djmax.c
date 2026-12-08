@@ -795,6 +795,7 @@ static int      g_sig_have;
 static uint64_t g_vid_consumed, g_aud_consumed;     /* abs offsets already handed out */
 static int      g_have_vid_stream, g_have_aud_stream;
 static int      g_atrac_read;                       /* the game has consumed MPEG audio */
+static int      g_aus_no_audio;                     /* video AUs the game took since the last reset while it never read audio */
 
 static uint8_t  g_afr[AT3_AU_HDR + AT3_BLOCK];
 static int      g_afr_valid;
@@ -825,6 +826,7 @@ static void mpeg_reset_streams(void) {
     g_vid.pushed = g_aud.pushed = 0;
     g_vid_consumed = g_aud_consumed = 0;
     g_afr_valid = g_au_valid = 0;
+    g_aus_no_audio = 0;
     g_rb_eof = 0;
     g_stream_size = 0;
     g_raw_demuxed = 0;
@@ -878,14 +880,21 @@ static void demux_pack(const uint8_t *p) {
     }
 }
 
+#define ES_MPEG_DROP_AFTER_AUS 30
+
 static int32_t rb_free_pkts(void) {
     if (g_rb_eof && g_vid.len == 0 && !g_au_valid)
         return g_rb_total_pkts;
     size_t held = g_vid.len + g_aud.len + g_au_len * (size_t)g_au_valid;
     /* A registered stream the game never reads must not stall the video:
      * drop the oldest audio and carry on. If it does read audio, the cap is
-     * what paces the feeder (the opening relies on it). */
-    if (held > 1024 * 1024 && g_aud.len && !g_atrac_read) {
+     * what paces the feeder (the opening relies on it). The game reads audio
+     * only after it has started on the video, and a big first fill (the US
+     * PM Studios clip, 2.2 MB) holds more than 1 MiB before the first AU is
+     * taken: dropping then threw away audio the game was about to read, and
+     * the audio-driven clock jumped. So the drop waits until the game has
+     * taken a good run of AUs without ever touching the audio (the BGA). */
+    if (held > 1024 * 1024 && g_aud.len && !g_atrac_read && g_aus_no_audio >= ES_MPEG_DROP_AFTER_AUS) {
         size_t drop = g_aud.len / 2;
         fifo_pop(&g_aud, drop);
         g_aud_consumed += drop;
@@ -1215,6 +1224,7 @@ static void hle_MpegGetAvcAu(void) {
                               (unsigned long long)vpts, len);
     fifo_pop(&g_vid, len);
     g_vid_consumed += len;
+    if (!g_atrac_read) g_aus_no_audio++;
     rb_sync_struct();
     au_write(au, vpts, out_dts, (uint32_t)len);
     if (mpeg_trace()) psp_log("mpeg[%llu]: GetAvcAu AU len=%zu pts=%llu dts=%llu s=%ld e=%ld\n",
@@ -1235,6 +1245,7 @@ static void hle_MpegGetAtracAu(void) {
     uint32_t au       = psp_arg(2);
     uint32_t out_attr = psp_arg(3);
     if (out_attr) psp_write32(out_attr, 0);
+    if (!g_atrac_read && mpeg_trace()) psp_log("mpeg[%llu]: first GetAtracAu after %d video AUs\n", (unsigned long long)psp_display_vblanks(), g_aus_no_audio);
     g_atrac_read = 1;
 
     /* Resync on 0F D0, then take one whole frame: 8-byte header + 744 bytes. */

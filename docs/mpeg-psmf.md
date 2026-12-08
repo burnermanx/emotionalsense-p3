@@ -184,6 +184,29 @@ The first song works: BGA of 17,803,264 bytes, last AU at 11756/11764 with PTS
 The next step suggested in the notes: separate gameplay sync from menu sync and
 **do not wait for audio when the BGA has no soundtrack**.
 
+## The opening clip and the audio discard (round 60)
+
+The first clip (PM Studios) differs by edition. Measured with `EMOTIONALSENSE_TRACE_MPEG=1`, `--renderer null`, 2000 frames;
+"AU distance" is the vblank gap between two `GetAvcAu`; the target is 2 (one AU per 1/29.97 s).
+
+| Edition | Clip bytes | PTS length | Real time before | Real time after | Gap = 2 before | Gap = 2 after | `dropped` lines before | after |
+|---|---|---|---|---|---|---|---|---|
+| kr100 | 237,568 | 3.00 s | 2.75 s | 2.75 s | 91% | 91% | 0 | 0 |
+| kr102 | 237,568 | 3.00 s | 2.75 s | 2.75 s | 91% | 91% | 0 | 0 |
+| jp | 264,192 | 5.84 s | 5.72 s | 5.72 s | 96% | 96% | 0 | 0 |
+| us100 | 2,287,616 | 14.88 s | 4.59 s | 14.63 s | 6% | 98% | 160 | 0 |
+| us101 | 2,287,616 | 14.88 s | 4.59 s | 14.63 s | 6% | 98% | 160 | 0 |
+| us200 | 2,287,616 | 14.88 s | 4.59 s | 14.63 s | 6% | 98% | 158 | 0 |
+
+(The "0 / 1" gaps in the "after" rows are the first few AUs, which come in a burst; the rest is regular.)
+
+Cause: the US clip is 2.2 MB, so the first fill already holds more than 1 MiB (`rb_free_pkts`) before the game takes
+its first AU. The rule "drop half of the audio when the game never read it" ran then, because the game reads audio only
+after it has started on the video (the first `GetAtracAu` comes with the first AU: "after 0 video AUs"). The audio the
+video clock follows was thrown away, the clock jumped, and the game decoded in bursts (gaps of 0, 1, 2 vblanks) to catch up.
+The discard exists for the BGA, whose audio is never read; so it now waits until the game has taken 30 video AUs (about
+one second) without any audio read (`g_aus_no_audio`, reset with the stream). The 1 MiB cap and the feeder pace are unchanged.
+
 ## Diagnostic variables
 
 | Variable | What it prints |
@@ -200,5 +223,6 @@ The next step suggested in the notes: separate gameplay sync from menu sync and
 | PTS per AU (`ts_interp_next`) | the step that triggered the recovery is gone |
 | BGA audio only queued if `g_have_aud_stream` | the video no longer dies from a full ring |
 | discard of the old half of the audio when `!g_atrac_read` | same, for a BGA whose soundtrack is not read |
+| that discard only after 30 AUs taken without any audio read (`g_aus_no_audio`, round 60) | the US PM Studios clip no longer loses its audio during the first fill and plays at its PTS rate |
 | loop by whole-packet signature + 256 KB limit | the menu background restarts; the preview and the BGA do not |
 | 16-byte signature with PTS reset (discarded attempt) | restarted too early and trapped the game in scene 2 |
