@@ -41,6 +41,7 @@ CONFIG_DEFAULTS = {
     "key_trim": "default",    # default or frames
     "texture_pack": "",       # a folder chosen by hand (launcher.json only); wins over "texpack"
     "texpack": "off",         # AI high-resolution textures built by the launcher (es_texpack): off or on
+    "texpack_auto": "on",     # with the pack on: upscale the textures the game finds new, in the background while it runs (es_texpack.AutoUpscaler)
     "texpack_model": "avideo4",  # the pack's model: avideo4 (any Vulkan GPU, default) or dat2 (maximum: ONNX Runtime, CUDA/DirectML)
     "renderer": "auto",       # auto, vulkan, software
     "confirm": "auto",        # auto (by language), circle, cross
@@ -251,9 +252,18 @@ def sync_header(data: Path, cmd, env: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def spawn_game(cmd, env: dict, data: Path, sync_log: bool = False):
+def spawn_game(cmd, env: dict, data: Path, sync_log: bool = False, cfg: Optional[dict] = None):
     """Start the game. With the sync log the game's output goes to <data>/logs/sync-<time>.log
-    (never to the terminal); finish_game() scrubs the user's name out of it afterwards."""
+    (never to the terminal); finish_game() scrubs the user's name out of it afterwards. With `cfg`, the AI pack
+    grows while the game runs (es_texpack.start_auto: new textures upscaled in the background); finish_game() stops it."""
+    p = _spawn(cmd, env, data, sync_log)
+    if cfg is not None:
+        import es_texpack
+        p.auto = es_texpack.start_auto(data, Path(cmd[0]), cfg, log=lambda s: print(s, file=sys.stderr))   # type: ignore[attr-defined]
+    return p
+
+
+def _spawn(cmd, env: dict, data: Path, sync_log: bool):
     if not sync_log_wanted(sync_log):
         return subprocess.Popen(cmd, env=env)
     env = dict(env)
@@ -270,8 +280,11 @@ def spawn_game(cmd, env: dict, data: Path, sync_log: bool = False):
     return p
 
 
-def finish_game(p) -> None:
-    """After the game ended: scrub the sync log, if there is one."""
+def finish_game(p, wait: bool = True) -> None:
+    """After the game ended: stop the background upscaler (the batch in hand finishes first, `wait`) and scrub the sync log."""
+    auto = getattr(p, "auto", None)
+    if auto is not None:
+        auto.stop(300.0 if wait else 0.0)
     path = getattr(p, "sync_log", None)
     if path:
         try:
@@ -580,6 +593,9 @@ def main(argv=None) -> int:
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--version", action="store_true")
+    ap.add_argument("--texpack-auto", choices=APP_UPDATE_VALUES, default=None,
+                    help="with the AI pack on, upscale newly found textures in the background while the game runs (on, default) or not (off); "
+                         "also EMOTIONALSENSE_TEXPACK_AUTO")
     ap.add_argument("--app-update-check", choices=APP_UPDATE_VALUES, default=None,
                     help="look for a new version of this program (on, default) or not (off); also EMOTIONALSENSE_APP_UPDATE_CHECK")
     ap.add_argument("--check-update", action="store_true",
@@ -621,6 +637,8 @@ def main(argv=None) -> int:
             return 1
     if a.app_update_check:
         os.environ["EMOTIONALSENSE_APP_UPDATE_CHECK"] = a.app_update_check
+    if a.texpack_auto:
+        os.environ["EMOTIONALSENSE_TEXPACK_AUTO"] = a.texpack_auto
     if a.keymap is not None:
         spec = "" if a.keymap.strip().lower() == "default" else a.keymap
         cfg["keymap"] = es_keymap.normalize(spec)
@@ -752,7 +770,7 @@ def main(argv=None) -> int:
             cmd, env = game_command(prep.game_exe(), data, cfg, a.game_args, a.confirm, a.verbose, a.edition)
             remember_edition(data, cfg, a.edition)
             t_start = time.time()
-            p = spawn_game(cmd, env, data, a.sync_log)
+            p = spawn_game(cmd, env, data, a.sync_log, cfg)
             code = p.wait()
             finish_game(p)
             found = renderer_report(data, t_start)

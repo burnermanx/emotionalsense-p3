@@ -173,6 +173,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private lateinit var spTouchMode: Spinner
     private lateinit var spAudioDriver: Spinner
     private lateinit var cbAutoLaunch: CheckBox
+    private lateinit var cbTexAuto: CheckBox
+    private var gameLaunched = false      // the game was started from here: on the way back, the queue may be upscaled (round 56)
     private lateinit var cbVerbose: CheckBox
     private lateinit var cbPerf: CheckBox
     private lateinit var cbMinDelay: CheckBox
@@ -377,6 +379,30 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             startInstallModule()
         } else {
             applyGameOptionChanges()
+            refreshUiState()
+            if (gameLaunched) {
+                gameLaunched = false
+                autoUpscaleQueue()
+            }
+        }
+    }
+
+    /**
+     * Back from the game with the option on: the textures it queued are upscaled in the background, in the same service
+     * as the pack's own build. Nothing runs during the game (a modest phone), and nothing is downloaded.
+     */
+    private fun autoUpscaleQueue() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (!prefs.getBoolean("texpack_auto", true) || PrepareJob.busy || !TexPack.available(this) || !TexPack.isBuilt(this)) return
+        val n = TexPack.queueCount(this)
+        if (n == 0 || ModuleState.evaluate(this, edition).readiness != ReadinessState.READY) return
+        val started = PrepareJob.start(this, PrepareJob.Kind.TEXPACK) { ctx ->
+            val progress = { f: Float, label: String -> PrepareJob.progress(ctx, f, label) }
+            val got = TexPack.processQueue(ctx, progress, { PrepareJob.cancelRequested.get() }) { PrepareJob.log(it) }
+            PrepareJob.log("Texturas de IA: $got texturas novas ampliadas.")
+        }
+        if (started) {
+            appendLog("Texturas de IA: ampliando $n ${if (n == 1) "textura nova" else "texturas novas"} em segundo plano.")
             refreshUiState()
         }
     }
@@ -946,6 +972,9 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         spTexUpscale = addSpinnerRow(texOptCard, "Texturas: ampliar em tempo real", TEX_UPSCALE_LABELS) { pos ->
             savePref { putString("tex_upscale", TEX_UPSCALE_VALUES.getOrElse(pos) { "off" }) }
         }
+        cbTexAuto = addCheckBoxRow(texOptCard, "Ampliar texturas novas ao voltar do jogo (em segundo plano)") { checked ->
+            savePref { putBoolean("texpack_auto", checked) }
+        }
         spHighFps = addSpinnerRow(gfxCard, "Taxa de quadros alta (telas de 90 Hz ou mais)", HIGH_FPS_LABELS) { pos ->
             savePref { putString("high_fps", HIGH_FPS_VALUES.getOrElse(pos) { "auto" }) }
         }
@@ -1234,6 +1263,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectValue(spTouchMode, TOUCH_MODE_VALUES, prefs.getString("touch_mode", "auto") ?: "auto")
             selectValue(spAudioDriver, AUDIO_DRIVER_VALUES, prefs.getString("audio_driver", "auto") ?: "auto")
             cbAutoLaunch.isChecked = prefs.getBoolean("auto_launch", true)
+            cbTexAuto.isChecked = prefs.getBoolean("texpack_auto", true)
             cbVerbose.isChecked = prefs.getBoolean("verbose", false)
             cbPerf.isChecked = prefs.getBoolean("perf", false)
             cbMinDelay.isChecked = prefs.getBoolean("min_delay", false)
@@ -1605,6 +1635,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             return
         }
         val prefs = persistAllUiToPrefs()
+        gameLaunched = true
         startActivity(buildGameIntent(prefs))
     }
 

@@ -112,7 +112,7 @@ def draw_psp_symbol(d, act: str, x: int, y: int, s: int, col) -> None:
 OPTION_TABS = (
     ("video", ("scale", "present_filter", "aa", "start_mode", "refresh", "vrr", "high_fps", "high_fps_effects",
                "bga_smooth", "renderer")),
-    ("textures", ("texpack", "texpack_model", "tex_upscale")),
+    ("textures", ("texpack", "texpack_model", "texpack_auto", "tex_upscale")),
     ("controls", ("confirm", "button_style", "triggers_2t", "keymap", "key_trim")),
     ("rules", ("speed", "score", "fever", "unlock", "unlock_items")),
     ("general", ("language", "app_update_check", "restore")),
@@ -489,6 +489,7 @@ class Ui:
         ]
         rows.append(("texpack", t("options.texpack"), self.texpack_label()))
         rows.append(("texpack_model", t("options.texpack_model"), t("options.texpack_model." + es_texpack_model(c))))
+        rows.append(("texpack_auto", t("options.texpack_auto"), t("options." + str(c.get("texpack_auto", "on")))))
         return rows
 
     # -- keyboard map (round 53) ------------------------------------------------
@@ -641,6 +642,7 @@ class Ui:
                 else t("options.hint_texpack", size=self._tp().download_size_mb(es_texpack_model(self.cfg)),
                        minutes=self._tp().estimate_minutes(es_texpack_model(self.cfg))) if key == "texpack"
                 else t("options.hint_texpack_model") if key == "texpack_model"
+                else t("options.hint_texpack_auto") if key == "texpack_auto"
                 else t("options.hint_app_update") if key == "app_update_check"
                 else t("options.hint_save"))
         # three lines of 15 px fit between the last row and the footer (the hints of Fever, Scoring and Speed
@@ -927,7 +929,7 @@ class Ui:
         elif key == "button_style":
             c["button_style"] = cyc(list(self.es_main.BUTTON_STYLE_VALUES), str(c.get("button_style", "auto")))
             host.set_confirm(self.confirm_mode())
-        elif key == "app_update_check":
+        elif key in ("app_update_check", "texpack_auto"):
             c[key] = cyc(list(self.es_main.APP_UPDATE_VALUES), str(c.get(key, "on")))
         elif key == "triggers_2t":
             c["triggers_2t"] = cyc(list(self.es_main.TRIGGERS_2T_VALUES), str(c.get("triggers_2t", "stick")))
@@ -1307,7 +1309,7 @@ class App:
         env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the game's options dialog offers "Open the launcher" (exit code 75)
         self.crashes_before = set(ui.es_main.crash_reports(ui.data))
         self.game_started = time.time()
-        ui.running = ui.es_main.spawn_game(cmd, env, ui.data)
+        ui.running = ui.es_main.spawn_game(cmd, env, ui.data, cfg=ui.cfg)
         ui.message = ""
         # Out of the way while the game runs (it may be full screen); tick() brings
         # the launcher back, focused, when the game process ends.
@@ -1361,7 +1363,7 @@ class App:
             pass
         if ui.running and ui.running.poll() is not None:
             code = ui.running.returncode
-            ui.es_main.finish_game(ui.running)
+            ui.es_main.finish_game(ui.running, wait=False)
             ui.running = None
             # the game's options dialog (SELECT on the title) writes launcher.json: take it before any save_config of ours
             ui.es_main.reload_config(ui.data, ui.cfg)

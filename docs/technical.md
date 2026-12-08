@@ -519,6 +519,23 @@ then reads "On (N new, press to process)"; processing (`--build-textures` does t
 upscales the queue with the pack's own model (the same classes and methods for Maximum) into the pack and empties it, and the next run loads
 them from disk. Until then the game uses `--tex-upscale` (Lanczos) or the original. Nothing leaves the machine.
 
+**Growing while you play (round 56).** With the option `texpack_auto` on (default; `--texpack-auto on|off`, `EMOTIONALSENSE_TEXPACK_AUTO`, the
+Textures tab), the launcher (window and `--run`, which RecompLauncher uses) starts `es_texpack.AutoUpscaler` beside the game: a low priority
+thread (nice 19, BELOW_NORMAL on Windows, `realesrgan-ncnn-vulkan` with `-j 1:1:1 -t 128` started the same way) that 30 s after the game starts, and then
+every 30 s, takes up to 8 files of `texqueue/` that the game finished writing (3 s old), upscales them into `<data>/texstage`, compresses them
+there (BC7, `compress_pack(folder=)`), renames them into `textures/` (an atomic rename: the game never sees half a file) and rewrites
+`textures/.added` (a counter). It never removes the pack's `.es-complete`, never downloads (no tools on disk or a pack made with Maximum: it does
+nothing and says so in the log), stops after three failed batches in a row, and when the game ends the batch in hand finishes (`--run`; the window
+lets it finish in the background) and what is left stays queued. The game checks `.added` at every scene change that is not a song (`pack_check_added`
+in `render_vulkan.c`), reads the directory only then, and adds the names it did not know to the load tasks (`tex pack: +N new files`, same workers,
+same `EMOTIONALSENSE_TEX_PACK_MAX` budget). Why a second list: the first scan's `g_pj[]` is sorted and `pack_want` searches it without the
+lock, so it is never changed after the scan; the new names go to `g_pa[]` (512), appended by the render thread only and published with a release
+store of its count, read by the workers under `g_pack_m` and by `pack_want` with an acquire load of the count. A texture the GPU already holds
+with the original art is replaced the next time it is looked up (the cache entry made from the original art is not a hit for a pack texture),
+that is the next frame that uses it, and inside a song `pack_lookup` still holds a file that became ready in the same scene until the next one.
+On Android nothing runs during the game; when the player comes back to the launcher with the option on (`texpack_auto` preference, a checkbox in
+the Textures card) and a queue, the same job as "Montar pacote" processes it in the foreground service.
+
 Maximum (`dat2`) per class:
 
 | Class | Textures | Method |

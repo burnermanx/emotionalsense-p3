@@ -40,6 +40,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import zipfile
@@ -57,6 +58,9 @@ ATTRIBUTION = ("Real-ESRGAN, realesr-animevideov3 and realesrgan-ncnn-vulkan (BS
 COMPLETE_MARKER = ".es-complete"          # inside <data>/textures: the pack finished
 DISABLED_DIR = "textures-disabled"        # a folder that does not exist: the game then loads no pack
 QUEUE_DIR = "texqueue"                    # textures the game used that the pack lacks (growing cache)
+ADDED_MARKER = ".added"                   # inside <data>/textures: rewritten after files were added; the running game rescans on it
+STAGE_DIR, BATCH_DIR = "texstage", "texbatch"
+AUTO_ENV = "EMOTIONALSENSE_TEXPACK_AUTO"  # on | off, wins over launcher.json "texpack_auto"
 MODELS = ("avideo4", "dat2")              # cfg "texpack_model": the default first
 
 
@@ -291,10 +295,11 @@ def pack_textures(data: Path) -> int:
     return len({f.stem for f in d.iterdir() if f.suffix in (".png", ".estx")}) if d.is_dir() else 0
 
 
-def compress_pack(data: Path, game_exe: Path, log: Callable[[str], None] = lambda s: None) -> int:
+def compress_pack(data: Path, game_exe: Path, log: Callable[[str], None] = lambda s: None,
+                  folder: Optional[Path] = None) -> int:
     """Turn the PNG files of the pack into BC7 .estx with the game's own converter (`--compress-textures`, which leaves
     the button-rule textures as PNG); -> how many were converted. The PNG goes once its .estx is in place."""
-    d = pack_dir(data)
+    d = folder or pack_dir(data)
     if not compress_wanted() or not d.is_dir():
         return 0
     env = dict(os.environ)
@@ -731,17 +736,29 @@ def load_builder():
     return mod
 
 
+def _low_priority_popen() -> dict:
+    """subprocess.run arguments that start the child at low priority (nice 19, BELOW_NORMAL on Windows)."""
+    if sys.platform.startswith("win"):
+        return {"creationflags": 0x00004000}
+    return {"preexec_fn": lambda: os.nice(19)}
+
+
 def build_pack(data: Path, src: Path, tools: Dict[str, Path], model: Optional[Path],
                progress: Callable[[int, int], None] = lambda i, n: None,
                cancelled: Callable[[], bool] = lambda: False, which: str = "dat2",
-               game_exe: Optional[Path] = None, log: Callable[[str], None] = lambda s: None) -> int:
+               game_exe: Optional[Path] = None, log: Callable[[str], None] = lambda s: None,
+               out: Optional[Path] = None, background: bool = False) -> int:
     """Upscale every PNG of `src` that the pack does not have yet into <data>/textures; -> how many
     textures `src` holds. `which` is the pack model: avideo4 (realesrgan-ncnn-vulkan, `model` unused) or dat2
     (TextureDAT2 through ONNX Runtime: import it first, ensure_ort)."""
     mk = load_builder()
-    out = pack_dir(data)
+    staged = out is not None                          # another folder (the auto upscaler's): the pack and its marker stay as they are
+    out = out or pack_dir(data)
     out.mkdir(parents=True, exist_ok=True)
-    (out / COMPLETE_MARKER).unlink(missing_ok=True)
+    if not staged:
+        (out / COMPLETE_MARKER).unlink(missing_ok=True)
+    if background:
+        mk.NCNN_EXTRA, mk.NCNN_POPEN_KW = ["-t", "128"], _low_priority_popen()
 
     class A:                                         # what the builder reads from argparse
         pass
@@ -764,6 +781,8 @@ def build_pack(data: Path, src: Path, tools: Dict[str, Path], model: Optional[Pa
         raise Cancelled("cancelled")
     if st["failed"]:
         raise TexPackError("failed: " + ", ".join(st["failed"][:5]))
+    if staged:
+        return len(names)
     if game_exe is not None:
         compress_pack(data, game_exe, log)
     (out / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(data), "model": which}) + "\n")
@@ -853,3 +872,132 @@ class Job:
                 f.unlink()
         self.progress(1.0)
         return n
+
+
+# -- upscale new textures while the game runs (round 56) ---------------------------------------------
+
+def auto_wanted(data: Path, cfg: dict) -> bool:
+    """The background upscaler runs only with the pack on and built (never for a hand-chosen folder), the option on, and the
+    pack's own model the small one: nothing is downloaded in the middle of a game, and dat2 is too heavy to run beside it."""
+    v = os.environ.get(AUTO_ENV) or str(cfg.get("texpack_auto", "on"))
+    return (v == "on" and not cfg.get("texture_pack") and cfg.get("texpack", "off") == "on" and pack_built(data)
+            and not needs_rebuild(data, cfg) and pack_model(data) == "avideo4")
+
+
+def tools_ready(data: Path) -> bool:
+    key = platform_key()
+    return bool(key) and all((data / "tools" / t.exe).exists() and (data / "tools" / t.models).exists()
+                             for t in tools_for(key, "avideo4"))
+
+
+def bump_added(data: Path) -> None:
+    """Tell a running game that files were added: the marker's content changes (a counter), written beside it and renamed."""
+    m = pack_dir(data) / ADDED_MARKER
+    try:
+        n = int(m.read_text().strip() or 0)
+    except (OSError, ValueError):
+        n = 0
+    tmp = m.with_name(m.name + ".part")
+    tmp.write_text(f"{n + 1}\n")
+    os.replace(tmp, m)
+
+
+class AutoUpscaler(threading.Thread):
+    """While the game runs: every `period` seconds look at <data>/texqueue and upscale what the game queued, a few files
+    at a time, at low priority, into a staging folder, then move the finished files into the pack (rename: the game never
+    sees half a file) and bump `.added`. `stop()` lets the batch in hand finish and ends; what is left stays queued."""
+
+    def __init__(self, data: Path, game_exe: Path, cfg: dict, period: float = 30.0, batch: int = 8, min_age: float = 3.0,
+                 log: Callable[[str], None] = lambda s: None):
+        super().__init__(daemon=True, name="texpack-auto")
+        self.data, self.game_exe, self.cfg, self.period, self.batch, self.min_age, self.log = \
+            data, game_exe, cfg, period, batch, min_age, log
+        self.halt = threading.Event()
+        self.done = 0
+
+    def stop(self, wait: float = 300.0) -> None:
+        self.halt.set()
+        if self.is_alive():
+            self.join(wait)
+
+    def pending(self) -> List[Path]:
+        q, pack, now = queue_dir(self.data), pack_dir(self.data), time.time()
+        out = []
+        for f in sorted(q.glob("*.png")) if q.is_dir() else []:
+            if (pack / f.name).exists() or (pack / (f.stem + ".estx")).exists():
+                f.unlink(missing_ok=True)                  # already in the pack
+            elif now - f.stat().st_mtime >= self.min_age:   # the game may still be writing it
+                out.append(f)
+        return out
+
+    def process(self, files: List[Path]) -> int:
+        """One batch: upscale into <data>/texstage, move into the pack, bump .added, drop them from the queue."""
+        stage, batch, pack = self.data / STAGE_DIR, self.data / BATCH_DIR, pack_dir(self.data)
+        for d in (stage, batch):
+            shutil.rmtree(d, ignore_errors=True)
+        batch.mkdir(parents=True)
+        try:
+            for f in files:
+                shutil.copy2(f, batch / f.name)
+            build_pack(self.data, batch, ensure_tools_present(self.data), None, which="avideo4", out=stage, background=True)
+            if self.game_exe is not None:
+                compress_pack(self.data, self.game_exe, self.log, folder=stage)
+            moved = 0
+            for g in sorted(stage.iterdir(), key=lambda p: p.suffix != ".estx"):   # .estx first: a key with both uses it
+                if g.suffix in (".png", ".estx"):
+                    os.replace(g, pack / g.name)
+                    moved += 1
+            for f in files:
+                f.unlink(missing_ok=True)
+            if moved:
+                try:
+                    (pack / COMPLETE_MARKER).write_text(json.dumps({"textures": pack_textures(self.data), "model": "avideo4"}) + "\n")
+                except OSError:
+                    pass
+                bump_added(self.data)
+            return moved
+        finally:
+            for d in (stage, batch):
+                shutil.rmtree(d, ignore_errors=True)
+
+    def run(self) -> None:
+        try:
+            if sys.platform.startswith("win"):
+                import ctypes
+                ctypes.windll.kernel32.SetThreadPriority(ctypes.windll.kernel32.GetCurrentThread(), -1)
+            else:
+                os.nice(19)                               # Linux: this thread (and what it starts) only
+        except Exception:                                 # noqa: BLE001  priority is a courtesy
+            pass
+        fails = 0
+        self.halt.wait(self.period)                       # not while the game boots (measured: the first seconds lose frames)
+        while not self.halt.is_set():
+            files = self.pending()[:self.batch]
+            if files:
+                try:
+                    self.done += self.process(files)
+                    fails = 0
+                except Exception as e:                    # noqa: BLE001  never take the game down; stop after 3 in a row
+                    fails += 1
+                    self.log(f"auto upscale: {e}")
+                    if fails >= 3:
+                        return
+                continue                                  # more may be waiting: no sleep between batches
+            self.halt.wait(self.period)
+
+
+def ensure_tools_present(data: Path) -> Dict[str, Path]:
+    """The avideo4 tools if they are on disk (never downloads)."""
+    key = platform_key()
+    return {t.name: data / "tools" / t.exe for t in tools_for(key, "avideo4")}
+
+
+def start_auto(data: Path, game_exe: Path, cfg: dict, log: Callable[[str], None] = lambda s: None) -> Optional[AutoUpscaler]:
+    """Start the background upscaler beside a game that is starting, or None when it is not wanted (or nothing to use)."""
+    if not (auto_wanted(data, cfg) and tools_ready(data)):
+        return None
+    shutil.rmtree(data / STAGE_DIR, ignore_errors=True)    # a batch cut short by a crash
+    shutil.rmtree(data / BATCH_DIR, ignore_errors=True)
+    u = AutoUpscaler(data, game_exe, cfg, log=log)
+    u.start()
+    return u

@@ -18,7 +18,7 @@ VALUES = {"fever": es_main.FEVER_VALUES, "score": es_main.SCORE_VALUES, "speed":
           "button_style": es_main.BUTTON_STYLE_VALUES, "triggers_2t": es_main.TRIGGERS_2T_VALUES,
           "start_mode": es_main.START_MODE_VALUES, "bga_smooth": es_main.BGA_VALUES,
           "present_filter": es_main.PRESENT_FILTER_VALUES, "aa": es_main.AA_VALUES, "tex_upscale": es_main.TEX_UPSCALE_VALUES, "high_fps": es_main.HIGH_FPS_MODES,
-          "high_fps_effects": es_main.HIGH_FPS_VALUES, "texpack": ("off", "on"), "texpack_model": es_main.TEXPACK_MODEL_VALUES, "vrr": es_main.VRR_VALUES, "app_update_check": es_main.APP_UPDATE_VALUES,
+          "high_fps_effects": es_main.HIGH_FPS_VALUES, "texpack": ("off", "on"), "texpack_model": es_main.TEXPACK_MODEL_VALUES, "texpack_auto": es_main.APP_UPDATE_VALUES, "vrr": es_main.VRR_VALUES, "app_update_check": es_main.APP_UPDATE_VALUES,
           "edition": ("auto",) + tuple(es_edition.EDITIONS)}
 
 
@@ -64,11 +64,12 @@ class Manifest(unittest.TestCase):
 
 
     def test_ai_pack_settings_and_setup_tick(self):
-        for sid in ("texpack", "texpack_model"):
+        for sid in ("texpack", "texpack_model", "texpack_auto"):
             got = {json.loads(c["set"][sid]) for c in self.by_id[sid]["choices"]}
             self.assertEqual(got, set(VALUES[sid]), sid)
             self.assertEqual(self.by_id[sid]["group"], "Video")
         self.assertEqual(self.by_id["texpack_model"]["when"], {"texpack": '"on"'})
+        self.assertEqual(self.by_id["texpack_auto"]["when"], {"texpack": '"on"'})
         opts = self.m["prepare"]["options"]
         self.assertEqual([o["id"] for o in opts], ["ai_pack"])
         self.assertRegex(opts[0]["id"], r"^[a-z0-9_]+$")

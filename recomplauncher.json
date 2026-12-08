@@ -240,6 +240,16 @@
       "defaults": { "texpack_model": "\"avideo4\"" }
     },
     {
+      "id": "texpack_auto", "label": "Upscale new textures while playing", "group": "Video",
+      "when": { "texpack": "\"on\"" },
+      "help": "With the AI texture pack on, textures the game finds that the pack does not have yet are upscaled in the background, at low priority, while you play, and show up in the pack during the same session (never in the middle of a song). Needs the Standard (avideo4) pack and the tools already downloaded: nothing is downloaded during a game.",
+      "choices": [
+        { "label": "On", "set": { "texpack_auto": "\"on\"" } },
+        { "label": "Off", "set": { "texpack_auto": "\"off\"" } }
+      ],
+      "defaults": { "texpack_auto": "\"on\"" }
+    },
+    {
       "id": "high_fps", "label": "High frame rate", "group": "Video",
       "help": "Draws extra frames between the game's own 60 per second so notes and menus move smoothly on a 75 to 240 Hz screen. Timing and score do not change. Needs Vulkan. Automatic turns it on for a fixed refresh screen above 62 Hz and leaves it off on a 60 Hz or VRR screen.",
       "choices": [

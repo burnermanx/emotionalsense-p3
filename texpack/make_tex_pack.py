@@ -322,6 +322,11 @@ class OnnxBackend(DatBackend):
 
 # ---- Real-ESRGAN (ncnn-vulkan, batch mode) ---------------------------------
 
+# set by a host that works in the background (the launcher's auto upscaler, round 56): small tiles, low priority
+NCNN_EXTRA: list = []
+NCNN_POPEN_KW: dict = {}
+
+
 def run_ncnn_batch(tool, model_args, indir, outdir, cancelled=lambda: False):
     """Batch over a directory whose images all have the SAME size, one worker thread
     per stage (-j 1:1:1). Mixing sizes in one batch corrupts some outputs (measured:
@@ -341,8 +346,8 @@ def run_ncnn_batch(tool, model_args, indir, outdir, cancelled=lambda: False):
         os.makedirs(sub_in)
         for n in names:
             os.replace(os.path.join(indir, n), os.path.join(sub_in, n))
-        r = subprocess.run([tool, "-i", sub_in, "-o", outdir, "-s", "4", *model_args, "-j", "1:1:1", "-f", "png"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+        r = subprocess.run([tool, "-i", sub_in, "-o", outdir, "-s", "4", *model_args, "-j", "1:1:1", *NCNN_EXTRA, "-f", "png"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **NCNN_POPEN_KW).returncode
         rc = rc or r
         for n in names:
             os.replace(os.path.join(sub_in, n), os.path.join(indir, n))
@@ -623,7 +628,7 @@ def avideo4_pack(args, todo):
                     # instead of failing the whole pack; a fill looks the same either way
                     with Image.open(os.path.join(args.dump, n)) as im:
                         im = im.convert("RGBA")
-                        im.resize((im.width * 4, im.height * 4), Image.LANCZOS).save(os.path.join(args.out, n))
+                        save_png(im.resize((im.width * 4, im.height * 4), Image.LANCZOS), os.path.join(args.out, n))
                     stats["done"] += 1
                     stats.setdefault("lanczos", []).append(n)
                     print("lanczos (the tool gave no output): %s" % n, file=sys.stderr)

@@ -204,6 +204,8 @@
  "options.texpack_model.avideo4": "標準 (どの GPU でも)",
  "options.texpack_model.dat2": "最高 (低速)",
  "options.hint_texpack_model": "標準は小型の realesr-animevideov3 モデルを Vulkan 対応のどのグラフィックカード (NVIDIA、AMD、Intel、Steam Deck) でも使い、輪郭がきれいで拡大は 1 分ほどです。最高は ONNX Runtime 経由の TextureDAT2 で、ディテールは増えますが CUDA (Linux) か DirectML (Windows) が必要で、時間もかなりかかります。切り替えるとパックを作り直します (混ざることはありません)。",
+ "options.texpack_auto": "新しいテクスチャを拡大",
+ "options.hint_texpack_auto": "AIパックがオンのとき、ゲームが見つけたパックにないテクスチャを、プレイ中にバックグラウンドで低い優先度で拡大し、同じセッション中にパックへ追加します(曲の途中では切り替わりません)。標準パックと、ダウンロード済みのツールが必要です。ゲーム中にダウンロードは行いません。次にゲームを起動したときから有効です。",
  "texpack.body_avideo4": "お持ちのディスクから 4 倍のテクスチャパックを生成します。無料の拡大ツールとその AI モデル(初回のみ約 {size} MB)をダウンロードし、バックグラウンドでゲームを動かしてテクスチャを集め、グラフィックカード (Vulkan 対応ならどれでも) で拡大します。所要時間は約 {minutes} 分です。インターネットへは何もアップロードされません。",
  "options.tab.video": "映像",
  "options.tab.textures": "テクスチャ",
