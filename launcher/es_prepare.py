@@ -30,7 +30,7 @@ import es_build
 import es_edition
 import es_i18n
 import es_prxreloc
-from es_pipeline import GAME_ID, GAME_TITLE, Iso9660, PipelineError, parse_sfo
+from es_pipeline import GAME_TITLE, Iso9660, PipelineError, parse_sfo
 
 # sha256 of the dump the project is developed against (a hash is not game
 # content). A different dump of the same game only gets a warning.
@@ -500,7 +500,7 @@ class Preparer:
         disc_id, title = sfo.get("DISC_ID", "?"), sfo.get("TITLE", "?")
         self.log(f"ISO: {title} [{disc_id}]")
         if disc_id not in es_edition.DISC_IDS and not self.o.force:
-            raise PipelineError(es_i18n.t("err.wrong_region", expected=f"{GAME_TITLE} [{GAME_ID}]",
+            raise PipelineError(es_i18n.t("err.wrong_region", expected=GAME_TITLE,
                                           title=title, id=disc_id))
         if not self.o.force:
             try:

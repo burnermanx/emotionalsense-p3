@@ -138,7 +138,7 @@ class Ui:
         self.prep_edition = es_edition.DEFAULT
         self.iso_edition = es_edition.DEFAULT      # set_iso: the edition of the chosen image
         self.screen = "setup"
-        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0, "appupdate": 0, "keymap": 0}
+        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0, "appupdate": 0, "keymap": 0, "manage": 0}
         self.km_capture = False             # keymap screen: the next key pressed is the answer
         self.tab = 0                        # options tab (index in OPTION_TABS)
         self.iso: Optional[Path] = None
@@ -271,10 +271,16 @@ class Ui:
                 d.polygon(pts, fill=th.WHITE)
             img.alpha_composite(label(t("nav.move")), (x + 28, y - 3))
 
+    def item_window(self, n, sel, y0, step):
+        """(first row, rows drawn): the rows end above the footer (a row is 34 px tall, its band reaches 20 px further); more than fit scroll with the selection."""
+        vis = max(1, min(n, (H - 94 - y0) // step + 1))
+        return min(max(sel - vis + 1, 0), n - vis), vis
+
     def _items(self, img, items, sel, y0=268, step=58, x=56, width=620):
         a = self.assets()
-        for i, (label, enabled) in enumerate(items):
-            y = y0 + i * step
+        first, vis = self.item_window(len(items), sel, y0, step)
+        for j, (label, enabled) in enumerate(items[first:first + vis]):
+            i, y = first + j, y0 + j * step
             if i == sel:
                 img.alpha_composite(a["band"], (x - 24, y - 16))
                 col = th.WHITE if enabled else (170, 180, 175)
@@ -306,9 +312,11 @@ class Ui:
             lines.append((t("welcome.no_update"), th.DIM))
         elif self.upd_text:
             lines.append((self.upd_text, th.LIME))
+        if self.setup_update_ok():
+            lines += [(ln, th.DIM) for ln in self.wrap(t("welcome.update_hint"), 17, 800)[:1]]
         self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines)
         items = [(t("welcome.browse"), True), (t("welcome.update"), self.setup_update_ok()), (t("welcome.continue"), kind == "ok")]
-        self._items(img, items, self.sel["setup"], y0=300 + max(0, len(lines) - 4) * 28)
+        self._items(img, items, self.sel["setup"], y0=300 + max(0, len(lines) - 4) * 28, step=58 if len(lines) < 7 else 44)
         if self.message:
             img.alpha_composite(self.text(self.message, 17, (255, 110, 110)), (56, H - 78))
         self._footer(img, back=self.setup_back)
@@ -373,11 +381,16 @@ class Ui:
             rows.append(("au_open", t("appupdate.open", version=au["version"])))
         if len(self.es_main.prepared_editions(self.data, self.kit)) > 1:
             rows.append(("edition", t("main.edition", name=self.edition_name(self.edition))))
-        if self.es_main.preparable_updates(self.data, self.kit):
-            rows.append(("update", t("main.update")))
+        return rows + [("options", t("main.options")), ("manage", t("main.manage")), ("quit", t("main.quit"))]
+
+    def manage_items(self) -> list:
+        """(id, label) of the "Disc and save" screen (round 57): what used to crowd the play screen."""
+        rows = []
         if self.es_main.prepared_editions(self.data, self.kit):     # round 55: another disc can be prepared at any time
             rows.append(("other_disc", t("main.other_disc")))
-        return rows + [("options", t("main.options")), ("save", t("main.save")), ("open_save", t("main.open_save")), ("quit", t("main.quit"))]
+        if self.es_main.preparable_updates(self.data, self.kit):
+            rows.append(("update", t("main.update")))
+        return rows + [("save", t("main.save")), ("open_save", t("main.open_save"))]
 
     def app_update_offer(self) -> Optional[dict]:
         """The new version of this program to announce on the play screen (round 52): known, not skipped, not put off."""
@@ -440,9 +453,20 @@ class Ui:
             for ln in self.wrap(self.message, 19, 800)[:4]:
                 lines.append((ln, th.LIME))
         self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
-        items = [(label, True) for _, label in self.play_items()]
-        self._items(img, items, self.sel["play"], y0=268 + max(0, len(lines) - 1) * 28, step=42 if len(items) < 7 else 38)
-        self._footer(img, back=False)
+        self._menu(img, self.play_items(), "play", len(lines))
+
+    def _menu(self, img, rows, screen, nlines, back=False):
+        items = [(label, True) for _, label in rows]
+        self._items(img, items, self.sel[screen], y0=262 + max(0, nlines - 1) * 28, step=42 if len(items) < 6 else 36)
+        self._footer(img, back=back)
+
+    def draw_manage(self, img):
+        self._title(img, "DISC", "DISC AND ", "SAVE", th.CYAN)
+        lines = [(t("main.save_path", path=short_path(self.save_of().parent, 760, self)), th.WHITE)]
+        for ln in self.wrap(self.message, 19, 800)[:4] if self.message else []:
+            lines.append((ln, th.LIME))
+        self._panel(img, 56, 176, 848, 24 + len(lines) * 28, lines)
+        self._menu(img, self.manage_items(), "manage", len(lines), back=True)
 
     def _version(self) -> str:
         try:
@@ -813,7 +837,22 @@ class Ui:
                 elif cur == "au_open":
                     self.sel["appupdate"] = 0
                     self.goto("appupdate")
-                elif cur == "other_disc":
+                elif cur == "manage":
+                    self.sel["manage"] = 0
+                    self.goto("manage")
+                else:
+                    host.quit()
+        elif s == "manage":
+            rows = [r for r, _ in self.manage_items()]
+            self.sel[s] = min(self.sel[s], len(rows) - 1)
+            cur = rows[self.sel[s]]
+            if k in ("up", "down"):
+                self.sel[s] = (self.sel[s] + (1 if k == "down" else -1)) % len(rows)
+            elif k == "back":
+                self.goto("play")
+            elif k == "ok":
+                self.message = ""
+                if cur == "other_disc":
                     self.iso, self.iso_status, self.upd_edition, self.upd_src, self.upd_text = None, ("", ""), None, None, ""
                     self.sel["setup"], self.setup_back = 0, True
                     self.goto("setup")
@@ -832,8 +871,6 @@ class Ui:
                         open_folder(self.save_of().parent)
                     except OSError as e:
                         self.message = t("main.open_failed", error=str(e))
-                else:
-                    host.quit()
         elif s == "appupdate":
             rows = [r for r, _ in self.au_rows()]
             self.sel[s] = min(self.sel[s], len(rows) - 1)
@@ -1234,7 +1271,8 @@ class App:
             title=t("welcome.browse"), filetypes=[("ISO / CHD / CSO", "*.iso *.ISO *.chd *.CHD *.cso *.CSO"), ("*", "*")]))
 
     def ask_dir(self):
-        return self._modal(lambda: self.fd.askdirectory(title=t("welcome.update")))
+        return self._modal(lambda: self.fd.askopenfilename(
+            title=t("welcome.update_dialog"), filetypes=[("PBOOT.PBP", "*.PBP *.pbp"), ("*", "*")]))
 
     def quit(self):
         if self.ui.running and self.ui.running.poll() is None:

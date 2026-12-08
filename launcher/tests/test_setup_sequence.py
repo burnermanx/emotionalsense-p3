@@ -92,21 +92,66 @@ class OtherDisc(unittest.TestCase):
     def ids(self):
         return [i for i, _ in self.ui.play_items()]
 
+    def mids(self):
+        return [i for i, _ in self.ui.manage_items()]
+
     def test_row_is_there_with_one_edition_and_the_edition_row_is_not(self):
-        self.assertIn("other_disc", self.ids())
+        self.assertIn("other_disc", self.mids())
         self.assertNotIn("edition", self.ids())
-        self.assertLess(self.ids().index("other_disc"), self.ids().index("options"))
+        self.assertEqual(self.ids(), ["play", "options", "manage", "quit"])
 
     def test_no_row_when_nothing_is_prepared(self):
         self.ready = []
-        self.assertNotIn("other_disc", self.ids())
+        self.assertNotIn("other_disc", self.mids())
 
     def test_ok_opens_setup_with_back_and_back_changes_nothing(self):
-        self.ui.sel["play"] = self.ids().index("other_disc")
+        self.ui.sel["play"] = self.ids().index("manage")
         self.ui.key("ok", self.host)
+        self.assertEqual(self.ui.screen, "manage")
+        self.ui.key("ok", self.host)            # the first row of "Disc and save"
         self.assertEqual((self.ui.screen, self.ui.setup_back), ("setup", True))
         self.ui.key("back", self.host)
         self.assertEqual((self.ui.screen, self.ui.edition, self.ui.setup_back), ("play", "jp", False))
+
+    def test_every_screen_ends_above_the_footer(self):
+        H = es_gui.H
+        for ed in (["jp"], ["jp", "us100"]):
+            for au in (None, {"version": "9.9", "url": "x", "notes": "n"}):
+                for msg in ("", "x " * 150):
+                    self.ready = ed
+                    self.ui.message = msg
+                    with mock.patch.object(self.ui, "app_update_offer", lambda: au), \
+                         mock.patch.object(self.ui.es_main, "preparable_updates", lambda *a: ["kr102"]):
+                        for scr, rows in (("play", self.ui.play_items()), ("manage", self.ui.manage_items())):
+                            nl = 1 + (len(self.ui.wrap(msg, 19, 800)[:4]) if msg else 0)
+                            y0 = 262 + max(0, nl - 1) * 28
+                            step = 42 if len(rows) < 6 else 36
+                            for sel in range(len(rows)):
+                                first, vis = self.ui.item_window(len(rows), sel, y0, step)
+                                self.assertLessEqual(first, sel)
+                                self.assertLess(sel, first + vis)
+                                self.assertLessEqual(y0 + (vis - 1) * step + 34, H - 60, (scr, ed, bool(au), bool(msg)))
+                            self.ui.screen = scr
+                            self.ui.compose()      # draws without error
+
+    def test_manage_back_returns_and_save_message_stays_there(self):
+        self.ui.screen = "manage"
+        self.ui.sel["manage"] = self.mids().index("save")
+        self.ui.key("ok", self.host)
+        self.assertEqual(self.ui.screen, "manage")
+        self.assertTrue(self.ui.message)
+        self.ui.key("back", self.host)
+        self.assertEqual(self.ui.screen, "play")
+
+    def test_update_row_asks_for_a_file_path(self):
+        self.ui.screen = "manage"
+        self.ui.sel["manage"] = 0
+        with mock.patch.object(self.ui.es_main, "preparable_updates", lambda *a: ["kr102"]), \
+             mock.patch.object(self.ui, "set_update", return_value=True) as su:
+            self.ui.sel["manage"] = self.mids().index("update")
+            self.host.ask_dir.return_value = "/x/PSP/GAME/ULKS46236/PBOOT.PBP"
+            self.ui.key("ok", self.host)
+        su.assert_called_once_with(Path("/x/PSP/GAME/ULKS46236/PBOOT.PBP"))
 
     def test_first_run_setup_has_no_back(self):
         self.ui.screen = "setup"

@@ -27,7 +27,7 @@ The first time, if the base edition has a save and the update has none, the save
 (a backup of the base's save is in `<base>/save-backups/` first; a save the update already has is never touched).
 The old `<data>/update/` of the mix is not used and not deleted; the launcher says so once (`update_notice` in `launcher.json`).
 
-In the PC window: the play screen's "Prepare an update..." (or the setup screen's update row) takes the folder or the `PBOOT.PBP`,
+In the PC window: the "Disc and save..." screen's "Prepare an update..." (or the setup screen's update row) takes the folder or the `PBOOT.PBP`,
 prepares the edition, makes it the current one and copies the base's save once (`docs/editions.md` section 15).
 
 The app opens the **edition played last** (`edition` in `launcher.json`, written when a game starts); if that edition is no longer

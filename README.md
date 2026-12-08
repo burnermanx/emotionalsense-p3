@@ -4,7 +4,7 @@
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-> **DJMAX Portable 3** (PSP, 2010 -- `ULKS46236`) statically recompiled to a native
+> **DJMAX Portable 3** (PSP, 2010; the Korean, Japanese, American and PSN American editions) statically recompiled to a native
 > game for Linux and Windows (x86-64 and arm64) and Android (arm64) that a small
 > launcher builds on your own computer or phone from your own disc. Built on
 > [psprecomp](https://github.com/sp00nznet/psprecomp).
@@ -18,11 +18,11 @@
 
 ## What you need
 
-- Your own **ISO of the Korean version of DJMAX Portable 3 (`ULKS46236`)**, or a
-  **CHD** made from it (see [CHD images](#chd-images)). Other regions and other titles
+- Your own **ISO of DJMAX Portable 3** (Korea `ULKS46236`, Japan `ULJM05836`, USA `ULUS10538`, or the decrypted USA PSN
+  image), or a **CHD** made from it (see [CHD images](#chd-images)). Other titles
   are refused.
-- Optionally, an **update** (Korea 1.02 or USA 1.01): the folder that holds
-  `PSP/GAME/<ID>/PBOOT.PBP`, prepared in the window ("Prepare an update...") or with `--update` as its own edition on top of its disc;
+- Optionally, an **update** (Korea 1.02 or USA 1.01): its `PBOOT.PBP` file
+  (or the folder that holds `PSP/GAME/<ID>/PBOOT.PBP`), prepared in the window ("Prepare an update...") or with `--update` as its own edition on top of its disc;
   see [`docs/update-1.02.md`](docs/update-1.02.md). The update's own patcher is never run.
 - A computer with a Vulkan graphics driver (the software renderer works too, but
   slowly). Nothing else: the compiler travels inside the launcher, so no CMake,
@@ -152,8 +152,8 @@ for 20 s) writes a report too, and the game keeps running.
 
 - **"This folder cannot be written to"**: move the program to a folder you can
   write to (Documents, a Games folder), not `Program Files` or a system folder.
-- **The launcher says the file is not a PSP image / wrong region**: only the Korean
-  version `ULKS46236` is supported.
+- **The launcher says the file is not a PSP image / wrong region**: only the
+  Korean, Japanese, USA and USA PSN editions of DJMAX Portable 3 are supported.
 - **No picture or a very slow game**: the game uses Vulkan; update the graphics
   driver. Choose the Vulkan renderer in the options; software rendering is a
   fallback.

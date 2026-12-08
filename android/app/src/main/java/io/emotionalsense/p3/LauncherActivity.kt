@@ -844,7 +844,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             }
         }
         btnUpdate = Button(this).apply { setOnClickListener { pickUpdate() } }
-        styleActionButton(btnUpdate, "Preparar uma atualização...", COLOR_CYAN)
+        styleActionButton(btnUpdate, "Atualização: escolher a pasta do PBOOT.PBP...", COLOR_CYAN)
         prepCard.addView(btnUpdate, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -1527,6 +1527,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     }
 
     private fun pickUpdate() {
+        android.widget.Toast.makeText(this, "Escolha a pasta que contém o PBOOT.PBP (a pasta da atualização: ULKS46236 ou ULUS10538).", android.widget.Toast.LENGTH_LONG).show()
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_PICK_UPDATE)
     }
@@ -1659,7 +1660,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         (spEdition.parent as View).visibility = if (pickerKeys.size >= 2) View.VISIBLE else View.GONE
         val isoHasUpdate = selectedIso != null && selectedIsoEdition?.let { Edition.updateOf(it) } != null
         btnUpdate.visibility = if (isoHasUpdate || UpdateInstaller.preparable(filesDir).isNotEmpty()) View.VISIBLE else View.GONE
-        styleActionButton(btnUpdate, "Preparar uma atualização...", COLOR_CYAN, enabled = !PrepareJob.busy)
+        styleActionButton(btnUpdate, "Atualização: escolher a pasta do PBOOT.PBP...", COLOR_CYAN, enabled = !PrepareJob.busy)
     }
 
     private fun refreshUiState() {
