@@ -381,8 +381,14 @@ class Preparer:
 
     def launcher_stamp(self) -> dict:
         m = self.kit.manifest
+        # the wrapped functions decide how the C is emitted (allegrexrecomp --extern): a changed list regenerates it
         return {"version_full": m["version_full"], "psprecomp": m["psprecomp_rev"],
-                "target": self.kit.target["name"]}
+                "target": self.kit.target["name"], "wraps": self.extern_addrs()}
+
+    def extern_addrs(self) -> list:
+        """The guest functions the host wraps in this edition (hex addresses, from the kit manifest)."""
+        w = self.kit.manifest.get("editions", {}).get(self.o.edition, {}).get("wrap", [])
+        return sorted(x.rsplit("_", 1)[1] for x in w)
 
     def game_exe(self) -> Path:
         return self.game_dir / (self.kit.target["exe"] if self.kit else GAME_EXE)
@@ -644,7 +650,8 @@ class Preparer:
                 shutil.rmtree(fresh)
             fresh.mkdir(parents=True)
             self._frac(0.3, "")
-            out = self._run([tool, "emit", self.elf, fresh, "djmax"], cwd=work)
+            ext = [a for x in self.extern_addrs() for a in ("--extern", x)]
+            out = self._run([tool, "emit", self.elf, fresh, "djmax"] + ext, cwd=work)
         except PipelineError:
             raise PipelineError(es_i18n.t("err.recomp_failed"))
         self.gen.mkdir(parents=True, exist_ok=True)

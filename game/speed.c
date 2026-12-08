@@ -247,9 +247,10 @@ void djmax_speed_tick(void)
     }
     atomic_store(&g_paused_for, 0);
     if (scene != 2) { atomic_store(&g_pill_vb, 0); atomic_store(&g_badge_vb, 0); }
-    else {   /* the wraps of the list's draws do not see a call made from their own generated file (JP, US 1.01: --wrap
-                only redirects references the object does not define), so the list counts as drawn from its first tick;
-                the patches check the sprite's own pixels before they paint */
+    else {   /* the list counts as drawn from its first tick; the patches check the sprite's own pixels before they paint.
+                Round 58 made the draw wraps run in every edition (they were bypassed in JP and US 1.01), and they are called
+                only a few times on entering the list, so this stays: it does not depend on the order of that call and the
+                scene change that clears the flags above */
         unsigned long long z = 0;
         atomic_compare_exchange_strong(&g_pill_vb, &z, vb + 1);
         z = 0;

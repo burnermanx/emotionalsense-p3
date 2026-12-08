@@ -580,6 +580,14 @@ A table also says which face button the game confirms with (`ES_NATIVE_CONFIRM_C
 edition's disc layout for the anti-copy check is in `<edition folder>/disc_lba.txt` (`docs/anti-copy.md`). The launcher recognises the edition from the `PARAM.SFO` and the
 decrypted module (`launcher/es_edition.py`). Details, the address tables and the study behind them: `docs/editions.md`.
 
+**Wrapped functions are emitted alone (round 58).** `--wrap=psp_func_<addr>` redirects only references that are *undefined* in the object, so a
+call to a wrapped function from the file that defines it went to the original and the host's wrapper never ran. `allegrexrecomp emit <elf>
+<outdir> djmax --extern <hexaddr> ...` (repeatable) writes each listed function alone in `djmax_ext_<ADDR>.c`; the numbered units keep their
+chunking (a function leaving a unit moves no other). The addresses are the `ES_FN_` lines of the edition's table: the launcher reads them from the
+kit manifest (`editions.<key>.wrap`), `es_pipeline` from `game/editions/<key>.h`, Android from `kit_manifest.json`. The list is part of the
+launcher's `launcher_stamp` (`wraps`) and of Android's `.recomp_stamp`, so a changed list or recompiler regenerates the C of a prepared edition.
+`scripts/check_wraps.py <gen> <table>...` counts, in each generated tree, the calls to a wrapped function inside its defining file (must be 0).
+
 ## How correctness is decided
 
 There is no golden output to diff against: the thing being recompiled is a

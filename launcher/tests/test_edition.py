@@ -92,6 +92,23 @@ class Edition(unittest.TestCase):
             t = (Path(__file__).resolve().parents[2] / "game" / "editions" / f"{k}.h").read_text()
             self.assertIn(f'#define ES_DISC_EDITION "{es_edition.EDITIONS[k].base}"', t)
 
+    def test_the_stamp_and_the_recompiler_carry_the_wrapped_functions(self):
+        """A changed list of wrapped functions (or a new recompiler: psprecomp rev) must regenerate the C of a prepared edition."""
+        import tempfile
+        from unittest import mock
+        import es_prepare
+        with tempfile.TemporaryDirectory() as td:
+            p = es_prepare.Preparer(es_prepare.PrepareOptions(iso=None, data_dir=Path(td), kit_dir=Path(td), edition="jp"))
+            p.kit = mock.Mock()
+            p.kit.manifest = {"version_full": "v", "psprecomp_rev": "r", "editions": {"jp": {"wrap": ["psp_func_0002D904", "psp_func_00001674"]}}}
+            p.kit.target = {"name": "t"}
+            st = p.launcher_stamp()
+            self.assertEqual(st["wraps"], ["00001674", "0002D904"])
+            p.kit.manifest["editions"]["jp"]["wrap"].append("psp_func_00055334")
+            self.assertNotEqual(p.launcher_stamp(), st)
+            p.kit.manifest["psprecomp_rev"] = "r2"      # a new recompiler: the stamp changes too
+            self.assertNotEqual(p.launcher_stamp()["psprecomp"], st["psprecomp"])
+
     def test_the_three_disc_ids(self):
         self.assertEqual(es_edition.DISC_IDS, ("ULJM05836", "ULKS46236", "ULUS10538"))
 

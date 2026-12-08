@@ -414,7 +414,9 @@ class Pipeline:
         if fresh.exists():
             shutil.rmtree(fresh)
         fresh.mkdir(parents=True)
-        out = self.run_cmd([tool, "emit", self.elf, fresh, "djmax"], quiet=True)
+        table = (REPO / "game" / "editions" / f"{self.o.edition}.h").read_text()
+        ext = [a for x in re.findall(r"^#define ES_FN_\w+\s+([0-9A-Fa-f]+)", table, re.M) for a in ("--extern", x)]
+        out = self.run_cmd([tool, "emit", self.elf, fresh, "djmax"] + ext, quiet=True)
         new_names = {p.name for p in fresh.iterdir()}
         for old in self.gen.iterdir():
             if old.name not in new_names:

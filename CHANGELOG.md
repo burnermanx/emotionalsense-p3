@@ -13,6 +13,10 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Fixed (technical):** every function the host wraps (`ES_FN_*`, linked with `--wrap`) is now reached by all calls to it. `allegrexrecomp emit` takes `--extern <hexaddr>` (repeatable) and writes each such function alone in `djmax_ext_<ADDR>.c` (a `--wrap` only redirects references the object does not define, and the generated unit that defined a function also called it: `SOUND_START_A`, `AES_BLOCK`, `JUDGE_INIT`, `PLAY_MARK`, `LIST_DRAW`, `LIST_BADGE`, and `PACK_LOAD` in us200/kr102, whose wrap never ran). The list comes from the kit manifest / the edition table and is part of `launcher_stamp` (`wraps`) and of Android's `.recomp_stamp`, so prepared editions regenerate. `scripts/check_wraps.py` checks a generated tree; `test_emit` covers a self-calling wrapped function and no longer reads an uninitialised `emit_opts`.
+
+- **Fixed:** after a new version of the program, the launcher no longer asks for the disc again when it is already extracted here (for example only the Japanese or American edition): every edition whose disc is on disk is rebuilt without asking, the one played last first. The same for `--run`.
+
 - **Fixed:** on the Japanese and the USA 1.01 editions the speed in tenths (AV 2.3) now also shows in the bar at the top right of the song list, not only at the bottom left.
 
 - **Fixed:** the play screen of the launcher no longer runs past the bottom: disc and save actions (prepare another disc, prepare an update, back up the save, open the save folder) are on a "Disc and save..." screen, and a long list scrolls.

@@ -638,6 +638,8 @@ function also calls it, that call goes to the real function and the host wrapper
 | `us101` | `SOUND_START_A`, `AES_BLOCK`, `JUDGE_INIT` | 1, 2, 2 | 1, 0, 2 |
 | `us200`, `kr102` | `PACK_LOAD`, `PLAY_MARK`, `SOUND_START_A` | 1, 1, 1 | 0, 5, 1 |
 
-The list's overlay was fixed in round 57 (the tick sets its flags). The others were not changed or measured: a wrap that has callers in other
-files still runs for those, and one that has none (`PACK_LOAD` in `us200`/`kr102`, `AES_BLOCK` in `us101`) never runs; whether a call is
-reached in play is open. The speed overlay's geometry is `ES_UI_*` in each table; all six measured the same.
+**Fixed in round 58.** The recompiler now takes the wrapped addresses (`emit ... --extern <addr>`, from each table's `ES_FN_` lines) and emits every
+one alone in `djmax_ext_<ADDR>.c`, so no call is in its defining file and every call goes through the wrap (`scripts/check_wraps.py`: 0 in all
+six editions; the other units are identical to the old ones minus the moved bodies). What the newly reached hooks do and what was measured: see
+the round 58 report. The list's overlay (round 57) still marks the list as drawn from the tick: the draw wraps now run, but they are called only 1 to 3 times on entering the list, so the tick stays as the safer mark. The speed overlay's
+geometry is `ES_UI_*` in each table; all six measured the same.

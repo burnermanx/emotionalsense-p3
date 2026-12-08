@@ -334,7 +334,11 @@ object RecompPipeline {
         // The C is the recompiler's output for this ELF: a new recompiler (a launcher update) must emit it again,
         // or its changes never reach the game (the cache used to be kept as long as gen/ was not empty).
         val genStampFile = File(genDir, ".recomp_stamp")
-        val genStamp = sha256Hex(recompTool.readBytes(), ebootElf.readBytes())
+        // The host's wrapped functions (--wrap at link time) are emitted one per file (`emit --extern`), so a changed list changes the C too.
+        val externs = JSONObject(File(kitDir, "kit_manifest.json").readText()).optJSONObject("editions")
+            ?.optJSONObject(edKey)?.optJSONArray("wrap")
+            ?.let { a -> (0 until a.length()).map { a.getString(it).substringAfterLast('_') }.sorted() } ?: emptyList()
+        val genStamp = sha256Hex(recompTool.readBytes(), ebootElf.readBytes(), externs.joinToString(",").toByteArray())
         val genStale = !genStampFile.isFile || genStampFile.readText().trim() != genStamp
         if (force || existingGen == null || existingGen.isEmpty() || genStale) {
             val workDir = File(dataDir, "work").apply { mkdirs() }
@@ -352,7 +356,8 @@ object RecompPipeline {
             )
             progress(0.30f, "Emitting C files")
             runTool(
-                cmd = listOf(recompTool.absolutePath, "emit", ebootElf.absolutePath, freshDir.absolutePath, "djmax"),
+                cmd = listOf(recompTool.absolutePath, "emit", ebootElf.absolutePath, freshDir.absolutePath, "djmax") +
+                    externs.flatMap { listOf("--extern", it) },
                 nativeLibDir = nativeLibDir,
                 cwd = workDir,
                 log = log,
