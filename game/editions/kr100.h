@@ -102,3 +102,14 @@
 /* poke_resolve paths: "*addr+off*" reads a pointer */
 #define ES_PATH_JUDGE         "*0xC8B30+0*+0xC*"
 #define ES_PATH_FEVER         "*0xC8B30+0*+0xC*+0x564*"
+
+/* The speed overlay's geometry (round 57), in 480x272 units. Measured on the list and the pause menu of every edition (the art is the
+ * same in all six): pill = {x to search the box's bright top edge from, that edge's row, patch top row, patch bottom row};
+ * es_patch = {x0, y0, x1, y1, clean left col, clean right col, signature x1, x2, row, min brightness, max brightness of the clean columns}; rect = what the overlay reads. */
+#define ES_UI_PILL_LIST        391, 15, 15, 27
+#define ES_UI_PILL_PAUSE       134, 141, 141, 153
+#define ES_UI_PILL_LIST_RECT   327, 14, 456, 30
+#define ES_UI_PILL_PAUSE_RECT  70, 140, 200, 156
+#define ES_UI_BADGE_DIGIT      { 11, 214, 38, 229, 10, 39, 9, 40, 206, 190, 90 }
+#define ES_UI_BADGE_CAP        { 12, 205, 38, 211, 11, 39, 9, 40, 206, 190, 90 }
+#define ES_UI_BADGE_RECT       8, 204, 42, 231

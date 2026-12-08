@@ -54,10 +54,10 @@ The game's own tempo scaling stays, so the AV 2.0 of a 200 BPM song and of a 100
   `32 + index`), the badge "SPEED 2.5" at the bottom left (`0x2D618`) and the pause menu's pill (`0x265E0`, same pill art). The art has a frame per
   .0 / .5 only, so the overlay (`es_speed_ui_overlay`) paints over the digits and draws the speed in tenths: it blends, row by row, the
   pixels at two clean columns beside the digits (nothing of the art is stored), and writes `AV 2.3` in the pill (the pill's box is as wide as
-  its text, so its bounds are found on its bright top edge), `AV` over the badge's caption and `2.3` over its digits. Rectangles (480x272 units):
+  its text, so its bounds are found on its bright top edge), `AV` over the badge's caption and `2.3` over its digits. Rectangles (480x272 units, `ES_UI_*` of `game/editions/<key>.h`; the same in all six editions):
   list pill digits x 377..410 around the box's middle, y 15..27 (top edge row 15, bounds searched from x 391); badge digits x 11..38, y 214..229,
   caption x 12..38, y 205..211; pause pill y 141..153 (top edge row 141, searched from x 134). Each patch checks the sprite's own edge pixels first,
-  so nothing is drawn where the sprite is not on screen. The list sprites are only redrawn on entry and on a press, so they count as visible from the
+  so nothing is drawn where the sprite is not on screen. The `--wrap`s of the list's two draws set the flags `g_pill_vb`/`g_badge_vb`, but in `jp` and `us101` every call is inside the file that defines the function and `--wrap` never sees it (round 57), so the tick also sets them at the first tick of the list. The list sprites are only redrawn on entry and on a press, so they count as visible from the
   first update after the list is entered until the scene changes; the pause pill counts as visible 20 vblanks after the song's sound player
   stopped (`djmax_song_paused`: a started song whose flag is 0: pause, game over, the mission's failed menu).
 * `<data>/es_speed.json` (`{"tenths": 23}`) remembers `v` between songs and sessions; without it `v` is the game's index x 0.5 (at

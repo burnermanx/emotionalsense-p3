@@ -619,6 +619,25 @@ cross, and the routes' circle press works there through the confirm swap (`EMOTI
 
 ## Preparing another disc (round 55)
 
-On the PC launcher's play screen the row "Prepare another disc..." is always there once something is prepared. It opens the setup screen (disc,
+On the PC launcher (round 57: the play screen is Play, Edition, Options, "Disc and save...", Quit; the rest is on the "Disc and save..." screen), "Prepare another disc..." is always there once something is prepared. It opens the setup screen (disc,
 optional update, Continue) with a back (button, Esc, circle) that returns to the play screen unchanged; a disc already prepared can be prepared
 again. The edition just prepared becomes the current one, and with two or more editions the "Edition: X" row switches between them.
+
+## Wraps that the generated code bypasses (round 57)
+
+`--wrap=psp_func_<addr>` redirects only the references an object file does not define. When the file `djmax_funcs_NNN.c` that defines a wrapped
+function also calls it, that call goes to the real function and the host wrapper never runs. Counted in the generated code of each edition
+(calls in the defining file / in other files), for the `ES_FN_` entries that have any call in their own file:
+
+| Edition | Function | In its own file | In other files |
+|---|---|---|---|
+| `kr100`, `us100` | `SOUND_START_A` | 1 | 1 |
+| `jp` | `LIST_DRAW`, `LIST_BADGE` | 7, 6 | 0, 0 (never runs) |
+| `jp` | `SOUND_START_A`, `AES_BLOCK`, `JUDGE_INIT` | 1, 1, 2 | 1, 1, 2 |
+| `us101` | `LIST_DRAW`, `LIST_BADGE` | 7, 6 | 0, 0 (never runs) |
+| `us101` | `SOUND_START_A`, `AES_BLOCK`, `JUDGE_INIT` | 1, 2, 2 | 1, 0, 2 |
+| `us200`, `kr102` | `PACK_LOAD`, `PLAY_MARK`, `SOUND_START_A` | 1, 1, 1 | 0, 5, 1 |
+
+The list's overlay was fixed in round 57 (the tick sets its flags). The others were not changed or measured: a wrap that has callers in other
+files still runs for those, and one that has none (`PACK_LOAD` in `us200`/`kr102`, `AES_BLOCK` in `us101`) never runs; whether a call is
+reached in play is open. The speed overlay's geometry is `ES_UI_*` in each table; all six measured the same.

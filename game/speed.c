@@ -247,6 +247,14 @@ void djmax_speed_tick(void)
     }
     atomic_store(&g_paused_for, 0);
     if (scene != 2) { atomic_store(&g_pill_vb, 0); atomic_store(&g_badge_vb, 0); }
+    else {   /* the wraps of the list's draws do not see a call made from their own generated file (JP, US 1.01: --wrap
+                only redirects references the object does not define), so the list counts as drawn from its first tick;
+                the patches check the sprite's own pixels before they paint */
+        unsigned long long z = 0;
+        atomic_compare_exchange_strong(&g_pill_vb, &z, vb + 1);
+        z = 0;
+        atomic_compare_exchange_strong(&g_badge_vb, &z, vb + 1);
+    }
     if (scene == 2 && getenv("EMOTIONALSENSE_TRACE_SPEED") && vb % 20 == 0)
         psp_log("speed: list vb=%llu pill=%llu badge=%llu\n", (unsigned long long)vb,
                 (unsigned long long)atomic_load(&g_pill_vb), (unsigned long long)atomic_load(&g_badge_vb));
@@ -452,8 +460,10 @@ void ES_WRAP(ES_FN_EFFECT_STEP)(void)
 
 /* The window's overlay, V4. Coordinates are the 480x272 frame's, scaled by s = w / 480. */
 /* the patch (inclusive), the two clean columns to blend between, and a signature: two pixels of the sprite's own
- * edge (x1, x2 at row sy) that must be at least smin bright, else the sprite is not on screen */
-typedef struct { int x0, y0, x1, y1, xl, xr, sx1, sx2, sy, smin; } es_patch;
+ * edge (x1, x2 at row sy) that must be at least smin bright, else the sprite is not on screen; and the two clean
+ * columns at that row must be at most fmax bright (the badge's face is dark, a bright picture behind a sprite that has
+ * not slid in yet passes the edge test, round 57) */
+typedef struct { int x0, y0, x1, y1, xl, xr, sx1, sx2, sy, smin, fmax; } es_patch;
 
 /* Units of the 480x272 frame to pixels at s = w / 480, which is not a whole number at the native resolution: an edge
  * (U) and the middle of a unit pixel (C). At a whole s they are u * s and u * s + s / 2, as they always were. */
@@ -471,6 +481,7 @@ static int patch_fill(uint32_t *px, int w, int h, float s, const es_patch *p)
     if (x1 > w || y1 > h || xl < 0 || xr >= w || C(s, (float)p->sx2) >= w) return 0;
     const int sy = C(s, (float)p->sy);
     if (px_lum(px[sy * w + C(s, (float)p->sx1)]) < p->smin || px_lum(px[sy * w + C(s, (float)p->sx2)]) < p->smin) return 0;
+    if (px_lum(px[sy * w + xl]) > p->fmax || px_lum(px[sy * w + xr]) > p->fmax) return 0;
     for (int y = y0; y < y1; y++) {
         uint32_t a = px[y * w + xl], b = px[y * w + xr];
         for (int x = x0; x < x1; x++) {
@@ -524,8 +535,8 @@ static void patch_text(uint32_t *px, int w, int h, float s, const es_patch *p, c
     }
 }
 
-static const es_patch P_LIST_DIGIT = { 11, 214, 38, 229, 10, 39, 9, 40, 206, 190 };
-static const es_patch P_LIST_CAP   = { 12, 205, 38, 211, 11, 39, 9, 40, 206, 190 };
+static const es_patch P_LIST_DIGIT = ES_UI_BADGE_DIGIT;
+static const es_patch P_LIST_CAP   = ES_UI_BADGE_CAP;
 
 /* The pill's box is as wide as its text needs (the art has a frame per speed), so its bounds are found on the
  * row of its bright top edge (`row`, 480x272 units; the interior stays at >= 150 there), outwards from `cx`;
@@ -543,7 +554,7 @@ static int pill_patch(const uint32_t *px, int w, int h, float s, int cx, int row
     const int mid = (a + b) / 2;
     o->x0 = mid - 15; o->x1 = mid + 15; o->y0 = y0; o->y1 = y1;
     o->xl = a + 2; o->xr = b - 2;
-    o->sx1 = a + 2; o->sx2 = b - 2; o->sy = row; o->smin = 150;
+    o->sx1 = a + 2; o->sx2 = b - 2; o->sy = row; o->smin = 150; o->fmax = 255;
     return 1;
 }
 
@@ -558,7 +569,7 @@ int es_speed_ui_overlay(uint32_t *px, int w, int h)
     if (scene == 2) {
         const int pv = atomic_load(&g_pill_vb) != 0, bv = atomic_load(&g_badge_vb) != 0;   /* drawn since the list was entered */
         es_patch pill;
-        if (pv && pill_patch(px, w, h, s, 391, 15, 15, 27, &pill) && patch_fill(px, w, h, s, &pill)) {
+        if (pv && pill_patch(px, w, h, s, ES_UI_PILL_LIST, &pill) && patch_fill(px, w, h, s, &pill)) {
             patch_text(px, w, h, s, &pill, txt, 8, 24, 24, 24);
             drew = 1;
         }
@@ -570,7 +581,7 @@ int es_speed_ui_overlay(uint32_t *px, int w, int h)
         }
     } else if (scene == 3 && atomic_load(&g_paused_for) >= 20) {
         es_patch pill;
-        if (pill_patch(px, w, h, s, 134, 141, 141, 153, &pill) && patch_fill(px, w, h, s, &pill)) {
+        if (pill_patch(px, w, h, s, ES_UI_PILL_PAUSE, &pill) && patch_fill(px, w, h, s, &pill)) {
             patch_text(px, w, h, s, &pill, txt, 8, 24, 24, 24);
             drew = 1;
         }
@@ -605,10 +616,10 @@ int es_speed_ui_rects(int (*r)[4], int max)
     if (!djmax_speed_respect || djmax_mission_active() || max < 3) return 0;
     const int scene = (int)psp_scene_now();
     if (scene == 2) {
-        if (atomic_load(&g_pill_vb) != 0) { r[n][0] = 327; r[n][1] = 14; r[n][2] = 456; r[n][3] = 30; n++; }
-        if (atomic_load(&g_badge_vb) != 0) { r[n][0] = 8; r[n][1] = 204; r[n][2] = 42; r[n][3] = 231; n++; }
+        if (atomic_load(&g_pill_vb) != 0) { const int q[4] = { ES_UI_PILL_LIST_RECT }; memcpy(r[n], q, sizeof q); n++; }
+        if (atomic_load(&g_badge_vb) != 0) { const int q[4] = { ES_UI_BADGE_RECT }; memcpy(r[n], q, sizeof q); n++; }
     } else if (scene == 3 && atomic_load(&g_paused_for) >= 20) {
-        r[n][0] = 70; r[n][1] = 140; r[n][2] = 200; r[n][3] = 156; n++;
+        { const int q[4] = { ES_UI_PILL_PAUSE_RECT }; memcpy(r[n], q, sizeof q); n++; }
     }
     unsigned long long l = atomic_load(&g_label_vb);
     if (l) {
