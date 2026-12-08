@@ -13,6 +13,10 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Fixed:** the game no longer crashes after a few minutes sitting on the title screen.
+
+- **Fixed (technical):** `allegrexrecomp` treated a `jalr` as a terminal instruction, so a body whose last instruction was a `jalr` ended without the fall-out into `fn->end` (the epilogue: `lw ra / jr ra / addiu sp,16`) and left the stack pointer 16 bytes lower on every call; `user_main` leaked its 256 KB stack in ~4.5 minutes and overran the stack of `sound_poll_thread` (`indirect call to 0x31000000`). A call that ends a body whose return site is the middle of another body now gets a label and a `psp_at_<addr>` thunk, so the fall-out reaches it. Generated C changed by 1 function (kr100, jp, us100, us200), 2 (us101) and 3 (kr102). Test `check_call_ends_body` in `psprecomp/tests/test_emit.c`.
+
 - **Fixed:** the opening video of the American editions (the PM Studios clip) no longer stutters.
 
 - **Fixed (technical):** `hle_djmax.c` `rb_free_pkts` dropped half of the queued MPEG audio whenever more than 1 MiB was held and the game had not read audio yet; for the 2.2 MB US opening clip that happened during the first fill, before the game's first AU, so the audio the video clock follows was lost and the clock jumped (AU gaps 0/1/2 vblanks, 4.6 s of real time for 14.9 s of PTS, 156 `dropped` lines). The drop now waits for 30 video AUs taken with no audio read (`g_aus_no_audio`), which keeps it for the BGA. Opening: 14.63 s for 14.88 s, 98% of the gaps at 2 vblanks, no `dropped`; kr100, kr102 and jp unchanged. See `docs/mpeg-psmf.md`.
