@@ -169,9 +169,11 @@ extern int djmax_button_style;           /* buttons.c: the one live option so fa
 static atomic_int g_opt_open;
 static int g_opt_row, g_opt_top;         /* selected row; first visible row (indexes into g_vis) */
 static int g_kb;                         /* the keyboard list is open (below) */
-static int g_launcher_row;               /* one more row at the end: "Open the launcher" (only when a launcher started the game) */
+static int g_launcher_row;               /* two more rows at the end: "Restart the game" and "Open the launcher" (only when a launcher started the game) */
 int es_exit_code;                        /* the process exit code the host leaves with (0, or ES_EXIT_OPEN_LAUNCHER) */
 #define ES_EXIT_OPEN_LAUNCHER 75         /* = launcher/es_main.py GAME_EXIT_OPEN_LAUNCHER */
+#define ES_EXIT_RESTART 76               /* = launcher/es_main.py GAME_EXIT_RESTART */
+static int g_restart;                    /* the confirmation box on screen is "Restart the game?" (opened from the options), not the exit one */
 static int g_vis[ES_OPT_N + 1], g_nvis;  /* the rows of the current tab: an option index, or -1 for "Keyboard" */
 static int g_tabs[ES_OPT_NTABS], g_ntabs, g_tab;   /* the tabs this build has rows for (Android has fewer options), the current one */
 static int g_val[ES_OPT_N];              /* current value index, -1 unknown */
@@ -262,7 +264,7 @@ static int g_kb_cap;                     /* waiting for a key */
 static int g_kb_msg;                     /* frames left of "That key is reserved" */
 static int g_kb_wait;                    /* a capture just ended: ignore the pad until every button is up (the key may still be held) */
 
-static int opt_rows(void) { return g_nvis + g_launcher_row; }   /* "Open the launcher" ends every tab */
+static int opt_rows(void) { return g_nvis + 2 * g_launcher_row; }   /* "Restart the game" and "Open the launcher" end every tab */
 
 static void kb_save(void) {              /* the map is applied already; launcher.json keeps it for the next start and for the launcher */
     char spec[1100];
@@ -366,7 +368,14 @@ uint32_t es_exit_filter(uint32_t btns) {
         if (g_opt_row < g_opt_top) g_opt_top = g_opt_row;
         if (g_opt_row >= g_opt_top + OPT_ROWS) g_opt_top = g_opt_row - OPT_ROWS + 1;
         const int cf = (btns & PAD_CONFIRM) && !prev_confirm;
-        if (cf && g_launcher_row && g_opt_row == g_nvis) {     /* "Open the launcher": a clean exit with its own code */
+        if (cf && g_launcher_row && g_opt_row == g_nvis) {     /* "Restart the game": the yes/no box first (the exit's own, with another question) */
+            g_restart = 1;
+            atomic_store(&g_opt_open, 0);
+            open_dialog();
+            prev_confirm = 1; prev_dir = dir; prev_select = sel;
+            return 0;
+        }
+        if (cf && g_launcher_row && g_opt_row == g_nvis + 1) {     /* "Open the launcher": a clean exit with its own code */
             psp_log("options: open the launcher (exit code %d)\n", ES_EXIT_OPEN_LAUNCHER);
             es_exit_code = ES_EXIT_OPEN_LAUNCHER;
             atomic_store(&g_opt_open, 0);
@@ -424,7 +433,8 @@ uint32_t es_exit_filter(uint32_t btns) {
     int cancel_edge = (cancel && !prev_cancel) || esc;
     prev_dir = dir; prev_confirm = confirm; prev_cancel = cancel != 0;
     if (confirm_edge && sel == 0) {
-        psp_log("exit: yes, closing the game\n");
+        psp_log("exit: yes, closing the game%s\n", g_restart ? " to restart it (exit code 76)" : "");
+        if (g_restart) es_exit_code = ES_EXIT_RESTART;
         atomic_store(&g_open, 0);
         psp_window_request_close();
         return 0;
@@ -432,6 +442,7 @@ uint32_t es_exit_filter(uint32_t btns) {
     if ((confirm_edge && sel == 1) || cancel_edge) {
         psp_log("exit: dialog closed, staying\n");
         atomic_store(&g_open, 0);
+        if (g_restart) { g_restart = 0; atomic_store(&g_opt_open, 1); return 0; }   /* back to the options */
         title_reads = 0;                      /* wait for a steady title again */
         hold_mask = (int)btns;
     }
@@ -621,7 +632,7 @@ static void draw_options(uint32_t *px, int w, int h) {
         const int is_launcher = vi >= g_nvis, is_kb = !is_launcher && g_vis[vi] < 0;
         const int o = !is_launcher && g_vis[vi] >= 0 ? g_vis[vi] : 0;
         const es_opt_def *d = &es_opt_defs[o];
-        draw_text_left(px, w, h, opt_text(is_launcher ? ES_OPT_LAUNCHER : is_kb ? ES_OPT_KEYBOARD : d->label), left + 18.0f * S, cy, s, col, 1.0f);
+        draw_text_left(px, w, h, opt_text(is_launcher ? (vi == g_nvis ? ES_OPT_RESTART : ES_OPT_LAUNCHER) : is_kb ? ES_OPT_KEYBOARD : d->label), left + 18.0f * S, cy, s, col, 1.0f);
         if (is_kb && on) draw_tri(px, w, h, left + pw - 30.0f * S, cy, 5.0f * S, 1, 0xFFFFFF);
         if (is_kb || is_launcher) continue;
         if (g_val[o] >= 0) draw_text(px, w, h, opt_text(d->str[g_val[o]]), colv + 55.0f * S, cy, s, col, 1.0f);
@@ -637,7 +648,9 @@ static void draw_options(uint32_t *px, int w, int h) {
     if (g_kb) {
         if (g_kb_msg > 0) draw_text(px, w, h, opt_text(ES_OPT_KB_RESERVED), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
         else if (g_kb_cap) draw_text(px, w, h, opt_text(ES_OPT_KB_PRESS), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
-    } else if (g_opt_row < g_nvis && g_vis[g_opt_row] >= 0 && !es_opt_defs[g_vis[g_opt_row]].live)
+    } else if (g_launcher_row && g_opt_row == g_nvis)
+        draw_text(px, w, h, opt_text(ES_OPT_RESTART_HINT), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
+    else if (g_opt_row < g_nvis && g_vis[g_opt_row] >= 0 && !es_opt_defs[g_vis[g_opt_row]].live)
         draw_text(px, w, h, opt_text(ES_OPT_NOTE), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
 }
 
@@ -788,7 +801,8 @@ int es_exit_overlay(uint32_t *px, int w, int h) {
             put(px, w, x, y, r, g, b, cover);
         }
     /* the question, white, in the upper part */
-    draw_text(px, w, h, &tx[0], pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
+    if (g_restart) draw_text(px, w, h, opt_text(ES_OPT_RESTART_Q), pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
+    else draw_text(px, w, h, &tx[0], pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
     /* YES and NO: bars 90 x 25 units, 49 units either side of the centre */
     for (int k = 0; k < 2; k++) {
         const float cx = pcx + (k == 0 ? -49.0f : 49.0f) * S, cy = pcy - ph * 0.5f + 111.5f * S;

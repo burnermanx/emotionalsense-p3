@@ -84,5 +84,8 @@ class OpenDirect(unittest.TestCase):
         self.assertEqual(es_main.after_game(0, True), "quit")                       # a normal exit closes everything
         self.assertEqual(es_main.after_game(0, False), "launcher")                  # started from the launcher: as before
         self.assertEqual(es_main.after_game(es_main.GAME_EXIT_OPEN_LAUNCHER, True), "launcher")
+        self.assertEqual(es_main.GAME_EXIT_RESTART, 76)
+        self.assertEqual(es_main.after_game(es_main.GAME_EXIT_RESTART, True), "restart")      # the same game opens again
+        self.assertEqual(es_main.after_game(es_main.GAME_EXIT_RESTART, False), "restart")
         for code in (1, 139, -11):                                                  # an error or a crash is never hidden
             self.assertEqual(es_main.after_game(code, True), "launcher_error")

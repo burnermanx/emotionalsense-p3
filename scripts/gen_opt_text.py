@@ -153,6 +153,7 @@ def main():
     title, note = sid(EXTRA["title"], "label"), sid(EXTRA["note"], "note")
     hpre, hpost, hsel = sid(EXTRA["hint_pre"], "hint"), sid(EXTRA["hint_post"], "hint"), sid(EXTRA["select"], "hint")
     olaunch = sid(loc("options.open_launcher"), "label")
+    orestart = [sid(loc("options.restart"), "label"), sid(loc("options.restart.confirm"), "label"), sid(loc("options.restart.hint"), "note")]
     kb = [sid(loc("options.keyboard"), "label"), sid(loc("options.keyboard.reset"), "label"), sid(loc("options.keyboard.press"), "note"),
           sid(loc("options.keyboard.none"), "value"), sid(loc("options.keyboard.reserved"), "note")]
     tabs = [sid(loc("options.tab." + name), "value") for name, _ in TABS]
@@ -210,6 +211,9 @@ def main():
 #define ES_OPT_HINT_POST %d
 #define ES_OPT_HINT_SELECT %d
 #define ES_OPT_LAUNCHER %d      /* the last row: open the launcher */
+#define ES_OPT_RESTART %d       /* the row above it: restart the game; its question and its hint */
+#define ES_OPT_RESTART_Q %d
+#define ES_OPT_RESTART_HINT %d
 #define ES_OPT_KEYBOARD %d      /* the keyboard map: the row, "Restore default", "Press a key", "none", "reserved" */
 #define ES_OPT_KB_RESET %d
 #define ES_OPT_KB_PRESS %d
@@ -239,7 +243,7 @@ extern const int es_opt_kb_act[16];
 extern const int es_opt_tab_str[ES_OPT_NTABS];
 
 #endif
-""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch, *kb, len(TABS), kbtab, kbpos))
+""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch, *orestart, *kb, len(TABS), kbtab, kbpos))
     print("wrote game/opt_text.[ch]: %d strings, %d options" % (len(strs), len(rows)))
 
 

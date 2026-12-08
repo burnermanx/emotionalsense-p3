@@ -4,7 +4,7 @@
 
 #define ES_OPT_LANGS 5
 #define ES_OPT_N 15
-#define ES_OPT_NSTR 81
+#define ES_OPT_NSTR 84
 #define ES_OPT_MAXV 10
 #define ES_OPT_TITLE 0       /* string ids */
 #define ES_OPT_NOTE 1
@@ -12,11 +12,14 @@
 #define ES_OPT_HINT_POST 3
 #define ES_OPT_HINT_SELECT 4
 #define ES_OPT_LAUNCHER 5      /* the last row: open the launcher */
-#define ES_OPT_KEYBOARD 6      /* the keyboard map: the row, "Restore default", "Press a key", "none", "reserved" */
-#define ES_OPT_KB_RESET 7
-#define ES_OPT_KB_PRESS 8
-#define ES_OPT_KB_NONE 9
-#define ES_OPT_KB_RESERVED 10
+#define ES_OPT_RESTART 6       /* the row above it: restart the game; its question and its hint */
+#define ES_OPT_RESTART_Q 7
+#define ES_OPT_RESTART_HINT 8
+#define ES_OPT_KEYBOARD 9      /* the keyboard map: the row, "Restore default", "Press a key", "none", "reserved" */
+#define ES_OPT_KB_RESET 10
+#define ES_OPT_KB_PRESS 11
+#define ES_OPT_KB_NONE 12
+#define ES_OPT_KB_RESERVED 13
 #define ES_OPT_NTABS 5         /* the launcher's OPTION_TABS: names in es_opt_tab_str; each option has its tab and its place in it */
 #define ES_OPT_KB_TAB 2        /* the tab and the place of the "Keyboard" row (the launcher's "keymap") */
 #define ES_OPT_KB_POS 3

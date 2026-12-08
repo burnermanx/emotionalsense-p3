@@ -103,6 +103,7 @@ def load_config(data: Path) -> dict:
 
 
 GAME_EXIT_OPEN_LAUNCHER = 75    # the game's exit code for "Abrir o launcher" in its options dialog (game/exit_dialog.c, docs/options-dialog.md)
+GAME_EXIT_RESTART = 76          # "Reiniciar o jogo" in the same dialog: the launcher that waited opens the same game again
 
 
 def edition_prepared(data: Path, key: str, kit: Path) -> bool:
@@ -205,10 +206,12 @@ def startup_action(ready: bool, back_to_launcher: bool = False, app_update: bool
 
 def after_game(code: int, auto_started: bool) -> str:
     """What happens when the game ends: "quit" (a normal exit of a game the app opened by itself), "launcher" (the dialog's
-    "Open the launcher", or a game the player started from the launcher) or "launcher_error" (any other code: the launcher
+    "Open the launcher", or a game the player started from the launcher) or "restart" (the dialog's "Restart the game": run the game again, window hidden) or "launcher_error" (any other code: the launcher
     shows the error / the crash report as before, never hidden and never closed on its own)."""
     if code == GAME_EXIT_OPEN_LAUNCHER:
         return "launcher"
+    if code == GAME_EXIT_RESTART:
+        return "restart"
     if code != 0:
         return "launcher_error"
     return "quit" if auto_started else "launcher"

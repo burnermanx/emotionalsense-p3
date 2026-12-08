@@ -410,13 +410,14 @@ static void rewrite_renderer_report(void) {
 
 #ifdef __ANDROID__
 /* "Open the launcher" in the options dialog: GameActivity.openLauncherFromGame() starts the launcher's activity (the game is
- * a separate process, which then ends with the code). */
-static void es_android_open_launcher(void) {
+ * a separate process, which then ends with the code); "Restart the game": GameActivity.restartFromGame() starts the game's
+ * activity again (a new process, with the same extras). */
+static void es_android_leave(const char *method) {
     JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
     jobject act = (jobject)SDL_AndroidGetActivity();
     if (!env || !act) return;
     jclass cls = (*env)->GetObjectClass(env, act);
-    jmethodID mid = cls ? (*env)->GetMethodID(env, cls, "openLauncherFromGame", "()V") : NULL;
+    jmethodID mid = cls ? (*env)->GetMethodID(env, cls, method, "()V") : NULL;
     if (mid) (*env)->CallVoidMethod(env, act, mid);
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     SDL_Delay(400);                      /* let the system take the intent before the process goes */
@@ -1113,7 +1114,7 @@ int main(int argc, char **argv) {
     es_crash_flush();
     djmax_speed_flush();
 #ifdef __ANDROID__
-    if (es_exit_code) es_android_open_launcher();   /* the launcher's activity, then this process ends */
+    if (es_exit_code) es_android_leave(es_exit_code == 76 ? "restartFromGame" : "openLauncherFromGame");   /* then this process ends */
 #endif
     host_exit_now(es_exit_code);
     return 0;

@@ -210,6 +210,24 @@ check_launcher_back() {
 }
 check_launcher_back
 
+# --- "Restart the game" (round 59): the row above "Open the launcher"; OK opens the yes/no box (No by default), LEFT picks Yes, OK
+# leaves with the exit code 76 (GAME_EXIT_RESTART). Without the launcher variable the row is not there (no 76).
+check_restart() {
+    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
+    printf '400:2000:5\n600:0001:6\n680:0010:5\n700:0010:5\n720:%s:5\n760:0080:5\n790:%s:5\n' "$k" "$k" > "$wrap/restart.script"
+    rc=0
+    EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$wrap/restart.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames 1000 --renderer null >/dev/null 2>&1 || rc=$?
+    [ "$rc" = 76 ] || { echo "FAIL: options dialog, Restart the game (exit code $rc, expected 76)" >&2; return 1; }
+    rc=0
+    EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$wrap/restart.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames 1000 --renderer null >/dev/null 2>&1 || rc=$?
+    rm -f "$tmp/launcher.json"
+    [ "$rc" != 76 ] && [ "$rc" != 75 ] || { echo "FAIL: options dialog shows Restart the game without a launcher (exit code $rc)" >&2; return 1; }
+    echo "OK: options dialog: Restart the game leaves with exit code 76, and is absent without the launcher"
+}
+check_restart
+
 # --- RecompLauncher pad hint (RL1): `auto` starts from RECOMPLAUNCHER_PAD before a controller is seen; a named
 # style wins over it; no hint = the PlayStation default. The first "buttons: style" line of a short run tells.
 check_pad_hint() {   # hint option expected-style(1 playstation, 2 xbox)

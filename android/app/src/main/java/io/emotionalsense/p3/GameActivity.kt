@@ -241,6 +241,19 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         runOnUiThread { openLauncherSettings() }
     }
 
+    /** Called from the game (JNI): the options dialog's "Restart the game". The process ends right after (host.c), so the
+     *  same activity, with the same extras, starts again in a new one. */
+    @Suppress("unused")
+    fun restartFromGame() {
+        runOnUiThread {
+            touchOverlay?.resetState()
+            safeSetTouchState(0, 128, 128, 0)
+            startActivity(Intent(this, GameActivity::class.java).putExtras(intent)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            finish()
+        }
+    }
+
     private fun openLauncherSettings() {
         touchOverlay?.resetState()
         safeSetTouchState(0, 128, 128, 0)

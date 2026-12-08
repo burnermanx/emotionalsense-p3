@@ -1352,7 +1352,7 @@ class App:
             return
         ui.es_main.remember_edition(ui.data, ui.cfg, ui.edition)
         cmd, env = ui.es_main.game_command(prep.game_exe(), ui.data, ui.cfg, edition=ui.edition)
-        env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the game's options dialog offers "Open the launcher" (exit code 75)
+        env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the game's options dialog offers "Restart the game" (76) and "Open the launcher" (75)
         self.crashes_before = set(ui.es_main.crash_reports(ui.data))
         self.game_started = time.time()
         ui.running = ui.es_main.spawn_game(cmd, env, ui.data, cfg=ui.cfg)
@@ -1415,6 +1415,11 @@ class App:
             # the game's options dialog (SELECT on the title) writes launcher.json: take it before any save_config of ours
             ui.es_main.reload_config(ui.data, ui.cfg)
             act = ui.es_main.after_game(code, self.auto_started)
+            if act == "restart":               # the same command again (launch() re-reads the options just saved), the window stays hidden
+                self.launch()
+                if ui.running:
+                    self.root.after(60, self.tick)
+                    return
             self.auto_started = False
             ui.message = t("main.game_ended", code=code) if act == "launcher_error" else ""
             if act == "quit" and not self.has_report():

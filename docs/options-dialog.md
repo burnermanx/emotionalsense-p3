@@ -44,6 +44,16 @@ key shows a note; the change is applied at once and `keymap` is written to `laun
 
 Rows not on Android: `start_mode`, `vrr`; values not offered there: `scale` native and above 4, `renderer` auto.
 
+## Restart the game (round 59)
+
+Some options only apply at the next start, so the row "Restart the game" sits right above "Open the launcher", on every tab, under the same condition
+(`EMOTIONALSENSE_LAUNCHER_BACK=1`; the CLI and RecompLauncher never see either row, and RecompLauncher has no option for it, so `recomplauncher.json` is
+unchanged). Confirm opens the exit dialog's own yes/no box with the question "Restart the game?" (No by default; No or Cancel goes back to the options); Yes leaves
+the way the exit does (the save is flushed by the normal shutdown) with exit code **76** (`ES_EXIT_RESTART`, `GAME_EXIT_RESTART`). The hint under the list says what it is for.
+`after_game(76)` is `"restart"`: the Tk launcher, which stayed hidden while the game ran, calls `launch()` again (same command, same environment, the options
+just saved re-read from `launcher.json`; no window shown). Android: the game process ends right after, so `GameActivity.restartFromGame()` (JNI, `host.c`
+`es_android_leave`) starts `GameActivity` again with the same extras in a new task. Route: `check_scripts.sh` `check_restart` (76 with the launcher variable, none without).
+
 ## Open the launcher
 
 When a launcher started the game (`EMOTIONALSENSE_LAUNCHER_BACK=1`, set by the Tk launcher and by `GameActivity`), the dialog has a last row "Open the
