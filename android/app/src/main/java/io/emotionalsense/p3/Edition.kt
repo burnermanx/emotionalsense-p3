@@ -28,6 +28,9 @@ object Edition {
     )
     val DISC_IDS: Set<String> = ALL.map { it.discId }.toSet()
 
+    /** The update that runs on a disc edition (kr100 -> kr102, us100 -> us101), or null (jp and us200 have none). */
+    fun updateOf(base: String): Ed? = ALL.firstOrNull { it.base == base }
+
     fun get(key: String): Ed? = ALL.firstOrNull { it.key == key }
 
     fun label(key: String): String = when (key) {

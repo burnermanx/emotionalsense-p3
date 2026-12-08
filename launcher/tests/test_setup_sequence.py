@@ -1,0 +1,79 @@
+"""Round 54: the setup screen takes every edition's disc, then the optional update of that edition, then prepares
+the base and the update in order. Synthetic SFOs only (the image reader is replaced); no real disc is read."""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import es_edition  # noqa: E402
+import es_gui  # noqa: E402
+import es_i18n  # noqa: E402
+import es_pipeline  # noqa: E402
+import es_prepare  # noqa: E402
+from es_pipeline import PipelineError  # noqa: E402
+
+SFO = {k: {"DISC_ID": e.disc_id, "DISC_VERSION": e.disc_version, "APP_VER": e.app_ver, "TITLE": "T"} for k, e in es_edition.EDITIONS.items()}
+
+
+class FakeIso:
+    sfo = {}
+
+    def __init__(self, p): pass
+    def walk(self): return [mock.Mock(path="PSP_GAME/PARAM.SFO"), mock.Mock(path="PSP_GAME/SYSDIR/EBOOT.BIN")]
+    def read_file(self, e): return b""
+    def close(self): pass
+
+
+class SetupSequence(unittest.TestCase):
+    def setUp(self):
+        es_i18n.set_language("en")
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.ui = es_gui.Ui(Path(td.name), Path(td.name) / "kit")
+
+    def choose(self, sfo):
+        with mock.patch.object(es_pipeline, "Iso9660", FakeIso), mock.patch.object(es_pipeline, "parse_sfo", lambda b: sfo):
+            self.ui.set_iso(Path("x.iso"))
+
+    def test_every_edition_disc_is_accepted_with_its_edition(self):
+        for k in ("kr100", "jp", "us100", "us200"):
+            self.choose(SFO[k])
+            self.assertEqual((self.ui.iso_status[0], self.ui.iso_edition), ("ok", k))
+
+    def test_other_disc_id_is_refused(self):
+        self.choose({"DISC_ID": "ULES00000", "TITLE": "X", "DISC_VERSION": "1.00", "APP_VER": "01.00"})
+        self.assertEqual(self.ui.iso_status[0], "err")
+        self.assertNotIn("Korean", self.ui.iso_status[1])
+
+    def test_update_row_follows_the_disc(self):
+        self.assertFalse(self.ui.setup_update_ok())
+        for k, want in (("kr100", True), ("us100", True), ("jp", False), ("us200", False)):
+            self.choose(SFO[k])
+            self.assertEqual(self.ui.setup_update_ok(), want, k)
+
+    def test_update_of_another_edition_is_refused_and_the_right_one_kept(self):
+        self.choose(SFO["kr100"])
+        for upd, ok in (("us101", False), ("kr102", True)):
+            with mock.patch.object(es_prepare, "find_pboot", lambda p: p), mock.patch.object(es_prepare, "update_edition", lambda p, u=upd: es_edition.EDITIONS[u]):
+                self.assertEqual(self.ui.set_setup_update(Path("PBOOT.PBP")), ok)
+        self.assertEqual(self.ui.upd_edition, "kr102")
+        self.assertIn("1.02", self.ui.upd_text)
+
+    def test_a_new_image_drops_the_chosen_update(self):
+        self.ui.upd_edition, self.ui.upd_src = "kr102", Path("p")
+        self.choose(SFO["jp"])
+        self.assertIsNone(self.ui.upd_edition)
+
+    def test_continue_prepares_base_then_update(self):
+        self.choose(SFO["us100"])
+        self.assertEqual(self.ui.prepare_stages(Path("x.iso")), [("us100", Path("x.iso"), None)])
+        self.ui.upd_edition, self.ui.upd_src = "us101", Path("PBOOT.PBP")
+        self.assertEqual(self.ui.prepare_stages(Path("x.iso")),
+                         [("us100", Path("x.iso"), None), ("us101", None, Path("PBOOT.PBP"))])
+        self.assertEqual(self.ui.prepare_stages(None), [("us101", None, Path("PBOOT.PBP"))])
+
+
+if __name__ == "__main__":
+    unittest.main()

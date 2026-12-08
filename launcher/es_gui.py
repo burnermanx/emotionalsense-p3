@@ -134,6 +134,7 @@ class Ui:
         self.edition = es_main.last_edition(data, self.cfg, kit)    # the edition played last, when still prepared
         self.upd_edition: Optional[str] = None     # set_update: the update edition about to be prepared (its PBOOT.PBP in self.upd_src)
         self.upd_src: Optional[Path] = None
+        self.upd_text = ""                         # setup screen: what the chosen update was recognized as
         self.prep_edition = es_edition.DEFAULT
         self.iso_edition = es_edition.DEFAULT      # set_iso: the edition of the chosen image
         self.screen = "setup"
@@ -300,8 +301,12 @@ class Ui:
         stat = status or t("welcome.no_iso")
         for ln in self.wrap(stat, 19, 800)[:2]:
             lines.append((ln, th.LIME if kind == "ok" else (255, 110, 110) if kind == "err" else th.DIM))
+        if kind == "ok" and self.update_of(self.iso_edition) is None:
+            lines.append((t("welcome.no_update"), th.DIM))
+        elif self.upd_text:
+            lines.append((self.upd_text, th.LIME))
         self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines)
-        items = [(t("welcome.browse"), True), (t("welcome.update"), True), (t("welcome.continue"), kind == "ok")]
+        items = [(t("welcome.browse"), True), (t("welcome.update"), self.setup_update_ok()), (t("welcome.continue"), kind == "ok")]
         self._items(img, items, self.sel["setup"], y0=300 + max(0, len(lines) - 4) * 28)
         if self.message:
             img.alpha_composite(self.text(self.message, 17, (255, 110, 110)), (56, H - 78))
@@ -741,9 +746,9 @@ class Ui:
                     if p:
                         self.set_iso(Path(p))
                 elif self.sel[s] == 1:
-                    p = host.ask_dir()
-                    if p and self.set_update(Path(p)):
-                        host.start_prepare(None)
+                    p = host.ask_dir() if self.setup_update_ok() else None
+                    if p:
+                        self.set_setup_update(Path(p))
                 elif self.sel[s] == 2 and self.iso_status[0] == "ok":
                     host.start_prepare(self.iso)
                 elif self.sel[s] == 2 and self.es_prepare_ready():
@@ -943,8 +948,11 @@ class Ui:
     def set_iso(self, p: Path):
         from es_chd import ChdError
         from es_cso import CsoError
-        from es_pipeline import GAME_ID, Iso9660, PipelineError, parse_sfo
+        from es_pipeline import Iso9660, PipelineError, parse_sfo
         self.iso = p
+        self.upd_edition = self.upd_src = None      # an update chosen for the previous image no longer applies
+        self.upd_text = ""
+        self.iso_edition = es_edition.DEFAULT
         self.dirty = True        # the dialog's own redraws cleared it: the result must be drawn on return
         try:
             iso = Iso9660(p)
@@ -965,7 +973,7 @@ class Ui:
                 self.iso_status = ("err", t("welcome.not_psp") if "ISO9660" in msg else t("welcome.unreadable", error=msg))
             return
         did, title = sfo.get("DISC_ID", "?"), sfo.get("TITLE", "?")
-        if did != GAME_ID:
+        if did not in es_edition.DISC_IDS:
             self.iso_status = ("err", t("welcome.wrong_region", title=title, id=did))
         elif es_edition.identify(sfo) is None or not es_edition.identify(sfo).supported:
             try:
@@ -976,6 +984,38 @@ class Ui:
             self.iso_status = ("ok", t("welcome.ok", title=title, id=did) + "  -  " + p.name)
             self.iso_edition = es_edition.identify(sfo).key
             self.sel["setup"] = 2
+
+    def prepare_stages(self, iso: Optional[Path]) -> list:
+        """(edition, image, update PBOOT) in the order they are prepared: an update alone, or the image's base and then
+        the update chosen with it (one progress bar, the current edition ends as the update's)."""
+        if iso is None and self.upd_edition:        # an update on an already prepared base
+            return [(self.upd_edition, None, self.upd_src)]
+        stages = [(self.iso_edition if iso else self.edition, iso, None)]
+        if iso and self.upd_edition:
+            stages.append((self.upd_edition, None, self.upd_src))
+        return stages
+
+    def update_of(self, base: str) -> Optional[es_edition.Edition]:
+        return next((e for e in es_edition.EDITIONS.values() if e.base == base), None)
+
+    def setup_update_ok(self) -> bool:
+        """The setup screen's update row is usable: a valid image of an edition that has an update."""
+        return self.iso_status[0] == "ok" and self.update_of(self.iso_edition) is not None
+
+    def set_setup_update(self, p: Path) -> bool:
+        """An update chosen on the setup screen, after the image: it must be this edition's. It is prepared right after the base."""
+        from es_pipeline import PipelineError
+        try:
+            pb = self.es_prepare.find_pboot(p)
+            e = self.es_prepare.update_edition(pb)
+            if e.base != self.iso_edition:
+                raise PipelineError(t("update.wrong_edition", update=e.key, edition=self.iso_edition))
+        except PipelineError as ex:
+            self.message = str(ex)
+            return False
+        self.upd_edition, self.upd_src = e.key, pb
+        self.upd_text = t("update.recognized", version=e.app_ver.lstrip("0"))
+        return True
 
 
 import struct  # noqa: E402
@@ -1191,22 +1231,25 @@ class App:
     def start_prepare(self, iso: Optional[Path]):
         ui = self.ui
         ui.progress, ui.step, ui.message, ui.cancel_flag = 0.0, "verify", "", False
-        if iso is None and ui.upd_edition:           # an update (PBOOT.PBP): its own edition, on the base's disc
-            ui.prep_edition, update_src = ui.upd_edition, ui.upd_src
-        else:
-            ui.prep_edition, update_src = (ui.iso_edition if iso else ui.edition), None
+        stages = ui.prepare_stages(iso)
+        ui.prep_edition = stages[-1][0]
         ui.goto("loading")
-        prep = ui.es_prepare.Preparer(
-            ui.es_prepare.PrepareOptions(iso=iso, data_dir=es_edition.edition_dir(ui.data, ui.prep_edition), kit_dir=ui.kit, jobs=ui.jobs,
-                                         edition=ui.prep_edition, update_src=update_src, root=ui.data),
-            log=lambda s: None,
-            progress=lambda f, s: self.q.put(("p", f)),
-            step=lambda s: self.q.put(("s", s)),
-            cancelled=lambda: ui.cancel_flag)
+        n = len(stages)
+
+        def prepper(i, ed, img, upd):
+            return ui.es_prepare.Preparer(
+                ui.es_prepare.PrepareOptions(iso=img, data_dir=es_edition.edition_dir(ui.data, ed), kit_dir=ui.kit, jobs=ui.jobs,
+                                             edition=ed, update_src=upd, root=ui.data),
+                log=lambda s: None,
+                progress=lambda f, s: self.q.put(("p", (i + f) / n)),
+                step=lambda s: self.q.put(("s", s)),
+                cancelled=lambda: ui.cancel_flag)
+        preps = [prepper(i, *st) for i, st in enumerate(stages)]
 
         def work():
             try:
-                prep.run()
+                for pr in preps:
+                    pr.run()
                 self.q.put(("done", None))
             except Exception as e:                 # noqa: BLE001
                 self.q.put(("fail", str(e)))

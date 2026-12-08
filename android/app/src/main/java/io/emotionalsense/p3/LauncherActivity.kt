@@ -199,6 +199,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private var logExpanded = false
 
     private var selectedIso: IsoExtractor.IsoSourceSpec? = null
+    private var selectedIsoEdition: String? = null     // the edition of selectedIso (its SFO); null = unknown or not supported
+    private var pendingUpdate: Uri? = null             // an update folder chosen with the disc: prepared right after the base
     private var pendingInstallAfterPerm = false
     private var suppressPrefCallbacks = false
 
@@ -258,6 +260,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         val name = state.getString(STATE_ISO_NAME) ?: "disc.iso"
         selectedIso = IsoExtractor.IsoSourceSpec.ContentUri(uri, name)
         tvIso.text = "ISO (SAF): $name"
+        identifyIso()
     }
 
     override fun onLog(line: String) {
@@ -1352,6 +1355,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectedIso = IsoExtractor.IsoSourceSpec.LocalFile(found)
             tvIso.text = "ISO (auto): ${found.name} (${found.length() / (1024 * 1024)} MiB)"
             appendLog("Detected local disc image: ${found.absolutePath}")
+            identifyIso()
         } else if (IsoExtractor.extractedEditions(filesDir).isNotEmpty()) {
             tvIso.text = "ISO: disco extraído pronto (${IsoExtractor.extractedEditions(filesDir).joinToString { Edition.label(it) }})"
         } else {
@@ -1392,17 +1396,43 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectedIso = IsoExtractor.IsoSourceSpec.ContentUri(uri, name)
             tvIso.text = "ISO (SAF): $name"
             appendLog("Selected SAF URI: $name ($uri)")
+            identifyIso()
             refreshUiState()
         } else if (requestCode == REQ_PICK_UPDATE && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
+            val iso = selectedIso
+            val isoUpdate = selectedIsoEdition?.let { Edition.updateOf(it) }
+            if (iso != null && isoUpdate != null) {         // the disc comes first: the update is checked against it and prepared after it
+                Thread {
+                    val msg = try {
+                        val key = UpdateInstaller.peekEdition(this, uri)
+                        if (key == isoUpdate.key) { pendingUpdate = uri; "Atualização ${Edition.label(key)} reconhecida; ela será preparada depois do disco." }
+                        else "Essa atualização é a $key, que não roda no disco ${selectedIsoEdition} escolhido."
+                    } catch (e: Exception) { e.message ?: "Atualização inválida." }
+                    runOnUiThread { appendLog(msg); setLogExpanded(true); refreshUiState() }
+                }.start()
+                return
+            }
             if (UpdateInstaller.preparable(filesDir).isEmpty()) {
-                appendLog("Prepare primeiro o disco da edição base (Coreia 1.00 ou EUA 1.00); a atualização roda sobre ele.")
+                appendLog("Escolha primeiro o disco (Coreia 1.00 ou EUA 1.00); a atualização roda sobre ele.")
                 setLogExpanded(true)
                 return
             }
             appendLog("Atualização: pasta escolhida ($uri)")
             prepareWith(null, uri)
         }
+    }
+
+    /** Reads the edition of the chosen image in the background; a new image drops the update chosen for the previous one. */
+    private fun identifyIso() {
+        val iso = selectedIso
+        pendingUpdate = null
+        selectedIsoEdition = null
+        if (iso == null) return
+        Thread {
+            val key = IsoExtractor.peekEdition(this, iso)
+            runOnUiThread { if (selectedIso === iso) { selectedIsoEdition = key; refreshUiState() } }
+        }.start()
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -1421,7 +1451,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             setLogExpanded(true)
             return
         }
-        prepareWith(selectedIso, null)
+        prepareWith(selectedIso, pendingUpdate)
     }
 
     /** The disc image picked (its SFO says the edition) or, for an update, the folder with its PBOOT.PBP; none: what is already there. */
@@ -1430,26 +1460,36 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         savePref { putBoolean("tex_invite_pending", true) }        // the invite comes when the game is ready
         val current = edition
         val started = PrepareJob.start(this, PrepareJob.Kind.PREPARE) { ctx ->
-            val key = updateTree?.let {
-                UpdateInstaller.install(ctx, it, ctx.filesDir, { l -> PrepareJob.log(l) },
-                    { f, what -> PrepareJob.progress(ctx, 0.05f * f, what) }, { PrepareJob.cancelRequested.get() })
-            }
-            val so = RecompPipeline.runFullPipeline(
-                context = ctx,
-                isoSpec = iso,
-                edition = key ?: if (iso == null) current else null,
-                force = false,
-                log = { PrepareJob.log(it) },
-                progress = { frac, label -> PrepareJob.progress(ctx, frac, label) },
-                cancelled = { PrepareJob.cancelRequested.get() }
-            )
-            val built = Edition.ALL.first { RecompPipeline.getBuiltGameSo(ctx, it.key) == so }
-            ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putString("edition", built.key).apply()
-            if (built.isUpdate) {
-                UpdateInstaller.copyBaseSave(ctx.filesDir, built)?.let {
-                    PrepareJob.log("O save e os recordes de ${built.base} foram copiados para ${built.key} (cópia do original em save-backups).")
+            // a disc and an update chosen together: the base first, then the update, as one progress (half each)
+            val n = (if (iso != null) 1 else 0) + (if (updateTree != null) 1 else 0)
+            var stage = 0
+            fun run(spec: IsoExtractor.IsoSourceSpec?, ed: String?) {
+                val i = stage++
+                val so = RecompPipeline.runFullPipeline(
+                    context = ctx,
+                    isoSpec = spec,
+                    edition = ed,
+                    force = false,
+                    log = { PrepareJob.log(it) },
+                    progress = { frac, label -> PrepareJob.progress(ctx, (i + frac) / n, label) },
+                    cancelled = { PrepareJob.cancelRequested.get() }
+                )
+                val built = Edition.ALL.first { RecompPipeline.getBuiltGameSo(ctx, it.key) == so }
+                ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putString("edition", built.key).apply()
+                if (built.isUpdate) {
+                    UpdateInstaller.copyBaseSave(ctx.filesDir, built)?.let {
+                        PrepareJob.log("O save e os recordes de ${built.base} foram copiados para ${built.key} (cópia do original em save-backups).")
+                    }
                 }
             }
+            if (iso != null) run(iso, null)
+            else if (updateTree == null) run(null, current)
+            if (updateTree != null) {
+                val key = UpdateInstaller.install(ctx, updateTree, ctx.filesDir, { l -> PrepareJob.log(l) },
+                    { _, _ -> }, { PrepareJob.cancelRequested.get() })
+                run(null, key)
+            }
+            pendingUpdate = null
         }
         if (!started) return
         setLogExpanded(true)
@@ -1586,7 +1626,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             suppressPrefCallbacks = false
         }
         (spEdition.parent as View).visibility = if (pickerKeys.size >= 2) View.VISIBLE else View.GONE
-        btnUpdate.visibility = if (UpdateInstaller.preparable(filesDir).isNotEmpty()) View.VISIBLE else View.GONE
+        val isoHasUpdate = selectedIso != null && selectedIsoEdition?.let { Edition.updateOf(it) } != null
+        btnUpdate.visibility = if (isoHasUpdate || UpdateInstaller.preparable(filesDir).isNotEmpty()) View.VISIBLE else View.GONE
         styleActionButton(btnUpdate, "Preparar uma atualização...", COLOR_CYAN, enabled = !PrepareJob.busy)
     }
 

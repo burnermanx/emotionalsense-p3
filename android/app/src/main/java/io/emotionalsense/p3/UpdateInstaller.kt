@@ -116,6 +116,21 @@ object UpdateInstaller {
         return File(d, ".extracted.json").isFile && File(d, "disc/PSP_GAME/INSDIR/DATA.TPA").isFile
     }
 
+    /** The edition key of the update in the picked folder (its PBOOT.PBP's SFO), or an IOException; nothing is installed. */
+    fun peekEdition(ctx: Context, tree: Uri): String {
+        val found = find(ctx, tree)
+        val tmp = File(ctx.cacheDir, "update-peek.pbp")
+        try {
+            copyUri(ctx, found.pboot, tmp, { false }) {}
+            val sfo = IsoExtractor.parseSfo(readPbpPart(tmp, "PARAM.SFO"))
+            val e = Edition.identify(sfo)
+            if (e == null || !e.isUpdate) throw IOException("This update is not one the app knows (${Edition.describe(sfo)}). Supported: Korea 1.02 and USA 1.01.")
+            return e.key
+        } finally {
+            tmp.delete()
+        }
+    }
+
     /** The updates the player can prepare now: their base disc is extracted. */
     fun preparable(root: File): List<String> =
         Edition.ALL.filter { it.isUpdate && baseReady(root, it) }.map { it.key }

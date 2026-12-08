@@ -398,6 +398,16 @@ object IsoExtractor {
     fun extractedEditions(root: File): List<String> =
         Edition.ALL.filter { !it.isUpdate && isDiscReady(root, it.key) }.map { it.key }
 
+    /** The edition key of a disc image (its SFO), or null when it is not a supported one. Reads the directory and the SFO only. */
+    fun peekEdition(context: Context, spec: IsoSourceSpec): String? = try {
+        openRawSource(context, spec).use { src ->
+            val e = walkIso(src).firstOrNull { it.path == "PSP_GAME/PARAM.SFO" }
+            e?.let { Edition.identify(parseSfo(readFully(src, it.lba * SECTOR, it.size.toInt())))?.takeUnless { ed -> ed.isUpdate }?.key }
+        }
+    } catch (_: Exception) {
+        null
+    }
+
     fun extract(
         context: Context,
         spec: IsoSourceSpec,
