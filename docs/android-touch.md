@@ -3,8 +3,7 @@
 Three styles, one setting: the switch at the top of the game screen cycles PAD -> MISTO -> GESTOS, and "Controle de toque" in the
 Android launcher shows and sets the same value (the word is kept in `<files>/touch_style.txt`, a file because the game runs in another
 process and SharedPreferences are not shared between processes; `TouchStyle` in `TouchTable.kt`). Android only: nothing of this goes into the
-PC launcher, `launcher.json` or `recomplauncher.json` (the user's explicit exception to the new-option rule; the Android launcher has no
-locale files either, its texts are Portuguese).
+PC launcher, `launcher.json` or `recomplauncher.json` (the user's explicit exception to the new-option rule; its texts follow the system language like the rest of the Android app, see `docs/android-i18n.md`).
 
 | Style | Outside a song | In a song |
 |---|---|---|

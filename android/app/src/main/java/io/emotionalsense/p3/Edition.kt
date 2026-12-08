@@ -34,12 +34,12 @@ object Edition {
     fun get(key: String): Ed? = ALL.firstOrNull { it.key == key }
 
     fun label(key: String): String = when (key) {
-        "kr100" -> "Coreia 1.00"
-        "kr102" -> "Coreia 1.02 (atualização)"
-        "jp" -> "Japão 1.01"
-        "us100" -> "EUA 1.00"
-        "us101" -> "EUA 1.01 (atualização)"
-        "us200" -> "EUA 2.00 (PSN)"
+        "kr100" -> Txt.s(R.string.ed_kr100)
+        "kr102" -> Txt.s(R.string.ed_kr102)
+        "jp" -> Txt.s(R.string.ed_jp)
+        "us100" -> Txt.s(R.string.ed_us100)
+        "us101" -> Txt.s(R.string.ed_us101)
+        "us200" -> Txt.s(R.string.ed_us200)
         else -> key
     }
 
@@ -72,7 +72,7 @@ object Edition {
         val known = KNOWN_LBA[key]?.let { DISC_LBA_FILES.zip(it).toMap() } ?: emptyMap()
         val got = DISC_LBA_FILES.map { it to ((lbas?.get(it)) ?: known[it]) }
         if (got.any { it.second == null }) return
-        val text = "# start LBA of the disc's containers (the anti-copy check reads one raw sector there)\n" +
+        val text = "# start LBA of the disc's containers (the anti-copy check reads one raw sector there)\n" +  // i18n-ok
             got.joinToString("") { "disc0:/PSP_GAME/${it.first} ${it.second}\n" }
         val f = File(edata, "disc_lba.txt")
         f.parentFile?.mkdirs()

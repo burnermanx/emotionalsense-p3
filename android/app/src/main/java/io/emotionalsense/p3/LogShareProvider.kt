@@ -21,7 +21,7 @@ class LogShareProvider : ContentProvider() {
 
     companion object {
         const val AUTHORITY = "io.emotionalsense.p3.logs"
-        val SHARED_NAMES = listOf("perf.log", "renderer.log")
+        val SHARED_NAMES = listOf("perf.log", "renderer.log")  // i18n-ok
 
         fun uriFor(name: String): Uri = Uri.parse("content://$AUTHORITY/$name")
 

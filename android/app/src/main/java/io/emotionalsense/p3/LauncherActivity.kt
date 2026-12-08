@@ -70,47 +70,47 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         private val COLOR_PANEL_BORDER = Color.parseColor("#2A343E")
 
         private val RENDERER_VALUES = listOf("vulkan", "software")
-        private val RENDERER_LABELS = listOf("Vulkan (padrão)", "Software")
+        private val RENDERER_LABELS get() = listOf(Txt.dflt("Vulkan"), "Software")  // i18n-ok
 
         private val SCALE_VALUES = listOf("auto", "1", "2", "3", "4")
-        private val SCALE_LABELS = listOf("Auto (padrão)", "1x", "2x", "3x", "4x")
+        private val SCALE_LABELS get() = listOf(Txt.dflt(R.string.opt_auto), "1x", "2x", "3x", "4x")  // i18n-ok
 
         private val TEX_FILTER_VALUES = listOf("auto", "linear", "nearest")
-        private val TEX_FILTER_LABELS = listOf("Auto (padrão)", "Linear", "Nearest")
+        private val TEX_FILTER_LABELS get() = listOf(Txt.dflt(R.string.opt_auto), "Linear", "Nearest")  // i18n-ok
 
         private val PRESENT_VALUES = listOf("sharp", "nearest", "linear")
-        private val PRESENT_LABELS = listOf("Nítido (padrão)", "Nearest", "Linear")
+        private val PRESENT_LABELS get() = listOf(Txt.dflt(R.string.opt_sharp), "Nearest", "Linear")  // i18n-ok
 
         private val TEX_UPSCALE_VALUES = listOf("off", "lanczos")
-        private val TEX_UPSCALE_LABELS = listOf("Desligado (padrão)", "Lanczos 4x (usa memória)")
+        private val TEX_UPSCALE_LABELS get() = listOf(Txt.dflt(R.string.opt_off), Txt.s(R.string.tex_lanczos_mem))
         private val AA_VALUES = listOf("off", "ssaa2", "ssaa4")
-        private val AA_LABELS = listOf("Desligado (padrão)", "SSAA 2x", "SSAA 4x")
+        private val AA_LABELS get() = listOf(Txt.dflt(R.string.opt_off), "SSAA 2x", "SSAA 4x")  // i18n-ok
 
         private val HIGH_FPS_VALUES = listOf("auto", "off", "on")
-        private val HIGH_FPS_LABELS = listOf("Automático (padrão: liga em tela fixa acima de 60 Hz)", "Desligado", "Ligado")
+        private val HIGH_FPS_LABELS get() = listOf(Txt.s(R.string.high_fps_auto), Txt.s(R.string.opt_off), Txt.s(R.string.opt_on))
         private val HIGH_FPS_FX_VALUES = listOf("on", "off")
-        private val HIGH_FPS_FX_LABELS = listOf("Ligado (padrão)", "Desligado")
+        private val HIGH_FPS_FX_LABELS get() = listOf(Txt.dflt(R.string.opt_on), Txt.s(R.string.opt_off))
 
         private val BGA_VALUES = listOf("0", "blend")
-        private val BGA_LABELS = listOf("Desligado (padrão)", "Suave 50% (blend)")
+        private val BGA_LABELS get() = listOf(Txt.dflt(R.string.opt_off), Txt.s(R.string.bga_blend))
 
         private val CONFIRM_VALUES = listOf("auto", "cross", "circle")
-        private val CONFIRM_LABELS = listOf("Auto (padrão)", "Cross (✕)", "Circle (○)")
+        private val CONFIRM_LABELS get() = listOf(Txt.dflt(R.string.opt_auto), Txt.s(R.string.confirm_cross), Txt.s(R.string.confirm_circle))
 
         private val RESPECT_ORIG_VALUES = listOf("respect", "original")
-        private val FEVER_LABELS = listOf("Respect (padrão)", "Original (PSP)")
-        private val SPEED_LABELS = listOf("Respect (padrão)", "Original (PSP)")
-        private val SCORE_LABELS = listOf("Respect (padrão)", "Original (PSP)")
+        private val FEVER_LABELS get() = listOf(Txt.dflt(R.string.opt_respect), Txt.s(R.string.opt_original))
+        private val SPEED_LABELS get() = listOf(Txt.dflt(R.string.opt_respect), Txt.s(R.string.opt_original))
+        private val SCORE_LABELS get() = listOf(Txt.dflt(R.string.opt_respect), Txt.s(R.string.opt_original))
 
         private val BUTTONS_VALUES = listOf("auto", "playstation", "xbox", "steamdeck", "switch")
-        private val BUTTONS_LABELS = listOf("Auto (padrão)", "PlayStation", "Xbox", "Steam Deck", "Switch")
+        private val BUTTONS_LABELS get() = listOf(Txt.dflt(R.string.opt_auto), "PlayStation", "Xbox", "Steam Deck", "Switch")  // i18n-ok
 
         private val APP_UPDATE_VALUES = listOf("on", "off")
-        private val APP_UPDATE_LABELS = listOf("Ligado (padrão)", "Desligado")
+        private val APP_UPDATE_LABELS get() = listOf(Txt.dflt(R.string.opt_on), Txt.s(R.string.opt_off))
         private val TRIGGERS_VALUES = listOf("stick", "lr")
-        private val TRIGGERS_LABELS = listOf("Analógico (laterais, padrão)", "L/R (velocidade)")
+        private val TRIGGERS_LABELS get() = listOf(Txt.s(R.string.triggers_stick_def), Txt.s(R.string.triggers_lr))
 
-        private val TAB_NAMES = listOf("Vídeo", "Texturas", "Controles", "Regras do jogo", "Geral")
+        private val TAB_NAMES get() = listOf(Txt.s(R.string.tab_video), Txt.s(R.string.tab_textures), Txt.s(R.string.tab_controls), Txt.s(R.string.tab_rules), Txt.s(R.string.tab_general))
         // previous/next tab: shoulder and trigger, per style (the same table as launcher/es_buttons.py)
         private val TAB_PILLS = mapOf(
             "playstation" to listOf("L1/L2", "R1/R2"), "xbox" to listOf("LB/LT", "RB/RT"),
@@ -118,12 +118,12 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         )
 
         private val TOUCH_STYLE_VALUES = listOf("pad", "mixed", "gestures")
-        private val TOUCH_STYLE_LABELS = listOf("PAD", "PAD nos menus, toque na partida (padrão)", "Gestos")
+        private val TOUCH_STYLE_LABELS get() = listOf("PAD", Txt.dflt(R.string.touch_mixed), Txt.s(R.string.touch_gestures))  // i18n-ok
         private val TOUCH_MODE_VALUES = listOf("auto", "on", "off")
-        private val TOUCH_MODE_LABELS = listOf("Auto (padrão)", "Sempre", "Desligado")
+        private val TOUCH_MODE_LABELS get() = listOf(Txt.dflt(R.string.opt_auto), Txt.s(R.string.opt_always), Txt.s(R.string.opt_off))
         // SDL 2.30 lists OpenSL ES before AAudio, so "auto" is OpenSL ES; the other two force a driver.
         private val AUDIO_DRIVER_VALUES = listOf("auto", "aaudio", "openslES")
-        private val AUDIO_DRIVER_LABELS = listOf("Automático (padrão)", "AAudio", "OpenSL ES")
+        private val AUDIO_DRIVER_LABELS get() = listOf(Txt.dflt(R.string.opt_automatic), "AAudio", "OpenSL ES")  // i18n-ok
     }
 
     private lateinit var tvHeaderMeta: TextView
@@ -264,7 +264,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         val uri = state?.getParcelable<Uri>(STATE_ISO_URI) ?: return
         val name = state.getString(STATE_ISO_NAME) ?: "disc.iso"
         selectedIso = IsoExtractor.IsoSourceSpec.ContentUri(uri, name)
-        tvIso.text = "ISO (SAF): $name"
+        tvIso.text = Txt.s(R.string.iso_saf, name)
         identifyIso()
     }
 
@@ -275,7 +275,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
 
     override fun onProgress(frac: Float, label: String) {
         progressBar.progress = (frac * 1000).toInt()
-        tvProgress.text = label.ifEmpty { "Ocioso" }
+        tvProgress.text = label.ifEmpty { Txt.s(R.string.idle) }
     }
 
     override fun onFinished() {
@@ -300,24 +300,24 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private fun showKeymapList() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val m = Keymap.parse(prefs.getString("keymap", ""))
-        val items = Keymap.ACTIONS.indices.map { "${Keymap.LABELS[it]}:  ${m[Keymap.ACTIONS[it]].let { k -> if (k == "none") "nenhuma" else k }}" } +
-            "Restaurar teclas padrão"
+        val items = Keymap.ACTIONS.indices.map { "${Keymap.LABELS[it]}:  ${m[Keymap.ACTIONS[it]].let { k -> if (k == "none") Txt.s(R.string.opt_none) else k }}" } +
+            Txt.s(R.string.km_restore)
         AlertDialog.Builder(this)
-            .setTitle("Teclado")
+            .setTitle(Txt.s(R.string.km_title))
             .setItems(items.toTypedArray()) { _, which ->
                 if (which >= Keymap.ACTIONS.size) {
                     prefs.edit().putString("keymap", "").apply()
                     showKeymapList()
                 } else captureKey(Keymap.ACTIONS[which], Keymap.LABELS[which])
             }
-            .setNegativeButton("Fechar", null)
+            .setNegativeButton(Txt.s(R.string.km_close), null)
             .show()
     }
 
     private fun captureKey(action: String, label: String) {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val dlg = AlertDialog.Builder(this).setTitle(label)
-            .setMessage("Pressione uma tecla do teclado (Esc cancela). Esc, F9, F11 e F12 são reservadas; uma tecla que outro botão já usa troca de lugar com ele.")
+            .setMessage(Txt.s(R.string.km_press))
             .create()
         dlg.setOnKeyListener { d, code, ev ->
             if (ev.action != KeyEvent.ACTION_DOWN || ev.repeatCount > 0) return@setOnKeyListener code != KeyEvent.KEYCODE_BACK
@@ -327,7 +327,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             if (Keymap.set(m, action, name)) {
                 prefs.edit().putString("keymap", Keymap.serialize(m)).apply()
                 d.dismiss(); showKeymapList()
-            } else dlg.setMessage("Essa tecla não pode ser usada ($name). Tente outra, ou Esc para cancelar.")
+            } else dlg.setMessage(Txt.s(R.string.km_bad, name))
             true
         }
         dlg.show()
@@ -339,11 +339,11 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         if (AppUpdate.announcedThisRun || isFinishing) return
         AppUpdate.announcedThisRun = true
         AlertDialog.Builder(this)
-            .setTitle("Versão ${info.version} disponível (você tem a ${BuildConfig.VERSION_NAME})")
+            .setTitle(Txt.s(R.string.au_title, info.version, BuildConfig.VERSION_NAME))
             .setMessage(info.notes)
-            .setPositiveButton("Atualizar") { _, _ -> startAppUpdate(info) }
-            .setNeutralButton("Depois", null)
-            .setNegativeButton("Ignorar esta versão") { _, _ -> AppUpdate.skip(this, info.version) }
+            .setPositiveButton(Txt.s(R.string.au_update)) { _, _ -> startAppUpdate(info) }
+            .setNeutralButton(Txt.s(R.string.au_later), null)
+            .setNegativeButton(Txt.s(R.string.au_skip)) { _, _ -> AppUpdate.skip(this, info.version) }
             .show()
     }
 
@@ -354,8 +354,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             return
         }
         appUpdateCancel = false
-        val dlg = AlertDialog.Builder(this).setMessage("Baixando a atualização...")
-            .setNegativeButton("Cancelar") { _, _ -> appUpdateCancel = true }.setCancelable(false).show()
+        val dlg = AlertDialog.Builder(this).setMessage(Txt.s(R.string.au_downloading))
+            .setNegativeButton(Txt.s(R.string.btn_cancel)) { _, _ -> appUpdateCancel = true }.setCancelable(false).show()
         Thread {
             try {
                 val apk = AppUpdate.download(this, info, {}, { appUpdateCancel })
@@ -364,7 +364,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             } catch (t: Throwable) {
                 runOnUiThread {
                     dlg.dismiss()
-                    val msg = if (t is AppUpdate.Cancelled) "Atualização cancelada. Nada foi alterado." else "A atualização falhou e nada foi alterado: ${t.message}"
+                    val msg = if (t is AppUpdate.Cancelled) Txt.s(R.string.au_cancelled) else Txt.s(R.string.au_failed_nothing, t.message ?: "")
                     android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
                 }
             }
@@ -402,10 +402,10 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         val started = PrepareJob.start(this, PrepareJob.Kind.TEXPACK) { ctx ->
             val progress = { f: Float, label: String -> PrepareJob.progress(ctx, f, label) }
             val got = TexPack.processQueue(ctx, progress, { PrepareJob.cancelRequested.get() }) { PrepareJob.log(it) }
-            PrepareJob.log("Texturas de IA: $got texturas novas ampliadas.")
+            PrepareJob.log(Txt.n(R.plurals.log_tex_auto_done, got))
         }
         if (started) {
-            appendLog("Texturas de IA: ampliando $n ${if (n == 1) "textura nova" else "texturas novas"} em segundo plano.")
+            appendLog(Txt.n(R.plurals.log_tex_auto_start, n))
             refreshUiState()
         }
     }
@@ -738,7 +738,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             setShadowLayer(6f, 1f, 2f, Color.argb(200, 0, 0, 0))
         }
         val badgeAndroid = TextView(this).apply {
-            text = "ANDROID"
+            text = "ANDROID"  // i18n-ok
             textSize = 10.5f
             typeface = boldItalicTypeface()
             setTextColor(COLOR_LIME)
@@ -790,7 +790,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         )
 
         // 1. Status / Preparação
-        val prepCard = addSectionCard(root, "Status / Preparação", COLOR_GREEN)
+        val prepCard = addSectionCard(root, Txt.s(R.string.sec_status), COLOR_GREEN)
 
         tvStatus = TextView(this).apply {
             textSize = 12f
@@ -800,7 +800,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         prepCard.addView(tvStatus)
 
         tvIso = TextView(this).apply {
-            text = "ISO: nenhuma selecionada"
+            text = Txt.s(R.string.iso_none)
             textSize = 13f
             setTextColor(COLOR_TEXT_PRIMARY)
             setPadding(0, 0, 0, dp(10))
@@ -818,14 +818,14 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             setOnClickListener {
                 if (PrepareJob.busy) {
                     PrepareJob.cancelRequested.set(true)
-                    appendLog("Cancelamento solicitado...")
+                    appendLog(Txt.s(R.string.log_cancel_req))
                 } else {
                     startPrepare()
                 }
             }
         }
-        styleActionButton(btnPickIso, "Selecionar ISO", COLOR_CYAN)
-        styleActionButton(btnPrepare, "Preparar", COLOR_CYAN)
+        styleActionButton(btnPickIso, Txt.s(R.string.btn_pick_iso), COLOR_CYAN)
+        styleActionButton(btnPrepare, Txt.s(R.string.btn_prepare), COLOR_CYAN)
         row1.addView(btnPickIso, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
         row1.addView(btnPrepare, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) })
         prepCard.addView(row1)
@@ -841,13 +841,13 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         btnPlay = Button(this).apply {
             setOnClickListener { launchGame() }
         }
-        styleActionButton(btnInstallModule, "Instalar Módulo", COLOR_CYAN)
+        styleActionButton(btnInstallModule, Txt.s(R.string.btn_install), COLOR_CYAN)
         row2.addView(btnInstallModule, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
         row2.addView(btnPlay, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) })
         prepCard.addView(row2)
 
         // Round 51c: the edition played (two or more prepared) and the update of a prepared disc (a folder with its PBOOT.PBP)
-        spEdition = addSpinnerRow(prepCard, "Edição", emptyList()) { i ->
+        spEdition = addSpinnerRow(prepCard, Txt.s(R.string.row_edition), emptyList()) { i ->
             val k = pickerKeys.getOrNull(i)
             if (k != null && k != edition) {
                 edition = k
@@ -856,7 +856,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             }
         }
         btnUpdate = Button(this).apply { setOnClickListener { pickUpdate() } }
-        styleActionButton(btnUpdate, "Atualização: escolher a pasta do PBOOT.PBP...", COLOR_CYAN)
+        styleActionButton(btnUpdate, Txt.s(R.string.btn_update), COLOR_CYAN)
         prepCard.addView(btnUpdate, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -873,7 +873,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         )
 
         tvProgress = TextView(this).apply {
-            text = "Ocioso"
+            text = Txt.s(R.string.idle)
             textSize = 12f
             setTextColor(COLOR_TEXT_SECONDARY)
             setPadding(0, dp(5), 0, 0)
@@ -923,55 +923,55 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         tabBar.addView(tvPillNext)
         root.addView(tabBar)
         pages.forEach { root.addView(it) }
-        val controlsCard = addSectionCard(pages[2], "Controles", COLOR_CYAN)
-        val rulesCard = addSectionCard(pages[3], "Regras do jogo", COLOR_CYAN)
-        val texOptCard = addSectionCard(pages[1], "Texturas do jogo", COLOR_MAGENTA)
-        val audioCard = addSectionCard(pages[4], "Áudio", COLOR_CYAN)
-        spConfirm = addSpinnerRow(controlsCard, "Botão de confirmação", CONFIRM_LABELS) { pos ->
+        val controlsCard = addSectionCard(pages[2], Txt.s(R.string.sec_controls), COLOR_CYAN)
+        val rulesCard = addSectionCard(pages[3], Txt.s(R.string.sec_rules), COLOR_CYAN)
+        val texOptCard = addSectionCard(pages[1], Txt.s(R.string.sec_textures), COLOR_MAGENTA)
+        val audioCard = addSectionCard(pages[4], Txt.s(R.string.sec_audio), COLOR_CYAN)
+        spConfirm = addSpinnerRow(controlsCard, Txt.s(R.string.row_confirm), CONFIRM_LABELS) { pos ->
             savePref { putString("confirm", CONFIRM_VALUES.getOrElse(pos) { "auto" }) }
         }
-        spFever = addSpinnerRow(rulesCard, "Modo Fever", FEVER_LABELS) { pos ->
+        spFever = addSpinnerRow(rulesCard, Txt.s(R.string.row_fever), FEVER_LABELS) { pos ->
             savePref { putString("fever", RESPECT_ORIG_VALUES.getOrElse(pos) { "respect" }) }
         }
-        spSpeed = addSpinnerRow(rulesCard, "Velocidade (Auto Velocity)", SPEED_LABELS) { pos ->
+        spSpeed = addSpinnerRow(rulesCard, Txt.s(R.string.row_speed), SPEED_LABELS) { pos ->
             savePref { putString("speed", RESPECT_ORIG_VALUES.getOrElse(pos) { "respect" }) }
         }
-        spScore = addSpinnerRow(rulesCard, "Pontuação (Score)", SCORE_LABELS) { pos ->
+        spScore = addSpinnerRow(rulesCard, Txt.s(R.string.row_score), SCORE_LABELS) { pos ->
             savePref { putString("score", RESPECT_ORIG_VALUES.getOrElse(pos) { "respect" }) }
         }
-        spButtons = addSpinnerRow(controlsCard, "Símbolos dos botões", BUTTONS_LABELS) { pos ->
+        spButtons = addSpinnerRow(controlsCard, Txt.s(R.string.row_buttons), BUTTONS_LABELS) { pos ->
             savePref { putString("buttons", BUTTONS_VALUES.getOrElse(pos) { "auto" }) }
         }
-        spTriggers = addSpinnerRow(controlsCard, "Gatilhos nos modos .2T", TRIGGERS_LABELS) { pos ->
+        spTriggers = addSpinnerRow(controlsCard, Txt.s(R.string.row_triggers), TRIGGERS_LABELS) { pos ->
             savePref { putString("triggers_2t", TRIGGERS_VALUES.getOrElse(pos) { "stick" }) }
         }
         val btnKeyboard = Button(this).apply { setOnClickListener { showKeymapList() } }
-        styleActionButton(btnKeyboard, "Teclado…", COLOR_PANEL_BORDER)
+        styleActionButton(btnKeyboard, Txt.s(R.string.btn_keyboard), COLOR_PANEL_BORDER)
         controlsCard.addView(btnKeyboard, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
-        cbUnlock = addCheckBoxRow(rulesCard, "Desbloquear músicas e modos") { checked ->
+        cbUnlock = addCheckBoxRow(rulesCard, Txt.s(R.string.cb_unlock)) { checked ->
             savePref { putBoolean("unlock", checked) }
         }
-        cbUnlockItems = addCheckBoxRow(rulesCard, "Desbloquear colecionáveis (crews / gear / notas)") { checked ->
+        cbUnlockItems = addCheckBoxRow(rulesCard, Txt.s(R.string.cb_unlock_items)) { checked ->
             savePref { putBoolean("unlock_items", checked) }
         }
 
         // 3. Gráficos & Áudio
-        val gfxCard = addSectionCard(pages[0], "Vídeo", COLOR_CYAN)
-        spRenderer = addSpinnerRow(gfxCard, "Renderer", RENDERER_LABELS) { pos ->
+        val gfxCard = addSectionCard(pages[0], Txt.s(R.string.sec_video), COLOR_CYAN)
+        spRenderer = addSpinnerRow(gfxCard, Txt.s(R.string.row_renderer), RENDERER_LABELS) { pos ->
             savePref { putString("renderer", RENDERER_VALUES.getOrElse(pos) { "vulkan" }) }
         }
-        spInternalScale = addSpinnerRow(gfxCard, "Resolução interna", SCALE_LABELS) { pos ->
+        spInternalScale = addSpinnerRow(gfxCard, Txt.s(R.string.row_scale), SCALE_LABELS) { pos ->
             savePref { putString("internal_scale", SCALE_VALUES.getOrElse(pos) { "auto" }) }
             updateDrawWarn()
         }
-        spTexFilter = addSpinnerRow(gfxCard, "Filtro de texturas", TEX_FILTER_LABELS) { pos ->
+        spTexFilter = addSpinnerRow(gfxCard, Txt.s(R.string.row_tex_filter), TEX_FILTER_LABELS) { pos ->
             savePref { putString("tex_filter", TEX_FILTER_VALUES.getOrElse(pos) { "auto" }) }
         }
-        spPresentFilter = addSpinnerRow(gfxCard, "Filtro da imagem final", PRESENT_LABELS) { pos ->
+        spPresentFilter = addSpinnerRow(gfxCard, Txt.s(R.string.row_present), PRESENT_LABELS) { pos ->
             savePref { putString("present_filter", PRESENT_VALUES.getOrElse(pos) { "sharp" }) }
         }
-        spAa = addSpinnerRow(gfxCard, "Anti-serrilhado", AA_LABELS) { pos ->
+        spAa = addSpinnerRow(gfxCard, Txt.s(R.string.row_aa), AA_LABELS) { pos ->
             savePref { putString("aa", AA_VALUES.getOrElse(pos) { "off" }) }
             updateDrawWarn()
         }
@@ -981,22 +981,22 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             visibility = View.GONE
         }
         gfxCard.addView(tvDrawWarn)
-        spTexUpscale = addSpinnerRow(texOptCard, "Texturas: ampliar em tempo real", TEX_UPSCALE_LABELS) { pos ->
+        spTexUpscale = addSpinnerRow(texOptCard, Txt.s(R.string.row_tex_upscale), TEX_UPSCALE_LABELS) { pos ->
             savePref { putString("tex_upscale", TEX_UPSCALE_VALUES.getOrElse(pos) { "off" }) }
         }
-        cbTexAuto = addCheckBoxRow(texOptCard, "Ampliar texturas novas ao voltar do jogo (em segundo plano)") { checked ->
+        cbTexAuto = addCheckBoxRow(texOptCard, Txt.s(R.string.cb_tex_auto)) { checked ->
             savePref { putBoolean("texpack_auto", checked) }
         }
-        spHighFps = addSpinnerRow(gfxCard, "Taxa de quadros alta (telas de 90 Hz ou mais)", HIGH_FPS_LABELS) { pos ->
+        spHighFps = addSpinnerRow(gfxCard, Txt.s(R.string.row_high_fps), HIGH_FPS_LABELS) { pos ->
             savePref { putString("high_fps", HIGH_FPS_VALUES.getOrElse(pos) { "auto" }) }
         }
-        spHighFpsFx = addSpinnerRow(gfxCard, "Taxa de quadros alta: efeitos (julgamento e combo, 1 quadro de atraso)", HIGH_FPS_FX_LABELS) { pos ->
+        spHighFpsFx = addSpinnerRow(gfxCard, Txt.s(R.string.row_high_fps_fx), HIGH_FPS_FX_LABELS) { pos ->
             savePref { putString("high_fps_effects", HIGH_FPS_FX_VALUES.getOrElse(pos) { "on" }) }
         }
-        spBgaSmooth = addSpinnerRow(gfxCard, "Suavização de BGA", BGA_LABELS) { pos ->
+        spBgaSmooth = addSpinnerRow(gfxCard, Txt.s(R.string.row_bga), BGA_LABELS) { pos ->
             savePref { putString("bga_smooth", BGA_VALUES.getOrElse(pos) { "0" }) }
         }
-        cbSubpixel = addCheckBoxRow(gfxCard, "Subpixel das lanes") { checked ->
+        cbSubpixel = addCheckBoxRow(gfxCard, Txt.s(R.string.cb_subpixel)) { checked ->
             savePref { putBoolean("subpixel", checked) }
         }
 
@@ -1006,7 +1006,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             setPadding(0, dp(6), 0, 0)
         }
         val lblLat = TextView(this).apply {
-            text = "Latência de áudio (ms)"
+            text = Txt.s(R.string.lbl_latency)
             textSize = 13.5f
             setTextColor(COLOR_TEXT_PRIMARY)
         }
@@ -1035,7 +1035,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         audioCard.addView(latRow)
 
         // 3b. Texturas de IA (round 41d): the pack is made on the phone from the player's own disc
-        val texCard = addSectionCard(pages[1], "Texturas de IA", COLOR_MAGENTA)
+        val texCard = addSectionCard(pages[1], Txt.s(R.string.sec_ai_textures), COLOR_MAGENTA)
         tvTexPack = TextView(this).apply {
             textSize = 12.5f
             setTextColor(COLOR_TEXT_SECONDARY)
@@ -1045,44 +1045,44 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         val texRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         btnTexBuild = Button(this).apply { setOnClickListener { onTexBuildClicked() } }
         btnTexRemove = Button(this).apply { setOnClickListener { removeTexPack() } }
-        styleActionButton(btnTexBuild, "Montar pacote", COLOR_MAGENTA)
-        styleActionButton(btnTexRemove, "Remover pacote", COLOR_PANEL_BORDER)
+        styleActionButton(btnTexBuild, Txt.s(R.string.btn_tex_build), COLOR_MAGENTA)
+        styleActionButton(btnTexRemove, Txt.s(R.string.btn_tex_remove), COLOR_PANEL_BORDER)
         texRow.addView(btnTexBuild, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
         texRow.addView(btnTexRemove, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) })
         texCard.addView(texRow)
 
         // 4. Controles & Avançado
-        val advCard = addSectionCard(pages[4], "Geral e avançado", COLOR_CYAN)
-        spTouchMode = addSpinnerRow(controlsCard, "Controles na tela", TOUCH_MODE_LABELS) { pos ->
+        val advCard = addSectionCard(pages[4], Txt.s(R.string.sec_general), COLOR_CYAN)
+        spTouchMode = addSpinnerRow(controlsCard, Txt.s(R.string.row_touch_mode), TOUCH_MODE_LABELS) { pos ->
             savePref { putString("touch_mode", TOUCH_MODE_VALUES.getOrElse(pos) { "auto" }) }
         }
         // Same setting as the switch at the top of the game screen (TouchStyle): a file both processes read.
-        spTouchStyle = addSpinnerRow(controlsCard, "Controle de toque", TOUCH_STYLE_LABELS) { pos ->
+        spTouchStyle = addSpinnerRow(controlsCard, Txt.s(R.string.row_touch_style), TOUCH_STYLE_LABELS) { pos ->
             TouchStyle.write(this, TOUCH_STYLE_VALUES.getOrElse(pos) { "pad" })
         }
-        addHintRow(controlsCard, "PAD: os botões na tela de sempre. PAD nos menus, toque na partida (padrão): o PAD fora da música e um teclado de toque (com toque entre teclas) durante a música. Gestos: deslizar e tocar nos menus, mais o teclado de toque na música. O botão no topo da tela do jogo troca entre os três.")
-        spAudioDriver = addSpinnerRow(audioCard, "Driver de áudio", AUDIO_DRIVER_LABELS) { pos ->
+        addHintRow(controlsCard, Txt.s(R.string.hint_touch))
+        spAudioDriver = addSpinnerRow(audioCard, Txt.s(R.string.row_audio_driver), AUDIO_DRIVER_LABELS) { pos ->
             savePref { putString("audio_driver", AUDIO_DRIVER_VALUES.getOrElse(pos) { "auto" }) }
         }
-        spAppUpdate = addSpinnerRow(advCard, "Procurar atualizações do app (1 vez por dia)", APP_UPDATE_LABELS) { pos ->
+        spAppUpdate = addSpinnerRow(advCard, Txt.s(R.string.row_app_update), APP_UPDATE_LABELS) { pos ->
             savePref { putString("app_update_check", APP_UPDATE_VALUES.getOrElse(pos) { "on" }) }
         }
-        cbAutoLaunch = addCheckBoxRow(advCard, "Abrir jogo automaticamente ao iniciar (quando pronto)") { checked ->
+        cbAutoLaunch = addCheckBoxRow(advCard, Txt.s(R.string.cb_auto_launch)) { checked ->
             savePref { putBoolean("auto_launch", checked) }
         }
-        cbVerbose = addCheckBoxRow(advCard, "Log detalhado (--verbose)") { checked ->
+        cbVerbose = addCheckBoxRow(advCard, Txt.s(R.string.cb_verbose)) { checked ->
             savePref { putBoolean("verbose", checked) }
         }
-        cbPerf = addCheckBoxRow(advCard, "Registro de desempenho (perf.log)") { checked ->
+        cbPerf = addCheckBoxRow(advCard, Txt.s(R.string.cb_perf)) { checked ->
             savePref { putBoolean("perf", checked) }
         }
-        cbMinDelay = addCheckBoxRow(advCard, "Experimental: menos acordadas de thread (esperas curtas de 1 ms)") { checked ->
+        cbMinDelay = addCheckBoxRow(advCard, Txt.s(R.string.cb_min_delay)) { checked ->
             savePref { putBoolean("min_delay", checked) }
         }
         btnRestoreDefaults = Button(this).apply {
             setOnClickListener { restoreDefaults() }
         }
-        styleActionButton(btnRestoreDefaults, "Restaurar padrões", COLOR_PANEL_BORDER)
+        styleActionButton(btnRestoreDefaults, Txt.s(R.string.btn_restore), COLOR_PANEL_BORDER)
         advCard.addView(
             btnRestoreDefaults,
             LinearLayout.LayoutParams(
@@ -1092,17 +1092,17 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         )
 
         // 5. Área de Log expansível / rolável
-        val logCard = addSectionCard(pages[4], "Diagnóstico", Color.parseColor("#788084"))
+        val logCard = addSectionCard(pages[4], Txt.s(R.string.sec_diag), Color.parseColor("#788084"))
         btnToggleLog = Button(this).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setOnClickListener { setLogExpanded(!logExpanded) }
         }
-        styleActionButton(btnToggleLog, "▸ Log de execução", COLOR_PANEL_BORDER)
+        styleActionButton(btnToggleLog, "▸ " + Txt.s(R.string.log_title), COLOR_PANEL_BORDER)  // i18n-ok
         logCard.addView(btnToggleLog)
         btnExportPerf = Button(this).apply {
             setOnClickListener { exportPerfLogs() }
         }
-        styleActionButton(btnExportPerf, "Exportar registro de desempenho", COLOR_PANEL_BORDER)
+        styleActionButton(btnExportPerf, Txt.s(R.string.btn_export_perf), COLOR_PANEL_BORDER)
         logCard.addView(
             btnExportPerf,
             LinearLayout.LayoutParams(
@@ -1222,7 +1222,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private fun setLogExpanded(expanded: Boolean) {
         logExpanded = expanded
         logContainer.visibility = if (expanded) View.VISIBLE else View.GONE
-        btnToggleLog.text = if (expanded) "▾ LOG DE EXECUÇÃO" else "▸ LOG DE EXECUÇÃO"
+        btnToggleLog.text = (if (expanded) "▾ " else "▸ ") + Txt.s(R.string.log_title).uppercase()
         if (expanded) {
             svLog.post { svLog.fullScroll(ScrollView.FOCUS_DOWN) }
         }
@@ -1238,8 +1238,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         val factor = when (AA_VALUES.getOrElse(spAa.selectedItemPosition) { "off" }) { "ssaa2" -> 2; "ssaa4" -> 4; else -> 1 }
         val drawn = minOf(scale.coerceIn(1, 4) * factor, 8)
         tvDrawWarn.visibility = if (drawn > 2) View.VISIBLE else View.GONE
-        tvDrawWarn.text = "Atenção: com essa resolução e anti-serrilhado o jogo desenha em ${drawn}x " +
-            "(480x272 multiplicado). Acima de 2x pode ficar abaixo de 60 fps em aparelhos médios."
+        tvDrawWarn.text = Txt.s(R.string.draw_warn, drawn)
     }
 
     private fun savePref(block: SharedPreferences.Editor.() -> Unit) {
@@ -1333,7 +1332,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         prefs.edit().clear().apply()
         loadPrefsToUi(prefs)
-        appendLog("Configurações restauradas para o padrão.")
+        appendLog(Txt.s(R.string.log_defaults_restored))
     }
 
     private fun buildGameIntent(prefs: SharedPreferences): Intent {
@@ -1372,21 +1371,21 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         val dir = LogShareProvider.logsDir(this)
         val names = LogShareProvider.SHARED_NAMES.filter { File(dir, it).isFile }
         if (names.isEmpty()) {
-            appendLog("Nada para exportar: jogue uma música com o registro de desempenho ligado e tente de novo.")
+            appendLog(Txt.s(R.string.log_nothing_export))
             return
         }
         val uris = ArrayList<android.net.Uri>(names.map { LogShareProvider.uriFor(it) })
         val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "text/plain"
             putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-            putExtra(Intent.EXTRA_SUBJECT, "EmotionalSense-P3: registro de desempenho")
+            putExtra(Intent.EXTRA_SUBJECT, Txt.s(R.string.export_subject))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             clipData = android.content.ClipData.newRawUri("", uris[0]).also { cd ->
                 uris.drop(1).forEach { cd.addItem(android.content.ClipData.Item(it)) }
             }
         }
-        startActivity(Intent.createChooser(send, "Exportar registro de desempenho"))
-        appendLog("Exportando: ${names.joinToString(", ")}")
+        startActivity(Intent.createChooser(send, Txt.s(R.string.btn_export_perf)))
+        appendLog(Txt.s(R.string.log_exporting, names.joinToString(", ")))
     }
 
     private fun detectLocalIso() {
@@ -1401,13 +1400,13 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
 
         if (found != null) {
             selectedIso = IsoExtractor.IsoSourceSpec.LocalFile(found)
-            tvIso.text = "ISO (auto): ${found.name} (${found.length() / (1024 * 1024)} MiB)"
-            appendLog("Detected local disc image: ${found.absolutePath}")
+            tvIso.text = Txt.s(R.string.iso_auto, found.name, found.length() / (1024 * 1024))
+            appendLog("Detected local disc image: ${found.absolutePath}")  // i18n-ok
             identifyIso()
         } else if (IsoExtractor.extractedEditions(filesDir).isNotEmpty()) {
-            tvIso.text = "ISO: disco extraído pronto (${IsoExtractor.extractedEditions(filesDir).joinToString { Edition.label(it) }})"
+            tvIso.text = Txt.s(R.string.iso_extracted, IsoExtractor.extractedEditions(filesDir).joinToString { Edition.label(it) })
         } else {
-            tvIso.text = "ISO: nenhuma selecionada (coloque em ${extDir.absolutePath} ou selecione via SAF)"
+            tvIso.text = Txt.s(R.string.iso_none_hint, extDir.absolutePath)
         }
     }
 
@@ -1417,7 +1416,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
                 RecompPipeline.ensureKitExtracted(this, log = { appendLog(it) })
                 runOnUiThread { refreshUiState() }
             } catch (t: Throwable) {
-                appendLog("Kit init error: ${t.message}")
+                appendLog("Kit init error: ${t.message}")  // i18n-ok
             }
         }.start()
     }
@@ -1442,8 +1441,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             }
             val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "disc.iso"
             selectedIso = IsoExtractor.IsoSourceSpec.ContentUri(uri, name)
-            tvIso.text = "ISO (SAF): $name"
-            appendLog("Selected SAF URI: $name ($uri)")
+            tvIso.text = Txt.s(R.string.iso_saf, name)
+            appendLog("Selected SAF URI: $name ($uri)")  // i18n-ok
             identifyIso()
             refreshUiState()
         } else if (requestCode == REQ_PICK_UPDATE && resultCode == RESULT_OK) {
@@ -1454,19 +1453,19 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
                 Thread {
                     val msg = try {
                         val key = UpdateInstaller.peekEdition(this, uri)
-                        if (key == isoUpdate.key) { pendingUpdate = uri; "Atualização ${Edition.label(key)} reconhecida; ela será preparada depois do disco." }
-                        else "Essa atualização é a $key, que não roda no disco ${selectedIsoEdition} escolhido."
-                    } catch (e: Exception) { e.message ?: "Atualização inválida." }
+                        if (key == isoUpdate.key) { pendingUpdate = uri; Txt.s(R.string.upd_recognized, Edition.label(key)) }
+                        else Txt.s(R.string.upd_wrong, key, selectedIsoEdition ?: "")
+                    } catch (e: Exception) { e.message ?: Txt.s(R.string.upd_invalid) }
                     runOnUiThread { appendLog(msg); setLogExpanded(true); refreshUiState() }
                 }.start()
                 return
             }
             if (UpdateInstaller.preparable(filesDir).isEmpty()) {
-                appendLog("Escolha primeiro o disco (Coreia 1.00 ou EUA 1.00); a atualização roda sobre ele.")
+                appendLog(Txt.s(R.string.log_pick_disc_first))
                 setLogExpanded(true)
                 return
             }
-            appendLog("Atualização: pasta escolhida ($uri)")
+            appendLog(Txt.s(R.string.log_upd_folder, uri.toString()))
             prepareWith(null, uri)
         }
     }
@@ -1495,7 +1494,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
 
     private fun startPrepare() {
         if (selectedIso == null && !ModuleState.sourceReady(this, edition)) {
-            appendLog("Selecione uma ISO/CSO/ZSO primeiro.")
+            appendLog(Txt.s(R.string.log_pick_iso_first))
             setLogExpanded(true)
             return
         }
@@ -1526,7 +1525,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
                 ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putString("edition", built.key).apply()
                 if (built.isUpdate) {
                     UpdateInstaller.copyBaseSave(ctx.filesDir, built)?.let {
-                        PrepareJob.log("O save e os recordes de ${built.base} foram copiados para ${built.key} (cópia do original em save-backups).")
+                        PrepareJob.log(Txt.s(R.string.log_save_copied, built.base ?: "", built.key))
                     }
                 }
             }
@@ -1545,7 +1544,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     }
 
     private fun pickUpdate() {
-        android.widget.Toast.makeText(this, "Escolha a pasta que contém o PBOOT.PBP (a pasta da atualização: ULKS46236 ou ULUS10538).", android.widget.Toast.LENGTH_LONG).show()
+        android.widget.Toast.makeText(this, Txt.s(R.string.toast_pick_pboot), android.widget.Toast.LENGTH_LONG).show()
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_PICK_UPDATE)
     }
@@ -1562,13 +1561,13 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private fun startInstallModule() {
         val soFile = RecompPipeline.getBuiltGameSo(this, edition)
         if (!soFile.isFile) {
-            appendLog("Execute Preparar primeiro para compilar libemotionalsense_game.so.")
+            appendLog(Txt.s(R.string.log_run_prepare_first))
             setLogExpanded(true)
             return
         }
         if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
             pendingInstallAfterPerm = true
-            appendLog("Conceda a permissão 'Instalar apps desconhecidos' para EmotionalSense-P3...")
+            appendLog(Txt.s(R.string.log_grant_perm))
             setLogExpanded(true)
             val permIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -1592,12 +1591,12 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         if (PrepareJob.busy) {
             if (PrepareJob.kind == PrepareJob.Kind.TEXPACK) {
                 PrepareJob.cancelRequested.set(true)
-                appendLog("Cancelamento solicitado...")
+                appendLog(Txt.s(R.string.log_cancel_req))
             }
             return
         }
         if (ModuleState.evaluate(this, edition).readiness != ReadinessState.READY) {
-            appendLog("Prepare e instale o jogo antes de montar o pacote de texturas.")
+            appendLog(Txt.s(R.string.log_tex_need_game))
             setLogExpanded(true)
             return
         }
@@ -1611,7 +1610,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             val n = if (queue) TexPack.processQueue(ctx, progress, cancelled) { PrepareJob.log(it) }
             else if (convert) TexPack.convert(ctx, progress, cancelled) { PrepareJob.log(it) }
             else TexPack.build(ctx, dumpEdition, progress, cancelled) { PrepareJob.log(it) }
-            PrepareJob.log("Texturas de IA: $n texturas.")
+            PrepareJob.log(Txt.s(R.string.log_tex_count, n))
         }
         if (!started) return
         setLogExpanded(true)
@@ -1626,15 +1625,12 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         if (built) return
         texInviteShowing = true
         AlertDialog.Builder(this)
-            .setTitle("Texturas de IA: montar agora ou depois?")
+            .setTitle(Txt.s(R.string.invite_title))
             .setMessage(
-                "Opcional. O pacote deixa o jogo bem mais nítido e é feito neste aparelho a partir do seu próprio disco. " +
-                    "Leva cerca de ${TexPack.estimateMinutes(this)} minutos (estimativa para este aparelho); mantenha o app aberto, " +
-                    "a tela ligada e o carregador na tomada. Dá para cancelar e continuar depois de onde parou. " +
-                    "Nada é enviado para a internet. Se escolher Depois, a aba Texturas tem o botão."
+                Txt.s(R.string.invite_body, TexPack.estimateMinutes(this))
             )
-            .setPositiveButton("Montar agora") { _, _ -> selectTab(1); onTexBuildClicked() }
-            .setNegativeButton("Depois") { _, _ -> selectTab(1) }
+            .setPositiveButton(Txt.s(R.string.invite_now)) { _, _ -> selectTab(1); onTexBuildClicked() }
+            .setNegativeButton(Txt.s(R.string.invite_later)) { _, _ -> selectTab(1) }
             .setOnDismissListener { texInviteShowing = false }
             .show()
     }
@@ -1642,14 +1638,14 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private fun removeTexPack() {
         if (PrepareJob.busy) return
         TexPack.remove(this)
-        appendLog("Pacote de texturas removido.")
+        appendLog(Txt.s(R.string.log_pack_removed))
         refreshUiState()
     }
 
     private fun launchGame() {
         val status = ModuleState.evaluate(this, edition)
         if (status.readiness != ReadinessState.READY) {
-            appendLog("O módulo não está pronto (${status.readiness}).")
+            appendLog(Txt.s(R.string.log_module_not_ready, status.readiness.toString()))
             refreshUiState()
             return
         }
@@ -1678,7 +1674,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         (spEdition.parent as View).visibility = if (pickerKeys.size >= 2) View.VISIBLE else View.GONE
         val isoHasUpdate = selectedIso != null && selectedIsoEdition?.let { Edition.updateOf(it) } != null
         btnUpdate.visibility = if (isoHasUpdate || UpdateInstaller.preparable(filesDir).isNotEmpty()) View.VISIBLE else View.GONE
-        styleActionButton(btnUpdate, "Atualização: escolher a pasta do PBOOT.PBP...", COLOR_CYAN, enabled = !PrepareJob.busy)
+        styleActionButton(btnUpdate, Txt.s(R.string.btn_update), COLOR_CYAN, enabled = !PrepareJob.busy)
     }
 
     private fun refreshUiState() {
@@ -1698,25 +1694,19 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             "unknown"
         }
 
-        tvHeaderMeta.text = "v${BuildConfig.VERSION_NAME} • ABI: $abi • kit ${status.shortStamp}"
+        tvHeaderMeta.text = "v${BuildConfig.VERSION_NAME} • ABI: $abi • kit ${status.shortStamp}"  // i18n-ok
 
         tvStatus.text = buildString {
-            append("Kit: ${if (hasKit) "OK (${status.shortStamp})" else "extraindo..."}")
-            append(" | Disco: ${if (status.discReady) "OK" else "ausente"}")
-            append(" | .so: ${if (status.preparedSoExists) "OK" else "ausente"}")
-            append(" | Módulo: ")
-            if (status.installedSoExists) {
-                append("v${status.installedVersionCode}")
-            } else if (status.installedPackagePresent) {
-                append("incompleto")
-            } else {
-                append("não instalado")
-            }
+            append(Txt.s(R.string.st_kit, if (hasKit) "OK (${status.shortStamp})" else Txt.s(R.string.st_extracting)))
+            append(" | " + Txt.s(R.string.st_disc, if (status.discReady) "OK" else Txt.s(R.string.st_absent)))
+            append(" | .so: ${if (status.preparedSoExists) "OK" else Txt.s(R.string.st_absent)}")
+            append(" | " + Txt.s(R.string.st_module, if (status.installedSoExists) "v${status.installedVersionCode}"
+                else if (status.installedPackagePresent) Txt.s(R.string.st_incomplete) else Txt.s(R.string.st_not_installed)))
         }
 
         when (status.readiness) {
             ReadinessState.NEEDS_ISO -> {
-                tvBanner.text = "Selecione a ISO/CSO/ZSO de DJMAX Portable 3 e clique em Preparar."
+                tvBanner.text = Txt.s(R.string.ban_pick)
                 tvBanner.setTextColor(Color.parseColor("#FDE68A"))
                 bannerContainer.background = makeAccentPanel(
                     COLOR_AMBER,
@@ -1725,7 +1715,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
                 )
             }
             ReadinessState.NEEDS_PREPARE_FIRST -> {
-                tvBanner.text = "Disco extraído encontrado. Clique em Preparar para compilar o módulo."
+                tvBanner.text = Txt.s(R.string.ban_extracted)
                 tvBanner.setTextColor(COLOR_CYAN)
                 bannerContainer.background = makeAccentPanel(
                     COLOR_CYAN,
@@ -1734,7 +1724,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
                 )
             }
             ReadinessState.NEEDS_REPREPARE_LAUNCHER_UPDATED -> {
-                tvBanner.text = "O launcher foi atualizado. É necessário preparar e reinstalar o módulo do jogo novamente."
+                tvBanner.text = Txt.s(R.string.ban_updated)
                 tvBanner.setTextColor(Color.parseColor("#FFD1EC"))
                 bannerContainer.background = makeAccentPanel(
                     COLOR_MAGENTA,
@@ -1743,7 +1733,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
                 )
             }
             ReadinessState.NEEDS_INSTALL -> {
-                tvBanner.text = "Módulo pronto (v${status.targetVersionCode}). Clique em Instalar Módulo para concluir."
+                tvBanner.text = Txt.s(R.string.ban_module_ready, status.targetVersionCode)
                 tvBanner.setTextColor(COLOR_CYAN)
                 bannerContainer.background = makeAccentPanel(
                     COLOR_CYAN,
@@ -1752,7 +1742,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
                 )
             }
             ReadinessState.READY -> {
-                tvBanner.text = "Pronto para jogar (kit ${status.shortStamp})"
+                tvBanner.text = Txt.s(R.string.ban_ready, status.shortStamp)
                 tvBanner.setTextColor(COLOR_LIME)
                 bannerContainer.background = makeAccentPanel(
                     COLOR_GREEN,
@@ -1771,7 +1761,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
 
         styleActionButton(
             btnPickIso,
-            "Selecionar ISO",
+            Txt.s(R.string.btn_pick_iso),
             COLOR_CYAN,
             enabled = !busy
         )
@@ -1784,7 +1774,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         }
         styleActionButton(
             btnPrepare,
-            if (busy) "Cancelar" else "Preparar",
+            if (busy) Txt.s(R.string.btn_cancel) else Txt.s(R.string.btn_prepare),
             prepareBorder,
             enabled = true
         )
@@ -1801,7 +1791,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             status.readiness != ReadinessState.NEEDS_REPREPARE_LAUNCHER_UPDATED
         styleActionButton(
             btnInstallModule,
-            "Instalar Módulo",
+            Txt.s(R.string.btn_install),
             if (highlightInstall) COLOR_LIME else COLOR_CYAN,
             enabled = installEnabled
         )
@@ -1815,32 +1805,30 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         val texQueue = TexPack.queueCount(this)
         val texConvert = if (texBuilt) TexPack.convertCount(this) else 0
         tvTexPack.text = when {
-            !texAvail -> "Esta versão não traz o ampliador de texturas."
-            texBusy -> "Montando o pacote: o jogo roda em segundo plano, uma rota por vez. Mantenha o app aberto e a tela ligada."
-            texBuilt -> "Pacote pronto (${TexPack.packCount(this)} texturas, modelo realesr-animevideov3, 4x)." +
-                (if (texQueue > 0) " O jogo achou $texQueue ${if (texQueue == 1) "textura nova" else "texturas novas"}." else "") +
-                (if (texConvert > 0) " $texConvert arquivos ainda em PNG: converter para ASTC (comprimido) faz o jogo abrir bem mais rápido e usar um quarto da memória; os PNG são substituídos." else "")
-            else -> "Não montado. Cria texturas 4x com IA a partir do seu próprio disco, no aparelho (BSD-3: realesr-animevideov3 / ncnn). " +
-                "Leva cerca de ${TexPack.estimateMinutes(this)} min neste aparelho (estimativa); mantenha o app aberto, a tela ligada e o carregador " +
-                "na tomada. Pode cancelar e continuar depois de onde parou. Nada é enviado para a internet."
+            !texAvail -> Txt.s(R.string.tex_na)
+            texBusy -> Txt.s(R.string.tex_busy)
+            texBuilt -> Txt.s(R.string.tex_built, TexPack.packCount(this)) +
+                (if (texQueue > 0) " " + Txt.n(R.plurals.tex_queue_found, texQueue) else "") +
+                (if (texConvert > 0) " " + Txt.s(R.string.tex_convert, texConvert) else "")
+            else -> Txt.s(R.string.tex_not_built, TexPack.estimateMinutes(this))
         }
         styleActionButton(
             btnTexBuild,
             when {
-                texBusy -> "Cancelar"
-                texBuilt && texQueue > 0 -> "Processar $texQueue ${if (texQueue == 1) "nova" else "novas"}"
-                texBuilt && texConvert > 0 -> "Converter pacote ($texConvert)"
-                texBuilt -> "Pacote pronto"
-                else -> "Montar pacote (~${TexPack.estimateMinutes(this)} min)"
+                texBusy -> Txt.s(R.string.btn_cancel)
+                texBuilt && texQueue > 0 -> Txt.n(R.plurals.btn_process_new, texQueue)
+                texBuilt && texConvert > 0 -> Txt.s(R.string.btn_convert_pack, texConvert)
+                texBuilt -> Txt.s(R.string.btn_pack_ready)
+                else -> Txt.s(R.string.btn_build_pack_min, TexPack.estimateMinutes(this))
             },
             if (texBusy) COLOR_MAGENTA else COLOR_CYAN,
             enabled = texAvail && (texBusy || (!busy && (!texBuilt || texQueue > 0 || texConvert > 0) && krReady))
         )
-        styleActionButton(btnTexRemove, "Remover pacote", COLOR_PANEL_BORDER, enabled = !busy && (texBuilt || TexPack.packCount(this) > 0))
+        styleActionButton(btnTexRemove, Txt.s(R.string.btn_tex_remove), COLOR_PANEL_BORDER, enabled = !busy && (texBuilt || TexPack.packCount(this) > 0))
 
         maybeInviteTexPack(krReady, texAvail, texBuilt)
 
-        btnPlay.text = "JOGAR"
+        btnPlay.text = Txt.s(R.string.play)
         btnPlay.isAllCaps = true
         btnPlay.typeface = boldItalicTypeface()
         btnPlay.textSize = 14f

@@ -358,7 +358,7 @@ class TouchControlsOverlay @JvmOverloads constructor(
             } else {
                 textPaint.color = Color.argb(if (pressed) 255 else 200, 255, 255, 255)
                 textPaint.textSize = minOf(c.rect.height() * 0.44f, unit * 0.48f)
-                val label = if (c.action != Action.TOGGLE_VISIBILITY) c.label else when (style) { TouchStyle.GESTURES -> "GESTOS"; TouchStyle.MIXED -> "MISTO"; else -> c.label }
+                val label = if (c.action != Action.TOGGLE_VISIBILITY) c.label else when (style) { TouchStyle.GESTURES -> Txt.s(R.string.ov_gestures); TouchStyle.MIXED -> Txt.s(R.string.ov_mixed); else -> c.label }
                 val baseline = c.rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                 canvas.drawText(label, c.rect.centerX(), baseline, textPaint)
             }

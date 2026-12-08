@@ -283,7 +283,7 @@ object TexPack {
                     line.startsWith("END ") -> {}
                     else -> {
                         done++
-                        progress(done.toFloat() / maxOf(total, 1), "Ampliando texturas $done/$total")
+                        progress(done.toFloat() / maxOf(total, 1), Txt.s(R.string.pl_tex_up, done, total))
                     }
                 }
             }
@@ -317,7 +317,7 @@ object TexPack {
                 when {
                     line.startsWith("FAIL ") -> { failed++; log(line) }
                     line.startsWith("END ") -> {}
-                    else -> { done++; progress(done.toFloat() / total, "Convertendo texturas $done/$total") }
+                    else -> { done++; progress(done.toFloat() / total, Txt.s(R.string.pl_tex_conv, done, total)) }
                 }
             }
         }
@@ -326,7 +326,7 @@ object TexPack {
         if (rc != 0 && rc != 1) throw IOException("es_texup failed with exit code $rc")
         if (failed > 0) throw IOException("$failed textures could not be converted")
         if (File(pack, MARKER).isFile) File(pack, MARKER).writeText("{\"textures\": ${packCount(c)}, \"model\": \"avideo4\"}\n")
-        progress(1f, "Pronto")
+        progress(1f, Txt.s(R.string.pl_ready))
         return done
     }
 
@@ -340,15 +340,15 @@ object TexPack {
         if (!available(c)) throw IOException("this build has no texture upscaler")
         val t0 = System.currentTimeMillis()
         val fresh = dumpRoot(c, edition).listFiles()?.none { File(it, ".done").isFile } != false      // a resumed run would time only its tail
-        progress(0f, "Coletando texturas do jogo")
-        val n = dump(c, edition, { progress(0.85f * it, "Coletando texturas do jogo") }, cancelled, log)
+        progress(0f, Txt.s(R.string.pl_tex_dump))
+        val n = dump(c, edition, { progress(0.85f * it, Txt.s(R.string.pl_tex_dump)) }, cancelled, log)
         if (n == 0) throw IOException("the game produced no textures (is there a Vulkan device?)")
         log("$n textures collected in ${(System.currentTimeMillis() - t0) / 1000} s")
         val t1 = System.currentTimeMillis()
         val (done, failed) = upscale(c, File(dumpRoot(c, edition), "all"), { f, l -> progress(0.85f + 0.15f * f, l) }, cancelled, log)
         mark(c, failed)
         log("$done textures upscaled in ${(System.currentTimeMillis() - t1) / 1000} s; whole pack ${(System.currentTimeMillis() - t0) / 1000} s")
-        progress(1f, "Pronto")
+        progress(1f, Txt.s(R.string.pl_ready))
         if (fresh) c.getSharedPreferences("es_prefs", Context.MODE_PRIVATE).edit()
             .putLong(PREF_LAST_BUILD_S, (System.currentTimeMillis() - t0) / 1000).apply()
         return packCount(c)
@@ -363,7 +363,7 @@ object TexPack {
         queueDir(c).listFiles { f -> f.name.endsWith(".png") }?.forEach {
             if (File(packDir(c), it.name).isFile || File(packDir(c), it.name.removeSuffix(".png") + ".estx").isFile) it.delete()
         }
-        progress(1f, "Pronto")
+        progress(1f, Txt.s(R.string.pl_ready))
         return done
     }
 

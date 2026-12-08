@@ -226,11 +226,11 @@ object RecompPipeline {
         val abiInfo = detectAbi(context)
 
         // 1. Extract kit
-        progress(0.02f, "Preparing kit")
+        progress(0.02f, Txt.s(R.string.pl_kit))
         val kitDir = ensureKitExtracted(context, log = log, force = false)
 
         // 2. Extract ISO (or verify cached disc/)
-        progress(0.05f, "Extracting disc")
+        progress(0.05f, Txt.s(R.string.pl_extract))
         val extractResult = if (isoSpec != null) {
             IsoExtractor.extract(
                 context = context,
@@ -271,7 +271,7 @@ object RecompPipeline {
         if (cancelled()) throw IOException("Cancelled")
 
         // 3. Decrypt EBOOT.BIN (separate GPL-3.0 pspdecrypt process) + PRX relocation
-        progress(0.22f, "Decrypting EBOOT.BIN")
+        progress(0.22f, Txt.s(R.string.pl_decrypt))
         val moduleDir = File(dataDir, "module").apply { mkdirs() }
         // an update's executable is the DATA.PSP inside its PBOOT.PBP; its disc is the base edition's
         val ebootBin = if (ed.isUpdate) File(moduleDir, "DATA.PSP")
@@ -312,7 +312,7 @@ object RecompPipeline {
                 throw IOException("The game's executable does not match the edition ${ed.key}. Prepare the game again from the original disc.")
             }
 
-            progress(0.24f, "Relocating PRX")
+            progress(0.24f, Txt.s(R.string.pl_reloc))
             runTool(
                 cmd = listOf(prxreloc.absolutePath, ebootDec.absolutePath, ebootElf.absolutePath),
                 nativeLibDir = nativeLibDir,
@@ -326,7 +326,7 @@ object RecompPipeline {
         if (cancelled()) throw IOException("Cancelled")
 
         // 4. Recompile ELF -> djmax_*.c
-        progress(0.26f, "Recompiling ELF to C")
+        progress(0.26f, Txt.s(R.string.pl_recomp))
         val genDir = File(dataDir, "gen")
         val existingGen = genDir.listFiles { f -> f.isFile && f.name.startsWith("djmax_") && f.name.endsWith(".c") }
         val recompTool = File(nativeLibDir, "liballegrexrecomp.so")
@@ -354,7 +354,7 @@ object RecompPipeline {
                 cancelled = cancelled,
                 quiet = true
             )
-            progress(0.30f, "Emitting C files")
+            progress(0.30f, Txt.s(R.string.pl_emit))
             runTool(
                 cmd = listOf(recompTool.absolutePath, "emit", ebootElf.absolutePath, freshDir.absolutePath, "djmax") +
                     externs.flatMap { listOf("--extern", it) },
@@ -384,7 +384,7 @@ object RecompPipeline {
         if (cancelled()) throw IOException("Cancelled")
 
         // 5. Compile djmax_*.c in parallel with libclang21.so and link with liblld.so
-        progress(0.40f, "Compiling recompiled C")
+        progress(0.40f, Txt.s(R.string.pl_compile_c))
         val cFiles = genDir.listFiles { f -> f.isFile && f.name.startsWith("djmax_") && f.name.endsWith(".c") }
             ?.sortedBy { it.name }
             ?: emptyList()
@@ -475,7 +475,7 @@ object RecompPipeline {
                         )
                         File(objDir, "${src.name}.o.sha").writeText(stamp)
                         val done = doneCounter.incrementAndGet()
-                        progress(0.40f + 0.50f * (done.toFloat() / total), "Compiling $done/$total")
+                        progress(0.40f + 0.50f * (done.toFloat() / total), Txt.s(R.string.pl_compile_n, done, total))
                     }
                 }
                 val futures = pool.invokeAll(tasks)
@@ -490,7 +490,7 @@ object RecompPipeline {
         if (cancelled()) throw IOException("Cancelled")
 
         // 6. Link libemotionalsense_game.so via liblld.so -flavor ld.lld
-        progress(0.92f, "Linking libemotionalsense_game.so")
+        progress(0.92f, Txt.s(R.string.pl_link))
         // one table per edition: the host objects that depend on it and the wrapped functions (format 3); a kit of one edition has them at the top
         val perEdition = manifest.optJSONObject("editions")?.optJSONObject(edKey)
         if (manifest.has("editions") && perEdition == null) {
@@ -574,7 +574,7 @@ object RecompPipeline {
             .put("so_sha256", soSha)
         File(dataDir, "prepared.json").writeText(prepared.toString(2))
 
-        progress(1.0f, "Ready")
+        progress(1.0f, Txt.s(R.string.pl_ready))
         log("Built ${outSo.absolutePath} (${outSo.length() / (1024 * 1024)} MiB, v${state.preparedVersionCode})")
         return outSo
     }
