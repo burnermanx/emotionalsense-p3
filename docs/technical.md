@@ -575,6 +575,8 @@ mode. The software renderer ignores packs; the pack's decoded size is capped by
 The host is built for one edition of the game: every guest address and struct offset it uses is in `game/editions/<key>.h`
 (`kr100`, `us100` and `us200` are filled), the `--wrap` list of the link is made from that table (`-DES_EDITION=<key>`; the kit manifest
 lists the wraps of every filled table and `es_build.build_game(edition=...)` compiles with that edition's header and wraps; the Android
+
+**Incremental build stamp (round 59).** `es_build.build_game` keeps `<obj>.o.sha` = hash(source, command line, headers). The header part is one hash of every `.h`/`.inc` under the kit's `runtime/` (`psprecomp/src`, `psprecomp/include`, `game/`, `game/editions`), the generated C folder and `generated/version.h` (rewritten from the manifest first), for the runtime, the game and the generated sources alike: a header that any source may include changes the memory layout or the edition addresses, so any change rebuilds all. Covered by `launcher/tests/test_build_stamp.py` (a fake compiler counts the recompiled objects).
 build script takes `--edition`), and the data of the edition lives in the data folder (`kr100`) or in `<data>/editions/<key>/`.
 A table also says which face button the game confirms with (`ES_NATIVE_CONFIRM_CROSS`: circle in KR, cross in the US builds) and the
 edition's disc layout for the anti-copy check is in `<edition folder>/disc_lba.txt` (`docs/anti-copy.md`). The launcher recognises the edition from the `PARAM.SFO` and the

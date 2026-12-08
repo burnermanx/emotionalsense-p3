@@ -84,13 +84,15 @@ def _digest(*parts: bytes) -> str:
     return h.hexdigest()
 
 
-def _headers_digest(kit: Kit) -> bytes:
-    """One hash for every header the runtime sources can include (the guest
-    memory layout lives there, so a change must rebuild everything)."""
+def _headers_digest(kit: Kit, gen_dir: Path, inc_generated: Path) -> bytes:
+    """One hash for every header the sources can include: all .h/.inc under the
+    kit runtime (public and private headers, game/editions), the generated
+    headers and version.h. Any change rebuilds everything (the guest memory
+    layout and the edition tables live there)."""
     h = hashlib.sha256()
-    for d in kit.manifest["include_dirs"]:
-        base = kit.path("runtime") / d
-        for f in sorted(base.rglob("*.h")):
+    rt = kit.path("runtime")
+    for base in (rt, Path(gen_dir), Path(inc_generated)):
+        for f in sorted(p for p in base.rglob("*") if p.suffix in (".h", ".inc") and p.is_file()):
             h.update(str(f.relative_to(base)).encode())
             h.update(f.read_bytes())
     return h.digest()
@@ -148,7 +150,7 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
         incs += ["-I" + str(rt / "psprecomp" / "tools" / "allegrexrecomp")]
     incs += ["-isystem" + str(kit.path(d)) for d in t["include"]]
     base = cc + defs + incs + m["cflags"] + t.get("cflags", [])
-    hdr = _headers_digest(kit)
+    hdr = _headers_digest(kit, gen_dir, inc_generated)
     runtime_set = {rt / s for s in m["runtime_sources"]}
 
     jobsl = []
@@ -160,8 +162,7 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
         obj = obj_dir / (src.name + ".o") if src in gen else \
             obj_dir / (src.relative_to(rt).as_posix().replace("/", "_") + ".o")
         cmd = base + extra + ["-o", str(obj), "-c", str(src)]
-        stamp = _digest(src.read_bytes(), " ".join(cmd).encode(),
-                        b"" if src in gen else hdr)
+        stamp = _digest(src.read_bytes(), " ".join(cmd).encode(), hdr)
         jobsl.append((src, obj, cmd, stamp))
 
     pending = []
