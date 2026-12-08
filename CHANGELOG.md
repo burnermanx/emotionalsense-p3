@@ -13,6 +13,10 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Added:** the play screen has "Prepare another disc..." (for example the USA or Korean disc after the Japanese one), and the game's options (SELECT on the title) are split into the same tabs as the launcher, switched with L and R.
+
+- **Changed (technical):** `Ui.play_items` row `other_disc` opens `setup` with `setup_back` (back returns to `play`, nothing changes; the first run still has no back). The in-game options dialog takes the tab of each option from `OPTION_TABS` of `launcher/es_gui.py` (`scripts/gen_opt_text.py` reads it with `ast`; `es_opt_def.tab/pos`, `es_opt_tab_str`, `ES_OPT_KB_TAB/POS`), shows only the tabs that have rows in the build, and puts "Open the launcher" at the end of every tab. Tests: `test_setup_sequence.py` (`OtherDisc`), `check_scripts.sh` routes `options` and `keymap`.
+
 - **Fixed:** the preparation screen only accepted the Korean disc and kept asking for the image; it now accepts the Japan and USA discs (and the USA PSN one), and asks for the update (Korea 1.02, USA 1.01) right after the disc, preparing both in one go.
 
 - **Changed (technical):** `Ui.set_iso` accepts any `es_edition.DISC_IDS` id; setup screen row 2 is the optional update, enabled only for a valid image of an edition that has one (`kr100`, `us100`), checks `update_edition(pb).base == iso_edition`, and `Ui.prepare_stages` runs base then update with one progress bar (`App.start_prepare`). Android: `IsoExtractor.peekEdition`, `UpdateInstaller.peekEdition`, `Edition.updateOf`; one `PrepareJob` runs disc then update. `recomplauncher.json` unchanged (optional inputs are not in the schema). Test: `launcher/tests/test_setup_sequence.py`.

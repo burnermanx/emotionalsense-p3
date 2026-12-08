@@ -139,12 +139,12 @@ check_exit() {
 check_exit
 
 # --- The options dialog (round 50): SELECT on the title opens it, RIGHT twice makes the button symbols Xbox (live) and writes
-# <root>/launcher.json, SELECT closes it. The title must stay (no exit dialog, nothing leaked to the game) and the title's
+# <root>/launcher.json, SELECT closes it (R/L change the tab: Video, Controls, Game rules; round 55). The title must stay (no exit dialog, nothing leaked to the game) and the title's
 # version line must be the CMake project() version without a trailing ".0".
 check_options() {
     log=$(mktemp)
     rm -f "$tmp/launcher.json"
-    printf '400:2000:5\n600:0001:6\n680:0020:5\n695:0020:5\n710:0040:5\n760:0001:6\n' > "$wrap/options.script"
+    printf '400:2000:5\n600:0001:6\n680:0020:5\n700:0200:5\n720:0040:5\n735:0020:5\n750:0020:5\n770:0200:5\n790:0020:5\n810:0100:5\n850:0001:6\n' > "$wrap/options.script"
     rc=0
     EMOTIONALSENSE_BUTTONS=auto EMOTIONALSENSE_SCRIPT="@$wrap/options.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$tmp" --frames 900 --renderer null >"$log" 2>&1 || rc=$?
@@ -154,6 +154,13 @@ check_options() {
     [ "$(grep -c 'options: dialog closed' "$log")" = 1 ] || ok=0
     grep -q 'options: button_style = xbox (live, saved)' "$log" || ok=0
     grep -q '"button_style": "xbox"' "$tmp/launcher.json" || ok=0
+    # one option on each of three tabs (round 55): R/L switch tabs, each tab's first rows are the launcher's (OPTION_TABS)
+    grep -q 'options: scale = native' "$log" || ok=0
+    grep -q 'options: speed = original' "$log" || ok=0
+    grep -q '"scale": "native"' "$tmp/launcher.json" || ok=0
+    grep -q '"speed": "original"' "$tmp/launcher.json" || ok=0
+    [ "$(grep -c 'options: tab 2' "$log")" = 2 ] || ok=0
+    [ "$(grep -c 'options: tab 3' "$log")" = 1 ] || ok=0
     grep -q 'exit: confirmation opened' "$log" && ok=0
     grep -q 'title: left' "$log" && ok=0
     want=$(sed -n 's/^project(emotionalsense VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt" | sed 's/\.0$//')
@@ -171,7 +178,7 @@ check_keymap() {
     if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
     log=$(mktemp)
     rm -f "$tmp/launcher.json"
-    printf '400:%s:5\n600:0001:6\n680:0010:5\n720:%s:5\n780:%s:50\n900:0010:5\n940:%s:5\n' "$k" "$k" "$k" "$k" > "$wrap/keymap.script"
+    printf '400:%s:5\n600:0001:6\n640:0200:5\n680:0010:5\n720:%s:5\n780:%s:50\n900:0010:5\n940:%s:5\n' "$k" "$k" "$k" "$k" > "$wrap/keymap.script"
     rc=0
     EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_TEST_CAPTURE_KEY=k EMOTIONALSENSE_SCRIPT="@$wrap/keymap.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$tmp" --frames 1100 --renderer null >"$log" 2>&1 || rc=$?

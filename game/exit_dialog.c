@@ -39,6 +39,8 @@
 #define PAD_RIGHT  0x0020u
 #define PAD_DOWN   0x0040u
 #define PAD_LEFT   0x0080u
+#define PAD_LT     0x0100u       /* L and R switch the tab of the options dialog (round 55) */
+#define PAD_RT     0x0200u
 /* The filter sees the pad as the game does (after the face swap): its menu "OK" and "Cancel" are the buttons the edition
  * confirms and cancels with (circle and cross in KR, the other way round in the US builds: ES_NATIVE_CONFIRM_CROSS). */
 #define PAD_CONFIRM (ES_NATIVE_CONFIRM_CROSS ? 0x4000u : 0x2000u)
@@ -170,7 +172,8 @@ static int g_kb;                         /* the keyboard list is open (below) */
 static int g_launcher_row;               /* one more row at the end: "Open the launcher" (only when a launcher started the game) */
 int es_exit_code;                        /* the process exit code the host leaves with (0, or ES_EXIT_OPEN_LAUNCHER) */
 #define ES_EXIT_OPEN_LAUNCHER 75         /* = launcher/es_main.py GAME_EXIT_OPEN_LAUNCHER */
-static int g_vis[ES_OPT_N], g_nvis;      /* the options this build shows (Android has fewer) */
+static int g_vis[ES_OPT_N + 1], g_nvis;  /* the rows of the current tab: an option index, or -1 for "Keyboard" */
+static int g_tabs[ES_OPT_NTABS], g_ntabs, g_tab;   /* the tabs this build has rows for (Android has fewer options), the current one */
 static int g_val[ES_OPT_N];              /* current value index, -1 unknown */
 static const char *g_seed[ES_OPT_N];     /* what the host was started with, per option */
 static char g_root[1100];                /* where launcher.json is */
@@ -203,15 +206,33 @@ static int opt_hidden(int o, int i) {
 #endif
 }
 
-static void opt_build(void) {
-    g_nvis = 0;
-    { const char *e = getenv("EMOTIONALSENSE_LAUNCHER_BACK"); g_launcher_row = e && !strcmp(e, "1"); }
-    for (int o = 0; o < ES_OPT_N; o++) {
+/* the rows of tab t, in the launcher's order (the generator gives each option its place in OPTION_TABS; "Keyboard" has one too) */
+static int opt_tab_rows(int t, int *out) {
+    int n = 0, pos[ES_OPT_N + 1];
+    for (int o = -1; o < ES_OPT_N; o++) {
+        const int tab = o < 0 ? ES_OPT_KB_TAB : es_opt_defs[o].tab, p = o < 0 ? ES_OPT_KB_POS : es_opt_defs[o].pos;
+        if (tab != t) continue;
 #ifdef __ANDROID__
-        if (es_opt_defs[o].android_n < 0) continue;
+        if (o >= 0 && es_opt_defs[o].android_n < 0) continue;
 #endif
-        g_vis[g_nvis++] = o;
+        int i = n++;
+        for (; i > 0 && pos[i - 1] > p; i--) { out[i] = out[i - 1]; pos[i] = pos[i - 1]; }
+        out[i] = o; pos[i] = p;
     }
+    return n;
+}
+
+static void opt_select_tab(int i) {
+    g_tab = i; g_opt_row = 0; g_opt_top = 0;
+    g_nvis = opt_tab_rows(g_tabs[i], g_vis);
+}
+
+static void opt_build(void) {
+    { const char *e = getenv("EMOTIONALSENSE_LAUNCHER_BACK"); g_launcher_row = e && !strcmp(e, "1"); }
+    int tmp[ES_OPT_N + 1];
+    g_ntabs = 0;
+    for (int t = 0; t < ES_OPT_NTABS; t++) if (opt_tab_rows(t, tmp)) g_tabs[g_ntabs++] = t;   /* a tab with nothing in this build is not shown */
+    opt_select_tab(0);
 }
 
 static int opt_find(int o, const char *v) {
@@ -227,7 +248,7 @@ static void open_options(void) {
         if (i < 0) i = opt_find(o, g_seed[o]);
         g_val[o] = i < 0 ? 0 : i;            /* not told: the launcher's default, always the first value (gen_opt_text.py) */
     }
-    g_opt_row = 0; g_opt_top = 0; g_kb = 0;
+    opt_select_tab(0); g_kb = 0;
     atomic_store(&g_opt_open, 1);
     psp_log("options: dialog opened at vblank %llu\n", (unsigned long long)psp_display_vblanks());
 }
@@ -241,7 +262,7 @@ static int g_kb_cap;                     /* waiting for a key */
 static int g_kb_msg;                     /* frames left of "That key is reserved" */
 static int g_kb_wait;                    /* a capture just ended: ignore the pad until every button is up (the key may still be held) */
 
-static int opt_rows(void) { return g_nvis + 1 + g_launcher_row; }
+static int opt_rows(void) { return g_nvis + g_launcher_row; }   /* "Open the launcher" ends every tab */
 
 static void kb_save(void) {              /* the map is applied already; launcher.json keeps it for the next start and for the launcher */
     char spec[1100];
@@ -258,7 +279,7 @@ static void kb_apply(const char *name) {
 }
 
 static void opt_change(int row, int dir) {
-    if (row >= g_nvis) return;      /* the keyboard and launcher rows have no value */                          /* the launcher row has no value */
+    if (row >= g_nvis || g_vis[row] < 0) return;      /* the keyboard and launcher rows have no value */
     const int o = g_vis[row], n = opt_nvals(o);
     int i = g_val[o] < 0 ? (dir > 0 ? 0 : n - 1) : (g_val[o] + dir + n) % n;
     while (opt_hidden(o, i)) i = (i + dir + n) % n;
@@ -288,7 +309,7 @@ static void open_dialog(void) {
 
 /* Called by psprecomp for every read of the pad; returns what the game sees. */
 uint32_t es_exit_filter(uint32_t btns) {
-    static int title_reads, prev_cancel, prev_dir, prev_confirm, prev_select, hold_mask;
+    static int title_reads, prev_lr, prev_cancel, prev_dir, prev_confirm, prev_select, hold_mask;
     int esc = psp_window_take_escape() > 0;
     uint32_t cancel = btns & PAD_CANCEL;
 
@@ -326,11 +347,17 @@ uint32_t es_exit_filter(uint32_t btns) {
     if (atomic_load(&g_opt_open)) {      /* the options dialog: the game sees nothing */
         int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
         int nd = dir & ~prev_dir, sel = (btns & PAD_SELECT) != 0;
+        const int lr = (int)(btns & (PAD_LT | PAD_RT)), nlr = lr & ~prev_lr;
+        prev_lr = lr;
+        if (nlr && g_ntabs > 1) {                       /* L / R: the previous / next tab (the keyboard's keys mapped to L and R too) */
+            opt_select_tab((g_tab + ((nlr & PAD_RT) ? 1 : g_ntabs - 1)) % g_ntabs);
+            psp_log("options: tab %d\n", g_tabs[g_tab]);
+        }
         if (nd & PAD_UP) g_opt_row = (g_opt_row + opt_rows() - 1) % opt_rows();
         if (nd & PAD_DOWN) g_opt_row = (g_opt_row + 1) % opt_rows();
         if (nd & PAD_LEFT) opt_change(g_opt_row, -1);
         if (nd & PAD_RIGHT) opt_change(g_opt_row, 1);
-        if (g_opt_row == g_nvis && ((nd & PAD_RIGHT) || ((btns & PAD_CONFIRM) && !prev_confirm))) {   /* "Keyboard" */
+        if (g_opt_row < g_nvis && g_vis[g_opt_row] < 0 && ((nd & PAD_RIGHT) || ((btns & PAD_CONFIRM) && !prev_confirm))) {   /* "Keyboard" */
             g_kb = 1; g_kb_row = 0; g_kb_top = 0; g_kb_cap = 0; g_kb_msg = 0; g_kb_wait = 1;
             psp_log("options: keyboard list opened\n");
             prev_dir = dir; prev_confirm = 1;
@@ -339,7 +366,7 @@ uint32_t es_exit_filter(uint32_t btns) {
         if (g_opt_row < g_opt_top) g_opt_top = g_opt_row;
         if (g_opt_row >= g_opt_top + OPT_ROWS) g_opt_top = g_opt_row - OPT_ROWS + 1;
         const int cf = (btns & PAD_CONFIRM) && !prev_confirm;
-        if (cf && g_launcher_row && g_opt_row == g_nvis + 1) {     /* "Open the launcher": a clean exit with its own code */
+        if (cf && g_launcher_row && g_opt_row == g_nvis) {     /* "Open the launcher": a clean exit with its own code */
             psp_log("options: open the launcher (exit code %d)\n", ES_EXIT_OPEN_LAUNCHER);
             es_exit_code = ES_EXIT_OPEN_LAUNCHER;
             atomic_store(&g_opt_open, 0);
@@ -527,6 +554,26 @@ static void draw_tri(uint32_t *px, int w, int h, float cx, float cy, float r, in
         }
 }
 
+static void fill_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float r, unsigned rgb, float alpha);
+/* the tab bar in the title's place: L, the names (the current one white on an orange bar, the others grey), R */
+static void draw_tabs(uint32_t *px, int w, int h, float left, float pw, float cy, float S) {
+    const float cw = (pw - 56.0f * S) / (float)(g_ntabs ? g_ntabs : 1);
+    for (int i = 0; i < g_ntabs; i++) {
+        const float cx = left + 28.0f * S + ((float)i + 0.5f) * cw;
+        const int on = i == g_tab;
+        if (on) fill_rrect(px, w, h, cx, cy, cw * 0.5f - 2.0f * S, 7.5f * S, 5.0f * S, 0xE08A00, 1.0f);
+        draw_text(px, w, h, opt_text(es_opt_tab_str[g_tabs[i]]), cx, cy, S, on ? 0xFFFFFF : 0xB0B0B0, 1.0f);
+    }
+    if (g_ntabs > 1) {
+        const char *lr[2] = { "L", "R" };
+        for (int k = 0; k < 2; k++) {
+            const float cx = k ? left + pw - 15.0f * S : left + 15.0f * S;
+            fill_rrect(px, w, h, cx, cy, 8.0f * S, 5.5f * S, 3.0f * S, 0x585858, 1.0f);
+            draw_ascii(px, w, h, lr[k], cx - draw_ascii(px, w, h, lr[k], 0, cy, S, 0xFFFFFF, 1.0f, 0) * 0.5f, cy, S, 0xFFFFFF, 1.0f, 1);
+        }
+    }
+}
+
 static void draw_options(uint32_t *px, int w, int h) {
     float s = (float)w / 480.0f;
     if (s < 1.0f) s = 1.0f;
@@ -543,7 +590,8 @@ static void draw_options(uint32_t *px, int w, int h) {
             float gr = 255.0f, gg = 214.0f - 70.0f * t, gb = 70.0f - 70.0f * t;
             put(px, w, x, y, gr * (1 - inner), gg * (1 - inner), gb * (1 - inner), cover);
         }
-    draw_text(px, w, h, g_kb ? opt_text(ES_OPT_KEYBOARD) : opt_text(ES_OPT_TITLE), pcx, top + 17.0f * S, s, 0xFFFFFF, 1.0f);
+    if (g_kb) draw_text(px, w, h, opt_text(ES_OPT_KEYBOARD), pcx, top + 17.0f * S, s, 0xFFFFFF, 1.0f);
+    else draw_tabs(px, w, h, left, pw, top + 17.0f * S, S);
     const float row0 = top + 36.0f * S, rh = 16.5f * S, colv = left + 330.0f * S;
     const int nrows = g_kb ? KB_ROWS : opt_rows(), rtop = g_kb ? g_kb_top : g_opt_top, rsel = g_kb ? g_kb_row : g_opt_row;
     for (int r = 0; r < OPT_ROWS && rtop + r < nrows; r++) {
@@ -570,8 +618,8 @@ static void draw_options(uint32_t *px, int w, int h) {
             else draw_ascii(px, w, h, shown, colv + 55.0f * S - kw * 0.5f, cy, s, col, 1.0f, 1);
             continue;
         }
-        const int is_kb = vi == g_nvis, is_launcher = vi > g_nvis;
-        const int o = vi < g_nvis ? g_vis[vi] : 0;
+        const int is_launcher = vi >= g_nvis, is_kb = !is_launcher && g_vis[vi] < 0;
+        const int o = !is_launcher && g_vis[vi] >= 0 ? g_vis[vi] : 0;
         const es_opt_def *d = &es_opt_defs[o];
         draw_text_left(px, w, h, opt_text(is_launcher ? ES_OPT_LAUNCHER : is_kb ? ES_OPT_KEYBOARD : d->label), left + 18.0f * S, cy, s, col, 1.0f);
         if (is_kb && on) draw_tri(px, w, h, left + pw - 30.0f * S, cy, 5.0f * S, 1, 0xFFFFFF);
@@ -589,7 +637,7 @@ static void draw_options(uint32_t *px, int w, int h) {
     if (g_kb) {
         if (g_kb_msg > 0) draw_text(px, w, h, opt_text(ES_OPT_KB_RESERVED), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
         else if (g_kb_cap) draw_text(px, w, h, opt_text(ES_OPT_KB_PRESS), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
-    } else if (g_opt_row < g_nvis && !es_opt_defs[g_vis[g_opt_row]].live)
+    } else if (g_opt_row < g_nvis && g_vis[g_opt_row] >= 0 && !es_opt_defs[g_vis[g_opt_row]].live)
         draw_text(px, w, h, opt_text(ES_OPT_NOTE), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
 }
 

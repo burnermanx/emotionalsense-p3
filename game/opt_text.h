@@ -4,7 +4,7 @@
 
 #define ES_OPT_LANGS 5
 #define ES_OPT_N 15
-#define ES_OPT_NSTR 76
+#define ES_OPT_NSTR 81
 #define ES_OPT_MAXV 10
 #define ES_OPT_TITLE 0       /* string ids */
 #define ES_OPT_NOTE 1
@@ -17,6 +17,9 @@
 #define ES_OPT_KB_PRESS 8
 #define ES_OPT_KB_NONE 9
 #define ES_OPT_KB_RESERVED 10
+#define ES_OPT_NTABS 5         /* the launcher's OPTION_TABS: names in es_opt_tab_str; each option has its tab and its place in it */
+#define ES_OPT_KB_TAB 2        /* the tab and the place of the "Keyboard" row (the launcher's "keymap") */
+#define ES_OPT_KB_POS 3
 
 typedef struct { int w, h; const unsigned char *a; } es_opt_mask;     /* w x h pixels, 4 bits each, packed */
 
@@ -26,6 +29,7 @@ typedef struct {
     int nvals;
     int live;                      /* 1: applied at once; 0: after a restart (measured, docs/options-dialog.md) */
     int android_n;                 /* values on Android (0: all of them, -1: the option is not there) */
+    int tab, pos;                  /* its tab (index in OPTION_TABS) and its place among that tab's rows */
     const char *val[ES_OPT_MAXV];  /* the launcher.json values */
     int str[ES_OPT_MAXV];          /* their string ids */
 } es_opt_def;
@@ -34,5 +38,6 @@ extern const es_opt_mask es_opt_masks[ES_OPT_NSTR][ES_OPT_LANGS];
 extern const es_opt_mask es_opt_glyphs[95];
 extern const es_opt_def es_opt_defs[ES_OPT_N];
 extern const int es_opt_kb_act[16];
+extern const int es_opt_tab_str[ES_OPT_NTABS];
 
 #endif

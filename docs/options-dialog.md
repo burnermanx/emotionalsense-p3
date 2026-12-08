@@ -52,3 +52,11 @@ launcher": confirm leaves with exit code **75** (`GAME_EXIT_OPEN_LAUNCHER`), a c
 closes everything; 75 shows the launcher; any other code, a crash or renderer report keeps the launcher with the message. A game started by the Play button
 returns to the launcher as before. Android: `LauncherActivity` already opened the game directly (`auto_launch`); the row calls
 `GameActivity.openLauncherFromGame()` over JNI, which starts the launcher with `EXTRA_OPEN_SETTINGS`.
+
+**Tabs (round 55).** The rows are split in the launcher's own tabs (`OPTION_TABS` in `launcher/es_gui.py`, read by `scripts/gen_opt_text.py`, so
+the list is not kept twice): Video, Controls and Game rules have rows in the game (Textures and General have none and are not shown; a tab with
+no row in a build, such as on Android, is hidden too). The tab bar takes the title's place; L and R (a keyboard's keys mapped to them too) switch
+tab, left/right still change the value, and the dialog always opens on the first tab. "Keyboard" is in Controls, after the 2T triggers, where the
+launcher has it. "Open the launcher" (only when a launcher started the game) is the last row of every tab, the simplest place that is always
+reachable. The hint for L and R is the two small pills at the ends of the tab bar. Route: `check_scripts.sh` `options` changes one option in each
+of the three tabs and reads `launcher.json`.

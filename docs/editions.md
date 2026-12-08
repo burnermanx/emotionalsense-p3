@@ -616,3 +616,9 @@ cross, and the routes' circle press works there through the confirm swap (`EMOTI
 - *Running.* One module package holds a library per prepared edition (`Edition.soName`), so an install never drops another edition; `ModuleState` has one state per edition (kr100 keeps `filesDir/module_state.json`); `GameActivity` takes `edition`, loads that library and passes `--edition` (the host resolves `editions/<key>` and the base's disc itself). The launcher shows "Edição" with two or more prepared and opens the last one.
 - *Not done:* the app has no locale files (its texts are Portuguese in the code), so the edition names are there too; nothing was run on a device.
 
+
+## Preparing another disc (round 55)
+
+On the PC launcher's play screen the row "Prepare another disc..." is always there once something is prepared. It opens the setup screen (disc,
+optional update, Continue) with a back (button, Esc, circle) that returns to the play screen unchanged; a disc already prepared can be prepared
+again. The edition just prepared becomes the current one, and with two or more editions the "Edition: X" row switches between them.
