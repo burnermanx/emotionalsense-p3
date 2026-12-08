@@ -13,6 +13,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Changed:** Android: the automatic upscaling of new textures comes off by default (turn it on in Textures). Whoever already chose keeps the choice; the PC is unchanged.
+
 - **Added:** Android: the app now speaks English, Spanish, Japanese and Korean (and Portuguese), following the language of the device: the launcher, the options and their hints, the dialogs, the notifications and the touch controls. Any other language shows English.
 
 - **Added (technical):** every visible text of the Android app moved to `res/values/strings.xml` (English, the default) with `values-pt`, `values-es`, `values-ja` and `values-ko` (`values-pt` also serves Portugal); `Txt.kt` gives the code that has no Activity (jobs, notifications, tables) the strings and `"... (default)"`; `Keymap.LABELS` reads the stick and trigger names from them. The phrases are the ones of `launcher/locales/*.json` where the option is the same. `launcher/tests/test_android_strings.py` fails if a language lacks a key or a visible literal is left in a `.kt` (mark a deliberate one `// i18n-ok`). Docs: `docs/android-i18n.md`.

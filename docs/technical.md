@@ -534,7 +534,7 @@ store of its count, read by the workers under `g_pack_m` and by `pack_want` with
 with the original art is replaced the next time it is looked up (the cache entry made from the original art is not a hit for a pack texture),
 that is the next frame that uses it, and inside a song `pack_lookup` still holds a file that became ready in the same scene until the next one.
 On Android nothing runs during the game; when the player comes back to the launcher with the option on (`texpack_auto` preference, a checkbox in
-the Textures card) and a queue, the same job as "Montar pacote" processes it in the foreground service.
+the Textures card; **off by default on Android**, the user's decision of 2026-12-08, `TEXPACK_AUTO_DEFAULT` in `LauncherActivity.kt`; the PC default stays on; whoever ticked it keeps the stored value) and a queue, the same job as "Montar pacote" processes it in the foreground service.
 
 Maximum (`dat2`) per class:
 

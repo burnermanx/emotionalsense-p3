@@ -57,6 +57,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         private const val STATE_ISO_URI = "iso_uri"
         private const val STATE_ISO_NAME = "iso_name"
         const val PREFS_NAME = "es_prefs"
+        // Android only (user decision 2026-12-08): the automatic upscale of new textures is off until the player ticks it; the PC keeps it on.
+        private const val TEXPACK_AUTO_DEFAULT = false
 
         private val COLOR_GREEN = Color.rgb(38, 214, 96)      // #26D660
         private val COLOR_GREEN_DARK = Color.rgb(24, 154, 68) // #189A44
@@ -396,7 +398,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
      */
     private fun autoUpscaleQueue() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        if (!prefs.getBoolean("texpack_auto", true) || PrepareJob.busy || !TexPack.available(this) || !TexPack.isBuilt(this)) return
+        if (!prefs.getBoolean("texpack_auto", TEXPACK_AUTO_DEFAULT) || PrepareJob.busy || !TexPack.available(this) || !TexPack.isBuilt(this)) return
         val n = TexPack.queueCount(this)
         if (n == 0 || ModuleState.evaluate(this, edition).readiness != ReadinessState.READY) return
         val started = PrepareJob.start(this, PrepareJob.Kind.TEXPACK) { ctx ->
@@ -1280,7 +1282,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectValue(spTouchStyle, TOUCH_STYLE_VALUES, TouchStyle.read(this))
             selectValue(spAudioDriver, AUDIO_DRIVER_VALUES, prefs.getString("audio_driver", "auto") ?: "auto")
             cbAutoLaunch.isChecked = prefs.getBoolean("auto_launch", true)
-            cbTexAuto.isChecked = prefs.getBoolean("texpack_auto", true)
+            cbTexAuto.isChecked = prefs.getBoolean("texpack_auto", TEXPACK_AUTO_DEFAULT)
             cbVerbose.isChecked = prefs.getBoolean("verbose", false)
             cbPerf.isChecked = prefs.getBoolean("perf", false)
             cbMinDelay.isChecked = prefs.getBoolean("min_delay", false)
