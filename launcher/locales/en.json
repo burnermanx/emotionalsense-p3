@@ -208,7 +208,7 @@
  "options.texpack_model.dat2": "Maximum (slower)",
  "options.hint_texpack_model": "Standard uses the small realesr-animevideov3 model on any Vulkan graphics card (NVIDIA, AMD, Intel, Steam Deck): clean edges, about a minute to upscale. Maximum uses TextureDAT2 through ONNX Runtime: more detail, but it needs CUDA (Linux) or DirectML (Windows) and takes much longer. Changing it rebuilds the pack; the two are never mixed.",
  "options.texpack_auto": "Upscale new textures",
- "options.hint_texpack_auto": "With the AI pack on, textures the game finds that the pack does not have are upscaled in the background, at low priority, while you play, and appear in the pack during the same session (never in the middle of a song). It needs the Standard pack and the tools already downloaded: nothing is downloaded during a game. Takes effect at the next game start.",
+ "options.hint_texpack_auto": "With the AI pack on, textures the game finds that the pack does not have are upscaled in the background, at low priority, only in the menus and the song list, never during a song (a small box in the corner says so), and appear in the pack during the same session. It needs the Standard pack and the tools already downloaded: nothing is downloaded during a game. Takes effect at the next game start.",
  "texpack.body_avideo4": "This builds a 4x texture pack from your own disc. It downloads a free upscaling tool and its AI model (about {size} MB, once), plays the game in the background to collect its textures, then upscales them on your graphics card (any Vulkan card). It takes about {minutes} minutes. Nothing is uploaded.",
  "options.tab.video": "Video",
  "options.tab.textures": "Textures",

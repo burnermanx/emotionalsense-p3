@@ -208,7 +208,7 @@
  "options.texpack_model.dat2": "Máxima (mais lenta)",
  "options.hint_texpack_model": "Padrão usa o modelo pequeno realesr-animevideov3 em qualquer placa com Vulkan (NVIDIA, AMD, Intel, Steam Deck): bordas limpas, cerca de um minuto para ampliar. Máxima usa o TextureDAT2 pelo ONNX Runtime: mais detalhe, mas exige CUDA (Linux) ou DirectML (Windows) e leva bem mais tempo. Trocar refaz o pacote; os dois nunca se misturam.",
  "options.texpack_auto": "Ampliar texturas novas",
- "options.hint_texpack_auto": "Com o pacote de IA ligado, as texturas que o jogo encontra e o pacote ainda não tem são ampliadas em segundo plano, com prioridade baixa, enquanto você joga, e entram no pacote na mesma sessão (nunca no meio de uma música). Precisa do pacote Padrão e das ferramentas já baixadas: nada é baixado durante o jogo. Vale a partir da próxima vez que o jogo abrir.",
+ "options.hint_texpack_auto": "Com o pacote de IA ligado, as texturas que o jogo encontra e o pacote ainda não tem são ampliadas em segundo plano, com prioridade baixa, só nos menus e na lista de músicas, nunca durante a música (uma caixinha no canto avisa), e entram no pacote na mesma sessão. Precisa do pacote Padrão e das ferramentas já baixadas: nada é baixado durante o jogo. Vale a partir da próxima vez que o jogo abrir.",
  "texpack.body_avideo4": "Isto gera um pacote de texturas 4x a partir do seu próprio disco. Baixa uma ferramenta de ampliação gratuita e o modelo de IA dela (cerca de {size} MB, uma vez), joga o jogo em segundo plano para coletar as texturas e depois as amplia na placa de vídeo (qualquer placa com Vulkan). Leva cerca de {minutes} minutos. Nada é enviado para a internet.",
  "options.tab.video": "Vídeo",
  "options.tab.textures": "Texturas",

@@ -747,7 +747,8 @@ def build_pack(data: Path, src: Path, tools: Dict[str, Path], model: Optional[Pa
                progress: Callable[[int, int], None] = lambda i, n: None,
                cancelled: Callable[[], bool] = lambda: False, which: str = "dat2",
                game_exe: Optional[Path] = None, log: Callable[[str], None] = lambda s: None,
-               out: Optional[Path] = None, background: bool = False) -> int:
+               out: Optional[Path] = None, background: bool = False,
+               on_spawn: Optional[Callable[[subprocess.Popen], None]] = None) -> int:
     """Upscale every PNG of `src` that the pack does not have yet into <data>/textures; -> how many
     textures `src` holds. `which` is the pack model: avideo4 (realesrgan-ncnn-vulkan, `model` unused) or dat2
     (TextureDAT2 through ONNX Runtime: import it first, ensure_ort)."""
@@ -759,6 +760,8 @@ def build_pack(data: Path, src: Path, tools: Dict[str, Path], model: Optional[Pa
         (out / COMPLETE_MARKER).unlink(missing_ok=True)
     if background:
         mk.NCNN_EXTRA, mk.NCNN_POPEN_KW = ["-t", "128"], _low_priority_popen()
+        if on_spawn is not None:
+            mk.NCNN_SPAWNED = on_spawn
 
     class A:                                         # what the builder reads from argparse
         pass
@@ -902,23 +905,79 @@ def bump_added(data: Path) -> None:
     os.replace(tmp, m)
 
 
+SCENE_FILE, STATUS_FILE = ".scene", ".status"    # inside <data>/texqueue: the game writes the first (on a change), the launcher the second
+
+
+def write_atomic(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".part")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def game_in_match(data: Path) -> bool:
+    """The game says it is in a match (scene 3) in <data>/texqueue/.scene: `play`, or `out` for menus and the song list.
+    No file (an older game, or one that has not said yet) counts as outside, which is how the upscaler ran before round 64."""
+    try:
+        return (queue_dir(data) / SCENE_FILE).read_text().split()[0] == "play"
+    except (OSError, IndexError):
+        return False
+
+
 class AutoUpscaler(threading.Thread):
-    """While the game runs: every `period` seconds look at <data>/texqueue and upscale what the game queued, a few files
-    at a time, at low priority, into a staging folder, then move the finished files into the pack (rename: the game never
-    sees half a file) and bump `.added`. `stop()` lets the batch in hand finish and ends; what is left stays queued."""
+    """While the game runs, and only outside a match (menus, song list; the game says so in texqueue/.scene): look at
+    <data>/texqueue and upscale what the game queued, a few files at a time, at low priority, into a staging folder, then
+    move the finished files into the pack (rename: the game never sees half a file) and bump `.added`. A match that starts
+    in the middle of a batch kills the upscaler process: the files stay queued, nothing partial enters the pack, and the work
+    resumes when the match is over (at once, not after `period`). Progress goes to texqueue/.status for the game's toast
+    (`run <n left> <seq>`, `done <n made> <seq>`, `idle 0 <seq>`). `stop()` lets the batch in hand finish and ends."""
 
     def __init__(self, data: Path, game_exe: Path, cfg: dict, period: float = 30.0, batch: int = 8, min_age: float = 3.0,
-                 log: Callable[[str], None] = lambda s: None):
+                 log: Callable[[str], None] = lambda s: None, tick: float = 1.0, boot_wait: Optional[float] = None):
         super().__init__(daemon=True, name="texpack-auto")
-        self.data, self.game_exe, self.cfg, self.period, self.batch, self.min_age, self.log = \
-            data, game_exe, cfg, period, batch, min_age, log
+        self.data, self.game_exe, self.cfg, self.period, self.batch, self.min_age, self.log, self.tick = \
+            data, game_exe, cfg, period, batch, min_age, log, tick
         self.halt = threading.Event()
+        self.abort = threading.Event()                    # a match began: the batch in hand is cut short
+        self.lock = threading.Lock()
+        self.child: Optional[subprocess.Popen] = None
         self.done = 0
+        self.seq = 0
+        self.was_play = False
+        self.boot_wait = period if boot_wait is None else boot_wait
 
     def stop(self, wait: float = 300.0) -> None:
         self.halt.set()
         if self.is_alive():
             self.join(wait)
+
+    def note(self, msg: str) -> None:
+        self.log(f"{time.strftime('%H:%M:%S')} auto upscale: {msg}")
+
+    def status(self, state: str, n: int = 0) -> None:
+        self.seq += 1
+        try:
+            write_atomic(queue_dir(self.data) / STATUS_FILE, f"{state} {n} {self.seq}\n")
+        except OSError:
+            pass
+
+    def in_match(self) -> bool:
+        p = game_in_match(self.data)
+        if p != self.was_play:
+            self.note("match started" if p else "match over")
+        self.was_play = p
+        return p
+
+    def spawned(self, proc: subprocess.Popen) -> None:
+        with self.lock:
+            self.child = proc
+            if self.abort.is_set():
+                proc.kill()
+
+    def interrupt(self) -> None:
+        with self.lock:
+            self.abort.set()
+            if self.child is not None and self.child.poll() is None:
+                self.child.kill()
 
     def pending(self) -> List[Path]:
         q, pack, now = queue_dir(self.data), pack_dir(self.data), time.time()
@@ -930,16 +989,31 @@ class AutoUpscaler(threading.Thread):
                 out.append(f)
         return out
 
+    def _watch(self, finished: threading.Event) -> None:
+        while not finished.wait(min(self.tick, 0.1)):         # a tiny file read, so the tool is gone a tenth of a second after the match began
+            if game_in_match(self.data):
+                self.interrupt()
+                return
+
     def process(self, files: List[Path]) -> int:
-        """One batch: upscale into <data>/texstage, move into the pack, bump .added, drop them from the queue."""
+        """One batch: upscale into <data>/texstage, move into the pack, bump .added, drop them from the queue.
+        Raises Cancelled when a match interrupted it (the files are still queued, the pack untouched)."""
         stage, batch, pack = self.data / STAGE_DIR, self.data / BATCH_DIR, pack_dir(self.data)
         for d in (stage, batch):
             shutil.rmtree(d, ignore_errors=True)
         batch.mkdir(parents=True)
+        finished = threading.Event()
+        watcher = threading.Thread(target=self._watch, args=(finished,), daemon=True, name="texpack-watch")
+        self.abort.clear()
+        self.child = None
         try:
             for f in files:
                 shutil.copy2(f, batch / f.name)
-            build_pack(self.data, batch, ensure_tools_present(self.data), None, which="avideo4", out=stage, background=True)
+            watcher.start()
+            build_pack(self.data, batch, ensure_tools_present(self.data), None, which="avideo4", out=stage, background=True,
+                       cancelled=self.abort.is_set, on_spawn=self.spawned)
+            if self.abort.is_set():
+                raise Cancelled("a match started")
             if self.game_exe is not None:
                 compress_pack(self.data, self.game_exe, self.log, folder=stage)
             moved = 0
@@ -957,8 +1031,21 @@ class AutoUpscaler(threading.Thread):
                 bump_added(self.data)
             return moved
         finally:
+            finished.set()
+            if watcher.is_alive():
+                watcher.join(5)
             for d in (stage, batch):
                 shutil.rmtree(d, ignore_errors=True)
+
+    def _wait(self, seconds: float) -> None:
+        """Sleep up to `seconds` in ticks; return early when the game leaves a match (work may be waiting) or stops."""
+        end = time.time() + seconds
+        while not self.halt.is_set() and time.time() < end:
+            was = self.was_play
+            if self.halt.wait(self.tick):
+                return
+            if self.in_match() is False and was:
+                return
 
     def run(self) -> None:
         try:
@@ -969,21 +1056,37 @@ class AutoUpscaler(threading.Thread):
                 os.nice(19)                               # Linux: this thread (and what it starts) only
         except Exception:                                 # noqa: BLE001  priority is a courtesy
             pass
-        fails = 0
-        self.halt.wait(self.period)                       # not while the game boots (measured: the first seconds lose frames)
+        fails, burst = 0, 0
+        self.halt.wait(self.boot_wait)                    # not while the game boots (measured: the first seconds lose frames)
         while not self.halt.is_set():
-            files = self.pending()[:self.batch]
+            if self.in_match():                           # never upscale during a match
+                self.halt.wait(self.tick)
+                continue
+            files = self.pending()
             if files:
+                self.status("run", len(files))
+                self.note(f"batch start, {min(len(files), self.batch)} of {len(files)} queued")
                 try:
-                    self.done += self.process(files)
+                    n = self.process(files[:self.batch])
+                    self.done += n
+                    burst += n
                     fails = 0
+                    self.note(f"batch end, {n} textures")
+                except Cancelled:                         # a match began: the queue is intact, resume after it
+                    self.note("batch interrupted by a match, files stay queued")
+                    self.status("idle")
+                    burst = 0
                 except Exception as e:                    # noqa: BLE001  never take the game down; stop after 3 in a row
                     fails += 1
                     self.log(f"auto upscale: {e}")
                     if fails >= 3:
+                        self.status("idle")
                         return
                 continue                                  # more may be waiting: no sleep between batches
-            self.halt.wait(self.period)
+            if burst:
+                self.status("done", burst)
+                burst = 0
+            self._wait(self.period)
 
 
 def ensure_tools_present(data: Path) -> Dict[str, Path]:
