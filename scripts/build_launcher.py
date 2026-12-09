@@ -136,7 +136,9 @@ def main() -> int:
         (appdir / "AppRun").chmod(0o755)
         (appdir / "EmotionalSense-P3.desktop").write_text(
             "[Desktop Entry]\nType=Application\nName=EmotionalSense-P3\nComment=Launcher for DJMAX Portable 3, recompiled\n"
-            f"Exec={NAME}\nIcon=EmotionalSense-P3\nCategories=Game;\nTerminal=false\n")
+            f"Exec={NAME}\nIcon=EmotionalSense-P3\nCategories=Game;\nTerminal=false\n"
+            # AppImage managers (Gear Lever, AppImageLauncher) show the version from this key
+            f"X-AppImage-Version={project_version()}\n")
         make_icon(appdir / "EmotionalSense-P3.png")
         tool = a.appimagetool or Path(shutil.which("appimagetool") or "")
         if not tool or not tool.exists():
