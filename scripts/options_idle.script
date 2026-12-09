@@ -1,0 +1,4 @@
+# Opens the options dialog from the title (SELECT) and leaves it there (round 64 measurement:
+# the dialog idle must cost nothing). Run with --frames ~1300 and EMOTIONALSENSE_PERF=1.
+400:2000:5
+520:0001:5

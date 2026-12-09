@@ -821,17 +821,130 @@ static void draw_version(uint32_t *px, int w, int h) {
     }
 }
 
+/* ---- the texture upscaler (round 64): the scene out to the launcher, its progress in as a toast ------------------------------
+ * <EMOTIONALSENSE_TEX_QUEUE>/.scene says "play" while a match is on (scene 3) and "out" otherwise, written only when that
+ * changes (temp file + rename): the launcher upscales only outside a match. <queue>/.status ("run <n> <seq>", "done <n> <seq>",
+ * "idle 0 <seq>") is read at most once a second and never during a match; "run" shows a small box in the bottom right corner,
+ * "done" the same for about 3 seconds once per <seq>. The box takes no input, never covers a dialog, and has a generation of
+ * its own (es_exit_overlay_gen), so it costs nothing while it stands still. */
+#include <stdio.h>
+#ifdef _WIN32
+#  include <windows.h>
+#endif
+static char g_tq_dir[1100];
+static int g_scene_play = -1;                    /* what .scene holds: 1 play, 0 out, -1 nothing written yet */
+static atomic_int g_toast_kind, g_toast_n;       /* 0 none, 1 run, 2 done; the count shown */
+static unsigned g_toast_seen;                    /* the last "done" sequence number shown */
+static unsigned long long g_toast_until, g_status_vb;
+
+static void tq_write_atomic(const char *name, const char *text) {
+    char path[1200], tmp[1210];
+    snprintf(path, sizeof path, "%s/%s", g_tq_dir, name);
+    snprintf(tmp, sizeof tmp, "%s.part", path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return;
+    fputs(text, f);
+    fclose(f);
+#ifdef _WIN32
+    MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING);
+#else
+    if (rename(tmp, path) != 0) remove(tmp);
+#endif
+}
+
+/* once a frame, from the host's tick */
+void es_tex_tick(void) {
+    static int inited;
+    if (!inited) {
+        inited = 1;
+        const char *q = getenv("EMOTIONALSENSE_TEX_QUEUE");
+        if (q && *q) snprintf(g_tq_dir, sizeof g_tq_dir, "%s", q);
+    }
+    if (!g_tq_dir[0]) return;
+    const int play = psp_scene_now() == 3;
+    const unsigned long long vb = psp_display_vblanks();
+    if (play != g_scene_play) {
+        g_scene_play = play;
+        tq_write_atomic(".scene", play ? "play\n" : "out\n");
+        psp_log("texqueue: scene %s at vblank %llu\n", play ? "play" : "out", vb);
+    }
+    if (play) { atomic_store(&g_toast_kind, 0); return; }
+    if (atomic_load(&g_toast_kind) == 2 && vb >= g_toast_until) atomic_store(&g_toast_kind, 0);
+    if (g_status_vb && vb - g_status_vb < 60) return;      /* once a second */
+    g_status_vb = vb ? vb : 1;
+    char path[1200], st[16] = "";
+    int n = 0;
+    unsigned seq = 0;
+    snprintf(path, sizeof path, "%s/.status", g_tq_dir);
+    FILE *f = fopen(path, "rb");
+    if (!f) { if (atomic_load(&g_toast_kind) == 1) atomic_store(&g_toast_kind, 0); return; }
+    const int ok = fscanf(f, "%15s %d %u", st, &n, &seq) == 3;
+    fclose(f);
+    if (!ok) return;
+    if (!strcmp(st, "run")) { atomic_store(&g_toast_n, n); atomic_store(&g_toast_kind, 1); }
+    else if (!strcmp(st, "done")) {
+        if (seq != g_toast_seen) { g_toast_seen = seq; g_toast_until = vb + 180; atomic_store(&g_toast_n, n); atomic_store(&g_toast_kind, 2); }
+    } else if (atomic_load(&g_toast_kind) == 1) atomic_store(&g_toast_kind, 0);
+}
+
+static void draw_toast(uint32_t *px, int w, int h) {
+    float s = (float)w / 480.0f;
+    if (s < 1.0f) s = 1.0f;
+    const int kind = atomic_load(&g_toast_kind);
+    const es_exit_text *t = opt_text(kind == 2 ? ES_OPT_TOAST_DONE : ES_OPT_TOAST_RUN);
+    if (!t) return;
+    char num[16];
+    snprintf(num, sizeof num, " (%d)", atomic_load(&g_toast_n));
+    const float tw = (float)t->w * s * 0.5f, nw = draw_ascii(px, w, h, num, 0, 0, s, 0xFFFFFF, 1.0f, 0);
+    const float bw = tw + nw + 14.0f * s, bh = 15.0f * s;
+    const float cx = (float)w - 8.0f * s - bw * 0.5f, cy = (float)h - 8.0f * s - bh * 0.5f;
+    fill_rrect(px, w, h, cx, cy, bw * 0.5f, bh * 0.5f, 5.0f * s, 0x202020, 0.88f);
+    ring_rrect(px, w, h, cx, cy, bw * 0.5f, bh * 0.5f, 5.0f * s, 0.8f * s, 0xE08A00);
+    const float x0 = cx - bw * 0.5f + 7.0f * s;
+    draw_text_left(px, w, h, t, x0, cy, s, 0xFFFFFF, 1.0f);
+    draw_ascii(px, w, h, num, x0 + tw, cy, s, 0xE0E0E0, 1.0f, 1);
+}
+
+static int toast_visible(void) { return g_scene_play == 0 && atomic_load(&g_toast_kind) != 0; }
+
 /* The overlay: called by the present thread. Returns 1 when it drew. */
 /* The dialog is on screen (it dims the whole frame). */
 int es_exit_is_open(void) { return atomic_load(&g_open) || atomic_load(&g_opt_open); }
 
+/* A number that changes whenever what es_exit_overlay draws changes (psp_window_set_overlay_gen): a hash of every
+ * variable the drawing reads, so no change of state can be forgotten. Never 0. */
+static uint64_t gen_mix(uint64_t h, uint64_t v) { return (h ^ v) * 1099511628211ull; }
+uint64_t es_exit_overlay_gen(void) {
+    uint64_t h = 14695981039346656037ull;
+    const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
+    h = gen_mix(h, (uint64_t)opt | (uint64_t)open << 1 | (uint64_t)title << 2 | (uint64_t)g_lang << 4);
+    if (opt) {
+        h = gen_mix(h, (uint64_t)g_kb | (uint64_t)g_kb_cap << 1 | (uint64_t)(g_kb_msg > 0) << 2 | (uint64_t)g_restart << 3);
+        h = gen_mix(h, (uint64_t)(unsigned)g_opt_row | (uint64_t)(unsigned)g_opt_top << 16 | (uint64_t)(unsigned)g_tab << 32 | (uint64_t)(unsigned)g_kb_row << 40 | (uint64_t)(unsigned)g_kb_top << 52);
+        h = gen_mix(h, (uint64_t)g_nvis | (uint64_t)g_ntabs << 8 | (uint64_t)g_launcher_row << 16);
+        for (int o = 0; o < ES_OPT_N; o++) h = gen_mix(h, (uint64_t)(unsigned)g_val[o]);
+        if (g_kb)
+            for (int i = 0; i < KB_ACTIONS; i++) {
+                char nm[64];
+                psp_window_key_name(psp_window_action_name(i), nm, sizeof nm);
+                for (const char *c = nm; *c; c++) h = gen_mix(h, (unsigned char)*c);
+                h = gen_mix(h, 0x100);
+            }
+    } else if (open) {
+        h = gen_mix(h, (uint64_t)atomic_load(&g_sel) | (uint64_t)g_restart << 1);
+    }
+    if (title) h = gen_mix(h, (uint64_t)(unsigned)djmax_button_effective_style());
+    if (!opt && !open && toast_visible()) h = gen_mix(h, (uint64_t)atomic_load(&g_toast_kind) | (uint64_t)(unsigned)atomic_load(&g_toast_n) << 4);
+    return h | 1u;
+}
+
 int es_exit_overlay(uint32_t *px, int w, int h) {
     if (atomic_load(&g_opt_open)) { draw_options(px, w, h); return 1; }
     if (!atomic_load(&g_open)) {
-        if (!atomic_load(&g_on_title)) return 0;
-        draw_version(px, w, h);
-        draw_hint(px, w, h);
-        return 1;
+        int drew = 0;
+        if (atomic_load(&g_on_title)) { draw_version(px, w, h); draw_hint(px, w, h); drew = 1; }
+        if (toast_visible()) { draw_toast(px, w, h); drew = 1; }
+        return drew;
     }
     float s = (float)w / 480.0f;      /* not a whole number at the native resolution */
     if (s < 1.0f) s = 1.0f;

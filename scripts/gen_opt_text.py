@@ -41,6 +41,9 @@ EXTRA = {   # strings the locales have no key for: (en, pt-BR, es, ja, ko)
     "hint_pre": ("Press ", "Pressione ", "Pulsa ", "", ""),     # the title's hint: pre + the SELECT symbol + post (round 50)
     "hint_post": (" for options", " para as opções", " para las opciones", "でオプション", " 으로 옵션 열기"),
     "select": ("SELECT",) * 5,                                    # the pill's word
+    "toast_run": ("Upgrading new textures", "Melhorando texturas novas", "Mejorando texturas nuevas",   # the in-game toast (round 64): + " (N)"
+                  "新しいテクスチャを高画質化中", "새 텍스처 개선 중"),
+    "toast_done": ("New textures ready", "Texturas novas prontas", "Texturas nuevas listas", "新しいテクスチャの準備完了", "새 텍스처 준비 완료"),
     "native": ("Native", "Nativa", "Nativa", "ネイティブ", "네이티브"),
 }
 
@@ -152,6 +155,7 @@ def short(t):             # the values lose their parenthesis: "Respect (Auto Ve
 def main():
     title, note = sid(EXTRA["title"], "label"), sid(EXTRA["note"], "note")
     hpre, hpost, hsel = sid(EXTRA["hint_pre"], "hint"), sid(EXTRA["hint_post"], "hint"), sid(EXTRA["select"], "hint")
+    toast = [sid(EXTRA["toast_run"], "label"), sid(EXTRA["toast_done"], "label")]
     olaunch = sid(loc("options.open_launcher"), "label")
     orestart = [sid(loc("options.restart"), "label"), sid(loc("options.restart.confirm"), "label"), sid(loc("options.restart.hint"), "note")]
     kb = [sid(loc("options.keyboard"), "label"), sid(loc("options.keyboard.reset"), "label"), sid(loc("options.keyboard.press"), "note"),
@@ -219,6 +223,8 @@ def main():
 #define ES_OPT_KB_PRESS %d
 #define ES_OPT_KB_NONE %d
 #define ES_OPT_KB_RESERVED %d
+#define ES_OPT_TOAST_RUN %d     /* the texture upscaler's toast: "Upgrading new textures" and "New textures ready" (the count is drawn after it) */
+#define ES_OPT_TOAST_DONE %d
 #define ES_OPT_NTABS %d         /* the launcher's OPTION_TABS: names in es_opt_tab_str; each option has its tab and its place in it */
 #define ES_OPT_KB_TAB %d        /* the tab and the place of the "Keyboard" row (the launcher's "keymap") */
 #define ES_OPT_KB_POS %d
@@ -243,7 +249,7 @@ extern const int es_opt_kb_act[16];
 extern const int es_opt_tab_str[ES_OPT_NTABS];
 
 #endif
-""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch, *orestart, *kb, len(TABS), kbtab, kbpos))
+""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch, *orestart, *kb, *toast, len(TABS), kbtab, kbpos))
     print("wrote game/opt_text.[ch]: %d strings, %d options" % (len(strs), len(rows)))
 
 

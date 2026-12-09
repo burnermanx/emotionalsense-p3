@@ -670,6 +670,15 @@ static void blend(uint32_t *d, unsigned r, unsigned g, unsigned b, float a)
     *d = 0xFF000000u | (nb << 16) | (ng << 8) | nr;
 }
 
+/* The label is on screen, fading by the vblank: its picture changes every frame. */
+int es_speed_label_active(void)
+{
+    unsigned long long l = atomic_load(&g_label_vb);
+    if (!l || !djmax_speed_respect) return 0;
+    long long t = (long long)psp_display_vblanks() - (long long)(l - 1);
+    return t >= 0 && t < LABEL_HOLD + LABEL_FADE;
+}
+
 int es_speed_overlay(uint32_t *px, int w, int h)
 {
     unsigned long long l = atomic_load(&g_label_vb);
