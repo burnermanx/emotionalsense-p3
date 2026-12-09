@@ -135,8 +135,8 @@ static int steam_lang(void) {
     return -1;
 }
 
-static int pick_lang(void) {
-    const char *v = getenv("EMOTIONALSENSE_LANG");
+static int pick_lang_from(int use_env) {
+    const char *v = use_env ? getenv("EMOTIONALSENSE_LANG") : NULL;
     if (!v || !*v || !strcmp(v, "auto")) {
         { int sl = steam_lang(); if (sl >= 0) return sl; }
         static const char *const names[] = { "LC_ALL", "LC_MESSAGES", "LANG" };
@@ -157,6 +157,7 @@ static int pick_lang(void) {
     if (!strncmp(v, "ko", 2)) return 4;
     return 0;
 }
+static int pick_lang(void) { return pick_lang_from(1); }
 
 
 /* ---- the options dialog (round 50): SELECT on the title ----------------------------------------------------------
@@ -173,10 +174,12 @@ static int g_launcher_row;               /* two more rows at the end: "Restart t
 int es_exit_code;                        /* the process exit code the host leaves with (0, or ES_EXIT_OPEN_LAUNCHER) */
 #define ES_EXIT_OPEN_LAUNCHER 75         /* = launcher/es_main.py GAME_EXIT_OPEN_LAUNCHER */
 #define ES_EXIT_RESTART 76               /* = launcher/es_main.py GAME_EXIT_RESTART */
-static int g_restart;                    /* the confirmation box on screen is "Restart the game?" (opened from the options), not the exit one */
+static int g_restart;                    /* the confirmation box on screen is not the exit one (opened from the options): 1 "Restart the game?", 2 "Restore defaults?" */
 static int g_vis[ES_OPT_N + 1], g_nvis;  /* the rows of the current tab: an option index, or -1 for "Keyboard" */
 static int g_tabs[ES_OPT_NTABS], g_ntabs, g_tab;   /* the tabs this build has rows for (Android has fewer options), the current one */
 static int g_val[ES_OPT_N];              /* current value index, -1 unknown */
+static int g_pack;                       /* the AI texture pack is built (<root>/textures/.es-complete), read when the dialog opens */
+static int g_pack_msg;                   /* frames left of the "build it in the launcher" note after trying to turn the pack on */
 static const char *g_seed[ES_OPT_N];     /* what the host was started with, per option */
 static char g_root[1100];                /* where launcher.json is */
 #define OPT_ROWS 9
@@ -195,6 +198,17 @@ void es_opt_set_root(const char *root) { snprintf(g_root, sizeof g_root, "%s", r
 void es_opt_seed(const char *key, const char *val) {
     for (int o = 0; o < ES_OPT_N; o++)
         if (!strcmp(es_opt_defs[o].key, key)) g_seed[o] = (val && *val) ? val : NULL;
+}
+
+/* the launcher's default: the first value the build offers (the generator keeps it first); on Android the automatic upscale of new textures is off (the app's own default) */
+static int opt_hidden(int o, int i);
+static int opt_default(int o) {
+    int i = 0;
+    while (i < opt_nvals(o) - 1 && opt_hidden(o, i)) i++;
+#ifdef __ANDROID__
+    if (!strcmp(es_opt_defs[o].key, "texpack_auto")) return 1;
+#endif
+    return i;
 }
 
 /* values the Android launcher has no such choice for (its lists: renderer vulkan|software, scale auto|1..4) */
@@ -248,7 +262,14 @@ static void open_options(void) {
         int i = -1;
         if (es_json_get(g_root, es_opt_defs[o].key, buf, sizeof buf)) i = opt_find(o, buf);   /* what the player chose last */
         if (i < 0) i = opt_find(o, g_seed[o]);
-        g_val[o] = i < 0 ? 0 : i;            /* not told: the launcher's default, always the first value (gen_opt_text.py) */
+        g_val[o] = i < 0 ? opt_default(o) : i;     /* not told: the launcher's default (the first value, gen_opt_text.py) */
+    }
+    {   char marker[1200];
+        snprintf(marker, sizeof marker, "%s/textures/.es-complete", g_root);     /* es_texpack.COMPLETE_MARKER */
+        FILE *f = g_root[0] ? fopen(marker, "rb") : NULL;
+        g_pack = f != NULL;
+        if (f) fclose(f);
+        g_pack_msg = 0;
     }
     opt_select_tab(0); g_kb = 0;
     atomic_store(&g_opt_open, 1);
@@ -280,17 +301,46 @@ static void kb_apply(const char *name) {
     else g_kb_msg = 150;
 }
 
+/* writes the value of option o to launcher.json (a boolean as a boolean) and applies it when it is live */
+static void opt_set(int o, int i) {
+    const es_opt_def *d = &es_opt_defs[o];
+    g_val[o] = i;
+    int w = -1;
+    if (g_root[0]) w = d->kind == ES_OPT_K_BOOL ? es_json_set_raw(g_root, d->key, d->val[i]) : es_json_set(g_root, d->key, d->val[i]);
+    if (d->live == 1 && !strcmp(d->key, "button_style")) djmax_button_style = i;      /* index = BS_* */
+    if (d->kind == ES_OPT_K_LANG) g_lang = i == 0 ? pick_lang_from(0) : i - 1;         /* "auto" is the system's; the others are in LANGS order */
+    psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live == 1 ? "live" : d->live == 2 ? "launcher only" : "after a restart",
+            w == 0 ? "saved" : "not saved");
+}
+
 static void opt_change(int row, int dir) {
     if (row >= g_nvis || g_vis[row] < 0) return;      /* the keyboard and launcher rows have no value */
     const int o = g_vis[row], n = opt_nvals(o);
+    if (es_opt_defs[o].kind == ES_OPT_K_ACT) return;
+    if (es_opt_defs[o].kind == ES_OPT_K_PACK && !g_pack) {      /* nothing to turn on: the pack is built in the launcher */
+        g_pack_msg = 150;
+        psp_log("options: texpack: no pack built, it is built in the launcher\n");
+        return;
+    }
     int i = g_val[o] < 0 ? (dir > 0 ? 0 : n - 1) : (g_val[o] + dir + n) % n;
     while (opt_hidden(o, i)) i = (i + dir + n) % n;
-    g_val[o] = i;
-    const es_opt_def *d = &es_opt_defs[o];
-    int w = g_root[0] ? es_json_set(g_root, d->key, d->val[i]) : -1;
-    if (d->live && !strcmp(d->key, "button_style")) djmax_button_style = i;      /* index = BS_* */
-    psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live ? "live" : "after a restart",
-            w == 0 ? "saved" : "not saved");
+    opt_set(o, i);
+}
+
+/* "Restore defaults": every option this build shows goes back to the launcher's default (language, like the launcher's own, stays;
+ * the AI textures folder, the edition and the update notices are not options of the dialog), the keyboard map too */
+static void opt_restore(void) {
+    for (int o = 0; o < ES_OPT_N; o++) {
+        const es_opt_def *d = &es_opt_defs[o];
+        if (d->kind == ES_OPT_K_ACT || d->kind == ES_OPT_K_LANG || !d->nvals) continue;
+#ifdef __ANDROID__
+        if (d->android_n < 0) continue;
+#endif
+        opt_set(o, opt_default(o));
+    }
+    psp_window_keymap_reset();
+    kb_save();
+    psp_log("options: defaults restored\n");
 }
 
 /* Is the game showing its title screen, and has it been for a moment? */
@@ -340,7 +390,7 @@ void es_exit_touch(float x, float y) {
         if (y < row0 || r < 0 || r >= OPT_ROWS || rtop + r >= nrows) return;
         if (g_kb) { g_kb_row = rtop + r; synth(PAD_CONFIRM); return; }
         g_opt_row = rtop + r;
-        const int is_value = g_opt_row < g_nvis && g_vis[g_opt_row] >= 0;
+        const int is_value = g_opt_row < g_nvis && g_vis[g_opt_row] >= 0 && es_opt_defs[g_vis[g_opt_row]].kind != ES_OPT_K_ACT;
         if (is_value && x >= colv - 12.0f && x < colv + 55.0f) synth(PAD_LEFT);          /* the left arrow and the half of the value next to it */
         else if (is_value && x >= colv + 55.0f) synth(PAD_RIGHT);
         else synth(PAD_CONFIRM);                                  /* the name: "Keyboard", "Restart", "Open the launcher" act; a value row only selects */
@@ -401,6 +451,7 @@ uint32_t es_exit_filter(uint32_t btns) {
         return 0;
     }
     if (atomic_load(&g_opt_open)) {      /* the options dialog: the game sees nothing */
+        if (g_pack_msg > 0) g_pack_msg--;
         int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
         int nd = dir & ~prev_dir, sel = (btns & PAD_SELECT) != 0;
         const int lr = (int)(btns & (PAD_LT | PAD_RT)), nlr = lr & ~prev_lr;
@@ -424,6 +475,13 @@ uint32_t es_exit_filter(uint32_t btns) {
         const int cf = (btns & PAD_CONFIRM) && !prev_confirm;
         if (cf && g_launcher_row && g_opt_row == g_nvis) {     /* "Restart the game": the yes/no box first (the exit's own, with another question) */
             g_restart = 1;
+            atomic_store(&g_opt_open, 0);
+            open_dialog();
+            prev_confirm = 1; prev_dir = dir; prev_select = sel;
+            return 0;
+        }
+        if (cf && g_opt_row < g_nvis && g_vis[g_opt_row] >= 0 && es_opt_defs[g_vis[g_opt_row]].kind == ES_OPT_K_ACT) {   /* "Restore defaults": the same yes/no box */
+            g_restart = 2;
             atomic_store(&g_opt_open, 0);
             open_dialog();
             prev_confirm = 1; prev_dir = dir; prev_select = sel;
@@ -487,8 +545,15 @@ uint32_t es_exit_filter(uint32_t btns) {
     int cancel_edge = (cancel && !prev_cancel) || esc;
     prev_dir = dir; prev_confirm = confirm; prev_cancel = cancel != 0;
     if (confirm_edge && sel == 0) {
-        psp_log("exit: yes, closing the game%s\n", g_restart ? " to restart it (exit code 76)" : "");
-        if (g_restart) es_exit_code = ES_EXIT_RESTART;
+        psp_log("exit: yes, closing the game%s\n", g_restart == 1 ? " to restart it (exit code 76)" : "");
+        if (g_restart == 2) {                 /* restore: no exit, back to the options with the defaults shown */
+            opt_restore();
+            g_restart = 0;
+            atomic_store(&g_open, 0);
+            atomic_store(&g_opt_open, 1);
+            return 0;
+        }
+        if (g_restart == 1) es_exit_code = ES_EXIT_RESTART;
         atomic_store(&g_open, 0);
         psp_window_request_close();
         return 0;
@@ -568,8 +633,8 @@ static void draw_text(uint32_t *px, int w, int h, const es_exit_text *t, float c
 
 /* a string of opt_text.c in the current language, its 4-bit mask expanded once (the present thread draws, nobody else reads) */
 static const es_exit_text *opt_text(int id) {
-    static es_exit_text cache[ES_OPT_NSTR];
-    es_exit_text *t = &cache[id];
+    static es_exit_text cache[ES_OPT_NSTR][ES_OPT_LANGS];   /* a language chosen in the dialog changes g_lang: nothing is freed while the present thread may draw */
+    es_exit_text *t = &cache[id][g_lang];
     if (!t->a) {
         const es_opt_mask *m = &es_opt_masks[id][g_lang];
         unsigned char *a = (unsigned char *)malloc((size_t)m->w * (size_t)m->h);
@@ -688,8 +753,9 @@ static void draw_options(uint32_t *px, int w, int h) {
         const es_opt_def *d = &es_opt_defs[o];
         draw_text_left(px, w, h, opt_text(is_launcher ? (vi == g_nvis ? ES_OPT_RESTART : ES_OPT_LAUNCHER) : is_kb ? ES_OPT_KEYBOARD : d->label), left + 18.0f * S, cy, s, col, 1.0f);
         if (is_kb && on) draw_tri(px, w, h, left + pw - 30.0f * S, cy, 5.0f * S, 1, 0xFFFFFF);
-        if (is_kb || is_launcher) continue;
-        if (g_val[o] >= 0) draw_text(px, w, h, opt_text(d->str[g_val[o]]), colv + 55.0f * S, cy, s, col, 1.0f);
+        if (is_kb || is_launcher || d->kind == ES_OPT_K_ACT) continue;
+        if (d->kind == ES_OPT_K_PACK && !g_pack) draw_text(px, w, h, opt_text(ES_OPT_NOT_BUILT), colv + 55.0f * S, cy, s, col, 1.0f);
+        else if (g_val[o] >= 0) draw_text(px, w, h, opt_text(d->str[g_val[o]]), colv + 55.0f * S, cy, s, col, 1.0f);
         if (on) {
             draw_tri(px, w, h, colv - 4.0f * S, cy, 5.0f * S, -1, 0xFFFFFF);
             draw_tri(px, w, h, colv + 114.0f * S, cy, 5.0f * S, 1, 0xFFFFFF);
@@ -704,8 +770,13 @@ static void draw_options(uint32_t *px, int w, int h) {
         else if (g_kb_cap) draw_text(px, w, h, opt_text(ES_OPT_KB_PRESS), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
     } else if (g_launcher_row && g_opt_row == g_nvis)
         draw_text(px, w, h, opt_text(ES_OPT_RESTART_HINT), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
-    else if (g_opt_row < g_nvis && g_vis[g_opt_row] >= 0 && !es_opt_defs[g_vis[g_opt_row]].live)
-        draw_text(px, w, h, opt_text(ES_OPT_NOTE), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
+    else if (g_opt_row < g_nvis && g_vis[g_opt_row] >= 0) {
+        const es_opt_def *d = &es_opt_defs[g_vis[g_opt_row]];
+        const int hint = d->kind == ES_OPT_K_PACK && g_pack_msg > 0 ? ES_OPT_TEXPACK_HINT       /* tried to turn on a pack that is not built */
+                       : !strcmp(d->key, "texpack_model") ? ES_OPT_MODEL_HINT                  /* the pack is rebuilt in the launcher */
+                       : d->live == 0 ? ES_OPT_NOTE : -1;
+        if (hint >= 0) draw_text(px, w, h, opt_text(hint), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
+    }
 }
 
 /* "0.4" for 0.4.0, "0.3.1" for 0.3.1: the CMake project() version without a trailing ".0" (the glyphs are the speed label's) */
@@ -919,7 +990,7 @@ uint64_t es_exit_overlay_gen(void) {
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
     h = gen_mix(h, (uint64_t)opt | (uint64_t)open << 1 | (uint64_t)title << 2 | (uint64_t)g_lang << 4);
     if (opt) {
-        h = gen_mix(h, (uint64_t)g_kb | (uint64_t)g_kb_cap << 1 | (uint64_t)(g_kb_msg > 0) << 2 | (uint64_t)g_restart << 3);
+        h = gen_mix(h, (uint64_t)g_kb | (uint64_t)g_kb_cap << 1 | (uint64_t)(g_kb_msg > 0) << 2 | (uint64_t)g_restart << 3 | (uint64_t)g_pack << 5 | (uint64_t)(g_pack_msg > 0) << 6);
         h = gen_mix(h, (uint64_t)(unsigned)g_opt_row | (uint64_t)(unsigned)g_opt_top << 16 | (uint64_t)(unsigned)g_tab << 32 | (uint64_t)(unsigned)g_kb_row << 40 | (uint64_t)(unsigned)g_kb_top << 52);
         h = gen_mix(h, (uint64_t)g_nvis | (uint64_t)g_ntabs << 8 | (uint64_t)g_launcher_row << 16);
         for (int o = 0; o < ES_OPT_N; o++) h = gen_mix(h, (uint64_t)(unsigned)g_val[o]);
@@ -968,7 +1039,7 @@ int es_exit_overlay(uint32_t *px, int w, int h) {
             put(px, w, x, y, r, g, b, cover);
         }
     /* the question, white, in the upper part */
-    if (g_restart) draw_text(px, w, h, opt_text(ES_OPT_RESTART_Q), pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
+    if (g_restart) draw_text(px, w, h, opt_text(g_restart == 2 ? ES_OPT_RESTORE_Q : ES_OPT_RESTART_Q), pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
     else draw_text(px, w, h, &tx[0], pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
     /* YES and NO: bars 90 x 25 units, 49 units either side of the centre */
     for (int k = 0; k < 2; k++) {

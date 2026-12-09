@@ -13,6 +13,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_exit_text as g  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "launcher"))
+import es_i18n  # noqa: E402   (the language names)
 
 ROOT = Path(__file__).resolve().parent.parent
 ACTIONS = "up down left right cross circle square triangle l r start select stick_left stick_right trigger_left trigger_right".split()
@@ -30,7 +32,7 @@ def option_tabs():
 
 TABS = option_tabs()
 SIZE, TRACK, CANVAS_H = 11.0, 0.25, 15               # font size, tracking and canvas height, in units
-MAX_W = {"label": 205, "value": 120, "note": 440, "hint": 120}
+MAX_W = {"label": 240, "value": 120, "note": 440, "hint": 120}
 SIZES = {"hint": 8.0}                                # font size per kind (default SIZE)    # widest allowed text, in units
 
 EXTRA = {   # strings the locales have no key for: (en, pt-BR, es, ja, ko)
@@ -44,6 +46,13 @@ EXTRA = {   # strings the locales have no key for: (en, pt-BR, es, ja, ko)
     "toast_run": ("Upgrading new textures", "Melhorando texturas novas", "Mejorando texturas nuevas",   # the in-game toast (round 64): + " (N)"
                   "新しいテクスチャを高画質化中", "새 텍스처 개선 중"),
     "toast_done": ("New textures ready", "Texturas novas prontas", "Texturas nuevas listas", "新しいテクスチャの準備完了", "새 텍스처 준비 완료"),
+    "not_built": ("Not built", "Não montado", "No creado", "未作成", "만들지 않음"),      # texpack row with no pack (round 65)
+    "texpack_hint": ("The pack is built in the launcher.", "O pack é montado no launcher.", "El pack se crea en el launcher.",
+                     "パックはランチャーで作成します。", "팩은 런처에서 만듭니다."),
+    "model_hint": ("The pack is rebuilt in the launcher.", "O pack será refeito no launcher.", "El pack se rehará en el launcher.",
+                   "パックはランチャーで再作成されます。", "팩은 런처에서 다시 만들어집니다."),
+    "restore_q": ("Restore defaults?", "Restaurar os padrões?", "¿Restaurar los valores?",
+                  "初期設定に戻しますか？", "기본값으로 되돌릴까요?"),
     "native": ("Native", "Nativa", "Nativa", "ネイティブ", "네이티브"),
 }
 
@@ -56,27 +65,43 @@ def lit(s):
     return (s,) * 5
 
 
-# key (launcher.json), label key, [(value, text source)], live ("1" when applied at once), android value count (0: all)
+# kind: 0 a value, 1 a JSON boolean (val "true"/"false"), 2 the language (applied at once to the dialog), 3 the AI pack on/off (needs a built pack), 4 an action (no value)
+K_VAL, K_BOOL, K_LANG, K_PACK, K_ACT = range(5)
+ONOFF = [("on", loc("options.on")), ("off", loc("options.off"))]
+LANG_VALS = [("auto", loc("options.auto"))] + [(c, lit(es_i18n.NAMES[c])) for c in LANGS]
+# key (launcher.json), label key, [(value, text source)], live ("1" when applied at once, 2 when only the launcher uses it), android value count (0: all, -1: not on Android), kind
+# The first value of each option is the launcher's default (es_main.CONFIG_DEFAULTS; tests/test_options_parity.py checks it)
 OPTS = [
     ("button_style", "options.buttons", [("auto", loc("options.buttons.auto")), ("playstation", lit("PlayStation")), ("xbox", lit("Xbox")),
-                                         ("steamdeck", lit("Steam Deck")), ("switch", lit("Switch"))], 1, 0),
-    ("triggers_2t", "options.triggers", [("stick", loc("options.triggers.stick")), ("lr", loc("options.triggers.lr"))], 0, 0),
-    ("fever", "options.fever", [("respect", loc("options.fever.respect")), ("original", loc("options.fever.original"))], 0, 0),
-    ("score", "options.score", [("respect", loc("options.score.respect")), ("original", loc("options.score.original"))], 0, 0),
-    ("speed", "options.speed", [("respect", loc("options.speed.respect")), ("original", loc("options.speed.original"))], 0, 0),
+                                         ("steamdeck", lit("Steam Deck")), ("switch", lit("Switch"))], 1, 0, 0),
+    ("triggers_2t", "options.triggers", [("stick", loc("options.triggers.stick")), ("lr", loc("options.triggers.lr"))], 0, 0, 0),
+    ("fever", "options.fever", [("respect", loc("options.fever.respect")), ("original", loc("options.fever.original"))], 0, 0, 0),
+    ("score", "options.score", [("respect", loc("options.score.respect")), ("original", loc("options.score.original"))], 0, 0, 0),
+    ("speed", "options.speed", [("respect", loc("options.speed.respect")), ("original", loc("options.speed.original"))], 0, 0, 0),
     ("confirm", "options.confirm", [("auto", loc("options.confirm.auto")), ("circle", loc("options.confirm.circle")),
-                                    ("cross", loc("options.confirm.cross"))], 0, 0),
+                                    ("cross", loc("options.confirm.cross"))], 0, 0, 0),
     ("start_mode", "options.startmode", [("last", loc("options.startmode.last")), ("window", loc("options.startmode.window")),
-                                         ("fullscreen", loc("options.startmode.fullscreen"))], 0, -1),   # -1: not on Android
-    ("scale", "options.scale", [("auto", loc("options.auto")), ("native", EXTRA["native"])] + [(str(i), lit("%dx" % i)) for i in range(1, 9)], 0, 6),
+                                         ("fullscreen", loc("options.startmode.fullscreen"))], 0, -1, 0),   # -1: not on Android
+    ("scale", "options.scale", [("auto", loc("options.auto")), ("native", EXTRA["native"])] + [(str(i), lit("%dx" % i)) for i in range(1, 9)], 0, 6, 0),
     ("present_filter", "options.present", [("sharp", loc("options.present.sharp")), ("nearest", loc("options.present.nearest")),
-                                            ("linear", loc("options.present.linear"))], 0, 0),
-    ("aa", "options.aa", [("off", loc("options.aa.off")), ("ssaa2", loc("options.aa.ssaa2")), ("ssaa4", loc("options.aa.ssaa4"))], 0, 0),
-    ("high_fps", "options.high_fps", [("auto", loc("options.auto")), ("off", loc("options.off")), ("on", loc("options.on"))], 0, 0),
-    ("high_fps_effects", "options.high_fps_effects", [("on", loc("options.on")), ("off", loc("options.off"))], 0, 0),
-    ("vrr", "options.vrr", [("auto", loc("options.auto")), ("on", loc("options.on")), ("off", loc("options.off"))], 0, -1),
-    ("bga_smooth", "options.bga", [("0", loc("options.bga.0")), ("blend", loc("options.bga.blend"))], 0, 0),
-    ("renderer", "options.renderer", [("auto", loc("options.auto")), ("vulkan", lit("Vulkan")), ("software", lit("Software"))], 0, 0),
+                                            ("linear", loc("options.present.linear"))], 0, 0, 0),
+    ("aa", "options.aa", [("off", loc("options.aa.off")), ("ssaa2", loc("options.aa.ssaa2")), ("ssaa4", loc("options.aa.ssaa4"))], 0, 0, 0),
+    ("high_fps", "options.high_fps", [("auto", loc("options.auto")), ("off", loc("options.off")), ("on", loc("options.on"))], 0, 0, 0),
+    ("high_fps_effects", "options.high_fps_effects", [("on", loc("options.on")), ("off", loc("options.off"))], 0, 0, 0),
+    ("vrr", "options.vrr", [("auto", loc("options.auto")), ("on", loc("options.on")), ("off", loc("options.off"))], 0, -1, 0),
+    ("bga_smooth", "options.bga", [("0", loc("options.bga.0")), ("blend", loc("options.bga.blend"))], 0, 0, 0),
+    ("renderer", "options.renderer", [("auto", loc("options.auto")), ("vulkan", lit("Vulkan")), ("software", lit("Software"))], 0, 0, 0),
+    ("refresh", "options.refresh", [(v, loc("options.refresh." + v)) for v in ("native", "auto", "60", "120")], 0, -1, 0),
+    ("texpack", "options.texpack", [("off", loc("options.off")), ("on", loc("options.on"))], 0, -1, K_PACK),
+    ("texpack_model", "options.texpack_model", [(v, loc("options.texpack_model." + v)) for v in ("avideo4", "dat2")], 2, -1, 0),
+    ("texpack_auto", "options.texpack_auto", ONOFF, 0, 0, 0),
+    ("tex_upscale", "options.tex_upscale", [(v, loc("options.tex_upscale." + v)) for v in ("off", "lanczos")], 0, 0, 0),
+    ("key_trim", "options.key_trim", [("default", loc("options.auto"))] + [(v, lit(v)) for v in ("0", "256", "512", "1024")], 0, -1, 0),
+    ("unlock", "options.unlock", [("true", loc("options.on")), ("false", loc("options.off"))], 0, 0, K_BOOL),
+    ("unlock_items", "options.items", [("true", loc("options.on")), ("false", loc("options.off"))], 0, 0, K_BOOL),
+    ("language", "options.language", LANG_VALS, 1, -1, K_LANG),
+    ("app_update_check", "options.app_update", ONOFF, 2, 0, 0),
+    ("restore", "options.restore", [], 2, 0, K_ACT),
 ]
 
 fonts = {}
@@ -163,10 +188,11 @@ def main():
     tabs = [sid(loc("options.tab." + name), "value") for name, _ in TABS]
     tabof = {k: (i, j) for i, (_, ks) in enumerate(TABS) for j, k in enumerate(ks)}
     kbtab, kbpos = tabof["keymap"]
+    extra = [sid(EXTRA["not_built"], "value"), sid(EXTRA["texpack_hint"], "note"), sid(EXTRA["model_hint"], "note"), sid(EXTRA["restore_q"], "label")]
     acts = [sid(loc("keymap.action." + a), "label") for a in ACTIONS]
     rows = []
-    for key, label, vals, live, andn in OPTS:
-        rows.append((key, sid(loc(label), "label"), [(v, sid(short(t), "value")) for v, t in vals], live, andn, *tabof[key]))
+    for key, label, vals, live, andn, kind in OPTS:
+        rows.append((key, sid(loc(label), "label"), [(v, sid(short(t), "value")) for v, t in vals], live, andn, kind, *tabof[key]))
     body = ["/* Generated by scripts/gen_opt_text.py, do not edit. 4-bit coverage masks (two pixels a byte, high nibble first)\n"
             " * at 2 pixels per 480x272 unit; Noto Sans CJK Bold, SIL OFL 1.1; the words are the launcher's own (launcher/locales). */\n"
             "#include \"opt_text.h\"\n\n"]
@@ -194,9 +220,9 @@ def main():
     body.append("\n/* printable ASCII 32..126, one fixed-advance mask each (w = the advance), for the key names drawn at run time */\nconst es_opt_mask es_opt_glyphs[95] = {\n" + "".join(gl) + "};\n")
     body.append("\nconst es_opt_mask es_opt_masks[ES_OPT_NSTR][ES_OPT_LANGS] = {\n" + "".join(cells) + "};\n\n")
     out = []
-    for key, lab, vals, live, andn, tab, pos in rows:
-        out.append('    { "%s", %d, %d, %d, %d, %d, %d, { %s }, { %s } },\n' % (
-            key, lab, len(vals), live, andn, tab, pos, ", ".join('"%s"' % v for v, _ in vals), ", ".join(str(s) for _, s in vals)))
+    for key, lab, vals, live, andn, kind, tab, pos in rows:
+        out.append('    { "%s", %d, %d, %d, %d, %d, %d, %d, { %s }, { %s } },\n' % (
+            key, lab, len(vals), live, andn, tab, pos, kind, ", ".join('"%s"' % v for v, _ in vals), ", ".join(str(s) for _, s in vals)))
     body.append("const int es_opt_kb_act[16] = { %s };   /* string ids of the 16 keyboard actions */\n\n" % ", ".join(map(str, acts)))
     body.append("const int es_opt_tab_str[ES_OPT_NTABS] = { %s };   /* the tab names, in OPTION_TABS order */\n\n" % ", ".join(map(str, tabs)))
     body.append("const es_opt_def es_opt_defs[ES_OPT_N] = {\n" + "".join(out) + "};\n")
@@ -225,6 +251,15 @@ def main():
 #define ES_OPT_KB_RESERVED %d
 #define ES_OPT_TOAST_RUN %d     /* the texture upscaler's toast: "Upgrading new textures" and "New textures ready" (the count is drawn after it) */
 #define ES_OPT_TOAST_DONE %d
+#define ES_OPT_NOT_BUILT %d     /* "Not built" (the AI pack row with no pack), the two notes under the pack rows, "Restore the default options?" */
+#define ES_OPT_TEXPACK_HINT %d
+#define ES_OPT_MODEL_HINT %d
+#define ES_OPT_RESTORE_Q %d
+#define ES_OPT_K_VAL 0          /* es_opt_def.kind */
+#define ES_OPT_K_BOOL 1         /* a JSON boolean in launcher.json (values "true" and "false") */
+#define ES_OPT_K_LANG 2         /* the language: also changes the dialog's own */
+#define ES_OPT_K_PACK 3         /* the AI pack on/off: only with a built pack */
+#define ES_OPT_K_ACT 4          /* an action row (restore defaults), no value */
 #define ES_OPT_NTABS %d         /* the launcher's OPTION_TABS: names in es_opt_tab_str; each option has its tab and its place in it */
 #define ES_OPT_KB_TAB %d        /* the tab and the place of the "Keyboard" row (the launcher's "keymap") */
 #define ES_OPT_KB_POS %d
@@ -235,9 +270,10 @@ typedef struct {
     const char *key;               /* the launcher.json key */
     int label;                     /* string id */
     int nvals;
-    int live;                      /* 1: applied at once; 0: after a restart (measured, docs/options-dialog.md) */
+    int live;                      /* 1: applied at once; 0: after a restart (measured, docs/options-dialog.md); 2: only the launcher uses it (no note) */
     int android_n;                 /* values on Android (0: all of them, -1: the option is not there) */
     int tab, pos;                  /* its tab (index in OPTION_TABS) and its place among that tab's rows */
+    int kind;                      /* ES_OPT_K_* */
     const char *val[ES_OPT_MAXV];  /* the launcher.json values */
     int str[ES_OPT_MAXV];          /* their string ids */
 } es_opt_def;
@@ -249,7 +285,7 @@ extern const int es_opt_kb_act[16];
 extern const int es_opt_tab_str[ES_OPT_NTABS];
 
 #endif
-""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch, *orestart, *kb, *toast, len(TABS), kbtab, kbpos))
+""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch, *orestart, *kb, *toast, *extra, len(TABS), kbtab, kbpos))
     print("wrote game/opt_text.[ch]: %d strings, %d options" % (len(strs), len(rows)))
 
 
