@@ -13,6 +13,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Every launcher option is now in the game menu too.** The menu you open with SELECT on the title has all the tabs and options of the launcher's Options: full screen rate, the AI textures (on or off, quality, upscale new textures, texture upscale), key sound trim, unlock all songs and items, language (the menu changes language at once), update check and "Restore defaults". The AI texture pack itself is still built in the launcher.
 - **The options menu in the game is as smooth as the game.** Opening it with SELECT no longer makes the picture crawl on a screen above 60 Hz, such as the Steam Deck's: it now runs as smoothly as the rest of the game.
 - **New textures are upgraded only between songs.** The AI upscaling of newly found textures no longer runs while you play a song; it works in the menus and the song list, stops at once when a song starts and picks up again afterwards. A small box in the bottom right corner tells you when it is working and when the new textures are ready.
 
@@ -23,6 +24,9 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Added
 
+- the in-game options dialog has every option of `OPTION_TABS`: `refresh`, `texpack`, `texpack_model`, `texpack_auto`, `tex_upscale`, `key_trim`, `unlock`, `unlock_items`, `language`, `app_update_check` and the action `restore` (`es_opt_def.kind`: value, JSON boolean, language, pack, action; `scripts/gen_opt_text.py`). `unlock` and `unlock_items` are written to `launcher.json` as booleans (`es_json_set_raw`; `es_json_get` returns true/false/numbers as text). `language` changes the dialog's own texts at once (a per-language text cache; "auto" is the system's language, as at start). `texpack` turns on only with a built pack (`<root>/textures/.es-complete`; otherwise "Not built" and a one-line note), `texpack_model` carries a note that the pack is rebuilt in the launcher; nothing is built or downloaded in the game. "Restore defaults" opens the Restart box's yes/no with its own question and writes the launcher's defaults (`CONFIG_DEFAULTS`; Android's `texpack_auto` is off) for every option the build shows, plus the keyboard map; language is kept, as in the launcher.
+- `launcher/tests/test_options_parity.py`: fails when an `OPTION_TABS` key has no row in `es_opt_defs` (tab and place included), when the game has a row the launcher lacks, or when a first value is not the launcher's default. The only exception is `keymap` (the Keyboard row).
+- route `check_options_parity` in `scripts/check_scripts.sh`: changes each new option in the game, reads `launcher.json` back with `es_main.load_config`, then runs "Restore defaults" and compares with `CONFIG_DEFAULTS`.
 - `psp_window_set_overlay_gen(fn)` / `psp_window_overlay_gen()` (`psprecomp/include/psprecomp/window.h`): an overlay says when its picture changes; 0 means "unknown, draw every frame" (the host returns 0 while the speed label fades or the speed UI patches the frame). `game/exit_dialog.c` `es_exit_overlay_gen` is a hash of every variable the drawing reads, so no state change can be forgotten (`game/host.c` `es_overlay_gen`). `EMOTIONALSENSE_OVERLAY_GEN=0` turns it off, for comparison.
 - the performance log has `ov_calls/s`, `ov_reuse/s`, `ov_us/call` and `ov_ms/s`: the time the present thread spent on the overlay, in both paths. `EMOTIONALSENSE_OVERLAY_SHOT` with the SDL layer path logs `overlay check: layer vs direct` (the layer is within 1 level of the overlay drawn directly on the same frame, 2 on a rare pixel).
 - the game publishes the scene to the launcher: `<EMOTIONALSENSE_TEX_QUEUE>/.scene` (`play` in a match, `out` elsewhere), written only on a change (temp file and rename). The launcher's `AutoUpscaler` reads it every second: no batch in a match; a match that starts in the middle of a batch kills the upscaler process (a watcher thread at 0.1 s, `make_tex_pack.NCNN_SPAWNED` / `build_pack(on_spawn=)`), the files stay queued and nothing partial reaches the pack; it resumes the moment the match is over (not after the 30 s). No `.scene` (an older game): as before. `es_main.spawn_game` deletes both state files before it starts the game.
@@ -32,6 +36,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Changed
 
+- Android: `applyGameOptionChanges` also takes `tex_upscale`, `app_update_check`, the booleans `unlock` and `unlock_items` and `texpack_auto` ("on"/"off" in `launcher.json`) from the game's dialog; the rows the app has no setting for (full screen rate, key trim, language, the AI pack and its quality) are not shown there.
+- the label column of the dialog may be 240 units wide (was 205) for the longest launcher labels (Spanish "key sound latency trim").
 - the hint of "Upscale new textures" (five languages and `recomplauncher.json`) says the work happens in the menus and the song list, never during a song. Android is unchanged (it processes the queue after the game closes, off by default).
 - `AutoUpscaler`: a batch note per start and end with the time (`HH:MM:SS auto upscale: ...`) in the launcher's stderr.
 
