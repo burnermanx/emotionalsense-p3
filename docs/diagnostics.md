@@ -67,7 +67,7 @@ keeps them).
 # Steam Deck, Game Mode: launch options of the shortcut
 EMOTIONALSENSE_SYNC_LOG=1 %command%
 # Desktop Mode (Konsole), in the folder of the AppImage
-EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.3.1-linux-x86_64.AppImage --run
+EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.4.0-linux-x86_64.AppImage --run
 ```
 
 ## Variables
@@ -184,7 +184,7 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.3.1-linux-x86_64.AppImage --run
 
 ## Performance log
 
-`EMOTIONALSENSE_PERF=1` (the Android launcher's "Registro de desempenho", or `--verbose`) writes one line per second:
+`EMOTIONALSENSE_PERF=1` (the Android launcher's "Performance log", or `--verbose`) writes one line per second:
 
 ```
 perf[110]: vblank/s=60.0 switches/s=8895 parks/s=8895 park_to/s=8895 baton_wake/s=0 baton_useless/s=0 handover_wait/s=444 frame_ms avg=16.69 max=17.65 | audio blocks/s=172 underruns=1 (+0) cb/s=43 cb_gap_max_ms=23.1 queue_ms min=81.3 max=81.3
@@ -225,8 +225,8 @@ for the whole run. On Android the lines `platform: ...` (thread priority and tim
 Hint session, the audio device the driver gave) say what was and was not honoured.
 
 Audio on Android: the performance log's first lines say which SDL audio driver opened and the device buffer it gave (`audio: driver=...`).
-SDL 2.30 lists OpenSL ES before AAudio, so without a choice the driver is OpenSL ES (the launcher's "Driver de áudio" sets
-`SDL_AUDIODRIVER` to `aaudio` or `openslES`). `EMOTIONALSENSE_AUDIO_LATENCY_MS` (the launcher's "Latência de áudio") sets the guest-side
+SDL 2.30 lists OpenSL ES before AAudio, so without a choice the driver is OpenSL ES (the launcher's "Audio driver" sets
+`SDL_AUDIODRIVER` to `aaudio` or `openslES`). `EMOTIONALSENSE_AUDIO_LATENCY_MS` (the launcher's "Audio latency") sets the guest-side
 ring's prefill target, not the device buffer, which stays at 1024 frames (23 ms at 44.1 kHz); the log prints both.
 
 Measured on a PC with 16 threads (opening video, `--renderer null`): about 8,900 handovers a second, every one a park that timed

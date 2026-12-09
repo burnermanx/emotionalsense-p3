@@ -37,7 +37,7 @@ called `app_update`.
 | `--app-update-check on\|off` | same, for one run |
 | `EMOTIONALSENSE_APP_UPDATE_CHECK` | same; wins over `launcher.json` |
 | `--check-update` | prints the current and the available version (asks now) and exits 0 |
-| Options > General | "Check for updates" (also on Android: "Geral e avançado"; and `recomplauncher.json`, which only turns the notice off) |
+| Options > General | "Check for updates" (also on Android: "General and advanced"; and `recomplauncher.json`, which only turns the notice off) |
 | `EMOTIONALSENSE_APP_UPDATE_URL` | **tests only**: another URL for the "latest release" JSON (the unit tests serve a fake release from `http.server`; GitHub is never touched by them) |
 
 ## Release side

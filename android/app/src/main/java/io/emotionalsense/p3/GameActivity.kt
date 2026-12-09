@@ -57,6 +57,25 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         @JvmStatic
         external fun nativeSetTouchState(buttons: Int, lx: Int, ly: Int, triggers: Int)
 
+        @JvmStatic
+        external fun nativeGetTouchContext(): Int
+
+        @JvmStatic
+        external fun nativeHostDialogTap(x: Float, y: Float)
+
+        private fun safeHostDialogTap(x: Float, y: Float) {
+            try {
+                nativeHostDialogTap(x, y)
+            } catch (_: UnsatisfiedLinkError) {
+            }
+        }
+
+        private fun safeGetTouchContext(): Int = try {
+            nativeGetTouchContext()
+        } catch (_: UnsatisfiedLinkError) {
+            -1   // the game module is older than this app, or not loaded yet
+        }
+
         private fun safeSetTouchState(buttons: Int, lx: Int, ly: Int, triggers: Int) {
             try {
                 nativeSetTouchState(buttons, lx, ly, triggers)
@@ -105,6 +124,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                     onStateChanged = { buttons, lx, ly, triggers ->
                         safeSetTouchState(buttons, lx, ly, triggers)
                     }
+                    contextProvider = { safeGetTouchContext() }
+                    onHostDialogTap = { x, y -> safeHostDialogTap(x, y) }
                     onSettingsClicked = {
                         openLauncherSettings()
                     }

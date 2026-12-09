@@ -48,7 +48,7 @@ class PrepareService : Service() {
             val nm = context.getSystemService(NotificationManager::class.java)
             if (nm.getNotificationChannel(CHANNEL) == null) {
                 nm.createNotificationChannel(
-                    NotificationChannel(CHANNEL, "Preparo do jogo", NotificationManager.IMPORTANCE_LOW)
+                    NotificationChannel(CHANNEL, Txt.s(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
                 )
             }
             val open = Intent(context, LauncherActivity::class.java)
@@ -56,9 +56,9 @@ class PrepareService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val pi = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val title = when (PrepareJob.kind) {
-                PrepareJob.Kind.INSTALL -> "Instalando o módulo do jogo"
-                PrepareJob.Kind.TEXPACK -> "Texturas de IA"
-                else -> "Preparando o jogo"
+                PrepareJob.Kind.INSTALL -> Txt.s(R.string.notif_install)
+                PrepareJob.Kind.TEXPACK -> Txt.s(R.string.notif_texai)
+                else -> Txt.s(R.string.notif_prepare)
             }
             return Notification.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle(title)
