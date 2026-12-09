@@ -415,7 +415,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     /**
      * The game's options dialog (SELECT on the title, also the touch SELECT) writes the changed keys to
      * filesDir/launcher.json. Take them into the preferences once and delete the file so they are not
-     * applied again. Only values the launcher itself offers are taken.
+     * applied again. Only values the launcher itself offers are taken (the same list as the dialog's rows with android_n >= 0 in opt_text.c;
+     * the AI pack, refresh rate, key trim and language are not options of the app).
      */
     private fun applyGameOptionChanges() {
         val f = File(filesDir, "launcher.json")
@@ -431,12 +432,16 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
                 "aa" to Pair("aa", AA_VALUES), "high_fps" to Pair("high_fps", HIGH_FPS_VALUES),
                 "high_fps_effects" to Pair("high_fps_effects", HIGH_FPS_FX_VALUES), "bga_smooth" to Pair("bga_smooth", BGA_VALUES),
                 "renderer" to Pair("renderer", RENDERER_VALUES),
+                "tex_upscale" to Pair("tex_upscale", TEX_UPSCALE_VALUES), "app_update_check" to Pair("app_update_check", APP_UPDATE_VALUES),
             )
             savePref {
                 for ((k, pv) in map) {
                     val v = j.optString(k, "")
                     if (v in pv.second) putString(pv.first, v)
                 }
+                // round 65: booleans (the launcher's unlock options) and the automatic upscale ("on"/"off" in launcher.json, a boolean here)
+                for (k in listOf("unlock", "unlock_items")) if (j.has(k) && j.opt(k) is Boolean) putBoolean(k, j.getBoolean(k))
+                j.optString("texpack_auto", "").let { if (it == "on" || it == "off") putBoolean("texpack_auto", it == "on") }
                 if (j.has("keymap")) putString("keymap", Keymap.normalize(j.optString("keymap", "")))   // round 53: the game's Keyboard list
             }
         } catch (_: Exception) {

@@ -64,9 +64,28 @@ returns to the launcher as before. Android: `LauncherActivity` already opened th
 `GameActivity.openLauncherFromGame()` over JNI, which starts the launcher with `EXTRA_OPEN_SETTINGS`.
 
 **Tabs (round 55).** The rows are split in the launcher's own tabs (`OPTION_TABS` in `launcher/es_gui.py`, read by `scripts/gen_opt_text.py`, so
-the list is not kept twice): Video, Controls and Game rules have rows in the game (Textures and General have none and are not shown; a tab with
+the list is not kept twice): all five have rows in the game since round 65 (before it Textures and General had none and were not shown; a tab with
 no row in a build, such as on Android, is hidden too). The tab bar takes the title's place; L and R (a keyboard's keys mapped to them too) switch
 tab, left/right still change the value, and the dialog always opens on the first tab. "Keyboard" is in Controls, after the 2T triggers, where the
 launcher has it. "Open the launcher" (only when a launcher started the game) is the last row of every tab, the simplest place that is always
 reachable. The hint for L and R is the two small pills at the ends of the tab bar. Route: `check_scripts.sh` `options` changes one option in each
 of the three tabs and reads `launcher.json`.
+
+## Parity with the launcher (round 65)
+
+Every key of `OPTION_TABS` has a row in the dialog, on its tab and in its place (the five tabs now all have rows on PC). Test:
+`launcher/tests/test_options_parity.py`; route: `check_scripts.sh` `check_options_parity`. Words are the launcher's locale keys; the only new
+strings are in `gen_opt_text.py` (`not_built`, `texpack_hint`, `model_hint`, `restore_q`).
+
+| key | tab | kind | when it applies | Android |
+|---|---|---|---|---|
+| `refresh`, `texpack_auto`, `tex_upscale`, `key_trim`, `unlock`, `unlock_items` | Video, Textures, Controls, Rules | value (`unlock*`: JSON boolean) | after a restart (the host reads them at start) | `tex_upscale`, `texpack_auto`, `unlock*`; no `refresh`, `key_trim` |
+| `texpack` | Textures | on/off, only with `<root>/textures/.es-complete`; otherwise "Not built" and the note "The pack is built in the launcher" | after a restart | not there |
+| `texpack_model` | Textures | value; the footer says the pack is rebuilt in the launcher (nothing is built in the game) | the launcher | not there |
+| `language` | General | auto, en, pt-BR, es, ja, ko (names as in the launcher) | at once, for the dialog's own texts (the launcher reads it after the game) | not there (follows the system) |
+| `app_update_check` | General | on/off | the launcher (no note) | yes |
+| `restore` | General | action: the yes/no box ("Restore defaults?"), YES writes every default | the values shown change at once; the rest as each option | yes, with the Android defaults |
+
+`live` in `es_opt_def`: 1 applied at once, 0 after a restart (the note shows), 2 only the launcher uses it (no note). Restore writes the defaults of
+the options in the dialog (not `texture_pack`, `edition` or the update notices; the launcher's restore resets those too) and empties `keymap`; language stays.
+Not measured live: whether any of the new options could be applied without a restart (none was tried; they keep the restart note).

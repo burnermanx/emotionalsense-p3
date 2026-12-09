@@ -139,12 +139,12 @@ check_exit() {
 check_exit
 
 # --- The options dialog (round 50): SELECT on the title opens it, RIGHT twice makes the button symbols Xbox (live) and writes
-# <root>/launcher.json, SELECT closes it (R/L change the tab: Video, Controls, Game rules; round 55). The title must stay (no exit dialog, nothing leaked to the game) and the title's
+# <root>/launcher.json, SELECT closes it (R/L change the tab: Video, Textures, Controls, Game rules, General; round 55, five tabs since round 65). The title must stay (no exit dialog, nothing leaked to the game) and the title's
 # version line must be the CMake project() version without a trailing ".0".
 check_options() {
     log=$(mktemp)
     rm -f "$tmp/launcher.json"
-    printf '400:2000:5\n600:0001:6\n680:0020:5\n700:0200:5\n720:0040:5\n735:0020:5\n750:0020:5\n770:0200:5\n790:0020:5\n810:0100:5\n850:0001:6\n' > "$wrap/options.script"
+    printf '400:2000:5\n600:0001:6\n680:0020:5\n700:0200:5\n712:0200:5\n728:0040:5\n742:0020:5\n756:0020:5\n772:0200:5\n792:0020:5\n812:0100:5\n850:0001:6\n' > "$wrap/options.script"
     rc=0
     EMOTIONALSENSE_BUTTONS=auto EMOTIONALSENSE_SCRIPT="@$wrap/options.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$tmp" --frames 900 --renderer null >"$log" 2>&1 || rc=$?
@@ -171,14 +171,71 @@ check_options() {
 }
 check_options
 
-# --- The keyboard map in the options dialog (round 53): UP on the first row wraps to "Keyboard", confirm opens the list, confirm on "Up"
+# --- Parity of the launcher's options and the dialog's (round 65): one route changes every option the dialog gained (refresh, the AI pack's four rows,
+# key trim, both unlocks, language, update check), then "Restore defaults" (the yes/no box, YES). launcher.json must hold the values, es_main.load_config
+# must read them back, and the restore must leave the launcher's own restore result (the same keys). A pack marker (an empty file) lets the pack row turn on.
+check_options_parity() {
+    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
+    scr="$wrap/parity.script"
+    rm -rf "$tmp/textures"; mkdir -p "$tmp/textures"; : > "$tmp/textures/.es-complete"
+    for pass in change restore; do
+        rm -f "$tmp/launcher.json"
+        t=600; printf '400:2000:5\n' > "$scr"
+        st() { printf '%s:%s:5\n' "$t" "$1" >> "$scr"; t=$((t+15)); }
+        st 0001                                                      # SELECT opens
+        st 0040; st 0040; st 0040; st 0040; st 0020                  # Video: refresh native -> auto
+        st 0200; st 0020                                             # Textures: the pack row (the marker makes it on)
+        st 0040; st 0020; st 0040; st 0020; st 0040; st 0020         # model -> dat2, auto upscale -> off, texture upscale -> lanczos
+        st 0200; st 0040; st 0040; st 0040; st 0040; st 0020         # Controls: key trim default -> 0
+        st 0200; st 0040; st 0040; st 0040; st 0020; st 0040; st 0020   # Rules: unlock and unlock_items -> false
+        st 0200; st 0020; st 0020; st 0020; st 0020; st 0040; st 0020   # General: language -> ja (menu texts change), update check -> off
+        if [ "$pass" = restore ]; then st 0040; st "$k"; st 0080; st "$k"; fi   # the restore row, the box, YES (LEFT), confirm
+        st 0001                                                      # SELECT closes
+        log=$(mktemp); rc=0
+        EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$scr" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+            "$game" --data "$tmp" --frames $((t+60)) --renderer null >"$log" 2>&1 || rc=$?
+        ok=1; [ "$rc" = 0 ] || ok=0
+        for kv in "refresh = auto" "texpack = on" "texpack_model = dat2" "texpack_auto = off" "tex_upscale = lanczos" "key_trim = 0" \
+                  "unlock = false" "unlock_items = false" "language = ja" "app_update_check = off"; do
+            grep -q "options: $kv (" "$log" || { ok=0; echo "missing: $kv" >&2; }
+        done
+        if [ "$pass" = restore ]; then grep -q 'options: defaults restored' "$log" || ok=0; fi
+        [ "$ok" = 1 ] && { ES_LAUNCHER_DIR="$root/launcher" python3 - "$tmp" "$pass" <<'PY' || ok=0
+import os, sys
+sys.path.insert(0, os.environ["ES_LAUNCHER_DIR"])
+import es_main
+from pathlib import Path
+c = es_main.load_config(Path(sys.argv[1]))
+keys = ("refresh", "texpack", "texpack_model", "texpack_auto", "tex_upscale", "key_trim", "unlock", "unlock_items", "app_update_check", "keymap")
+got = {k: c[k] for k in keys}
+if sys.argv[2] == "change":
+    want = {"refresh": "auto", "texpack": "on", "texpack_model": "dat2", "texpack_auto": "off", "tex_upscale": "lanczos", "key_trim": "0",
+            "unlock": False, "unlock_items": False, "app_update_check": "off", "keymap": ""}
+    want = {k: v for k, v in want.items() if k != "keymap"}
+    got = {k: v for k, v in got.items() if k != "keymap"}
+else:       # what the launcher's restore leaves for these keys: the defaults (es_gui.py "restore": CONFIG_DEFAULTS, minus language and the update notices)
+    want = {k: es_main.CONFIG_DEFAULTS[k] for k in keys}
+assert got == want, (got, want)
+assert c["language"] == "ja", c["language"]
+assert isinstance(c["unlock"], bool) and isinstance(c["unlock_items"], bool)
+PY
+        }
+        if [ "$ok" != 1 ]; then echo "FAIL: options parity route, $pass (rc=$rc)" >&2; grep -E 'options:' "$log" | tail -30 >&2; cat "$tmp/launcher.json" >&2; rm -f "$log"; return 1; fi
+        rm -f "$log"
+    done
+    rm -rf "$tmp/launcher.json" "$tmp/textures"
+    echo "OK: options dialog: every option of the launcher's tabs changed in the game and read back by load_config; Restore defaults gives the launcher's defaults"
+}
+check_options_parity
+
+# --- The keyboard map in the options dialog (round 53): on the Controls tab (two R) UP on the first row wraps to key trim (round 65), UP again to "Keyboard", confirm opens the list, confirm on "Up"
 # waits for a key; EMOTIONALSENSE_TEST_CAPTURE_KEY presses K then (the window hands it over, nothing reaches the game); the map is applied and
 # written to launcher.json as "keymap". Then confirm on "Restore default" (DOWN 16 times is too many frames: UP once wraps to it) writes it empty.
 check_keymap() {
     if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
     log=$(mktemp)
     rm -f "$tmp/launcher.json"
-    printf '400:%s:5\n600:0001:6\n640:0200:5\n680:0010:5\n720:%s:5\n780:%s:50\n900:0010:5\n940:%s:5\n' "$k" "$k" "$k" "$k" > "$wrap/keymap.script"
+    printf '400:%s:5\n600:0001:6\n640:0200:5\n655:0200:5\n680:0010:5\n695:0010:5\n720:%s:5\n780:%s:50\n900:0010:5\n940:%s:5\n' "$k" "$k" "$k" "$k" > "$wrap/keymap.script"
     rc=0
     EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_TEST_CAPTURE_KEY=k EMOTIONALSENSE_SCRIPT="@$wrap/keymap.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$tmp" --frames 1100 --renderer null >"$log" 2>&1 || rc=$?

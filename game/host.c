@@ -622,6 +622,10 @@ int main(int argc, char **argv) {
         es_opt_seed("high_fps", high_fps); es_opt_seed("high_fps_effects", hf_effects); es_opt_seed("vrr", vrr_opt);
         es_opt_seed("renderer", renderer);
         es_opt_seed("bga_smooth", getenv("EMOTIONALSENSE_BGA_SMOOTH"));
+        es_opt_seed("tex_upscale", tex_upscale); es_opt_seed("key_trim", getenv("EMOTIONALSENSE_KEY_TRIM"));
+        es_opt_seed("refresh", getenv("EMOTIONALSENSE_REFRESH")); es_opt_seed("texpack_auto", getenv("EMOTIONALSENSE_TEXPACK_AUTO"));
+        {   const char *u = getenv("EMOTIONALSENSE_UNLOCK"), *ui = getenv("EMOTIONALSENSE_UNLOCK_ITEMS");
+            es_opt_seed("unlock", u && !strcmp(u, "0") ? "false" : "true"); es_opt_seed("unlock_items", ui && !strcmp(ui, "0") ? "false" : "true"); }
         es_opt_seed("start_mode", fs && !strcmp(fs, "1") ? "fullscreen" : fs && !strcmp(fs, "0") ? "window" : "last");
     }
     /* kr100 is the data folder itself (the player's files stay where they are); the others live in <data>/editions/<key> */

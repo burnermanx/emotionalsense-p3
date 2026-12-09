@@ -99,10 +99,11 @@ int es_json_get(const char *root, const char *key, char *out, int outsz) {
     char q[160];
     snprintf(q, sizeof q, "\"%s\"", key);
     for (int i = 0; i < n; i++) {
-        if (!found && !strcmp(pr[i].k, q) && pr[i].v[0] == '"') {
-            int l = (int)strlen(pr[i].v) - 2;
+        if (!found && !strcmp(pr[i].k, q) && pr[i].v[0] != '{' && pr[i].v[0] != '[') {   /* a string without its quotes; true, false and numbers as they are */
+            const int quoted = pr[i].v[0] == '"';
+            int l = (int)strlen(pr[i].v) - (quoted ? 2 : 0);
             if (l >= outsz) l = outsz - 1;
-            memcpy(out, pr[i].v + 1, (size_t)l);
+            memcpy(out, pr[i].v + quoted, (size_t)l);
             out[l] = 0;
             found = 1;
         }
@@ -112,7 +113,7 @@ int es_json_get(const char *root, const char *key, char *out, int outsz) {
     return found;
 }
 
-int es_json_set(const char *root, const char *key, const char *value) {
+static int json_put(const char *root, const char *key, const char *value, int raw) {
     char path[1200], tmp[1210];
     pair pr[MAXK + 1];
     int miss, n = 0, rc = -1;
@@ -123,7 +124,8 @@ int es_json_set(const char *root, const char *key, const char *value) {
     else if (!miss) return -1;                           /* too big or unreadable: leave it */
     char q[160], v[1100];
     snprintf(q, sizeof q, "\"%s\"", key);
-    {   /* a key name can be a quote or a backslash (the keyboard map): escape them */
+    if (raw) snprintf(v, sizeof v, "%s", value);
+    else {   /* a key name can be a quote or a backslash (the keyboard map): escape them */
         size_t o = 0;
         v[o++] = '"';
         for (const char *c = value; *c && o < sizeof v - 3; c++) {
@@ -153,3 +155,6 @@ int es_json_set(const char *root, const char *key, const char *value) {
     free(b);
     return rc;
 }
+
+int es_json_set(const char *root, const char *key, const char *value) { return json_put(root, key, value, 0); }
+int es_json_set_raw(const char *root, const char *key, const char *raw) { return json_put(root, key, raw, 1); }
