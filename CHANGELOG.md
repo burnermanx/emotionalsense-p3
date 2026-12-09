@@ -13,6 +13,12 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **The texture upgrade box no longer stays on screen.** It fades in when the work starts, stays three seconds and fades out; the same when the new textures are ready.
+
+### Changed
+
+- the upscaler's corner box (`game/exit_dialog.c` `toast_alpha`) fades in over 0.25 s, holds 3 s and fades out over 0.5 s, once when a batch starts (again after a match) and once per "done" sequence; before, "Upgrading new textures" stayed until the batch ended or a match started. Each fade step is a new overlay generation; the hold is one, so it still costs nothing while it stands still.
+
 ## [0.4.1] - 2026-12-09
 
 - **Every launcher option is now in the game menu too.** The menu you open with SELECT on the title has all the tabs and options of the launcher's Options: full screen rate, the AI textures (on or off, quality, upscale new textures, texture upscale), key sound trim, unlock all songs and items, language (the menu changes language at once), update check and "Restore defaults". The AI texture pack itself is still built in the launcher.
