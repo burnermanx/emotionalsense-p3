@@ -13,10 +13,12 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **The texture upgrade box no longer stays on screen.** It fades in when the work starts, stays three seconds and fades out; the same when the new textures are ready.
 - **Android: new textures are upscaled by default.** When you come back from the game, the textures it found are upscaled in the background (with the AI pack built), never while the game runs. You can still turn it off in Textures; if you changed it before, your choice stays.
 
 ### Changed
 
+- the upscaler's corner box (`game/exit_dialog.c` `toast_alpha`) fades in over 0.25 s, holds 3 s and fades out over 0.5 s, once when a batch starts (again after a match) and once per "done" sequence; before, "Upgrading new textures" stayed until the batch ended or a match started. Each fade step is a new overlay generation; the hold is one, so it still costs nothing while it stands still.
 - Android: `texpack_auto` is on by default again (`TEXPACK_AUTO_DEFAULT` in `LauncherActivity.kt`; the in-game dialog drops its Android-only default, so its first value and "Restore defaults" follow `CONFIG_DEFAULTS`, on). The work still runs only after the game closes, in the foreground service.
 
 ## [0.4.1] - 2026-12-09
