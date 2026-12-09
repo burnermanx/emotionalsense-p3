@@ -542,7 +542,7 @@ by a watcher thread that kills the upscaler process (`make_tex_pack.NCNN_SPAWNED
 pack comes after the last cancel check). When the match is over it starts at once, not after the 30 s (those are kept for the start of the game and for an idle queue). With no `.scene`
 (an older game) it behaves as in round 56. The launcher says what it does in `<queue>/.status` (`run <n left> <seq>` while a batch runs, `done <n made> <seq>` when the
 queue is empty, `idle 0 <seq>` when interrupted); the game reads it at most once a second and never in a match, and draws a small box in the bottom right corner
-("Upgrading new textures (N)", then "New textures ready (N)" for about 3 seconds), only over the title, the menus and the song list, never over a dialog, taking no input;
+("Upgrading new textures (N)" when a batch starts, "New textures ready (N)" when it ends; each fades in, stays 3 seconds and fades out), only over the title, the menus and the song list, never over a dialog, taking no input;
 the texts are in `scripts/gen_opt_text.py` (`toast_run`, `toast_done`, five languages). The box has a generation of its own (below), so it costs nothing while it stands still.
 
 **The host overlay is redrawn only when it changes (round 64).** The options dialog (and the exit dialog, the title's version and hint) is drawn on the CPU, pixel by

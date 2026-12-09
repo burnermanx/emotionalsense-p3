@@ -802,14 +802,17 @@ static void fill_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx,
         }
 }
 
-static void ring_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float r, float t, unsigned rgb) {
+static void ring_rrect_a(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float r, float t, unsigned rgb, float alpha) {
     for (int y = (int)(cy - hy) - 2; y <= (int)(cy + hy) + 2; y++)
         for (int x = (int)(cx - hx) - 2; x <= (int)(cx + hx) + 2; x++) {
             if (x < 0 || y < 0 || x >= w || y >= h) continue;
             float d = sd_rrect((float)x + 0.5f - cx, (float)y + 0.5f - cy, hx, hy, r);
             float c = clampf(0.5f - (fabsf(d + t * 0.5f) - t * 0.5f), 0.0f, 1.0f);
-            put(px, w, x, y, (float)(rgb >> 16 & 255), (float)(rgb >> 8 & 255), (float)(rgb & 255), c);
+            put(px, w, x, y, (float)(rgb >> 16 & 255), (float)(rgb >> 8 & 255), (float)(rgb & 255), c * alpha);
         }
+}
+static void ring_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float r, float t, unsigned rgb) {
+    ring_rrect_a(px, w, h, cx, cy, hx, hy, r, t, rgb, 1.0f);
 }
 
 /* draws the symbol with its left edge at x, vertically centred on cy; returns its width in pixels */
@@ -895,8 +898,8 @@ static void draw_version(uint32_t *px, int w, int h) {
 /* ---- the texture upscaler (round 64): the scene out to the launcher, its progress in as a toast ------------------------------
  * <EMOTIONALSENSE_TEX_QUEUE>/.scene says "play" while a match is on (scene 3) and "out" otherwise, written only when that
  * changes (temp file + rename): the launcher upscales only outside a match. <queue>/.status ("run <n> <seq>", "done <n> <seq>",
- * "idle 0 <seq>") is read at most once a second and never during a match; "run" shows a small box in the bottom right corner,
- * "done" the same for about 3 seconds once per <seq>. The box takes no input, never covers a dialog, and has a generation of
+ * "idle 0 <seq>") is read at most once a second and never during a match; a small box in the bottom right corner fades in
+ * when a batch starts ("run") and once per "done" <seq>, stays 3 seconds and fades out. The box takes no input, never covers a dialog, and has a generation of
  * its own (es_exit_overlay_gen), so it costs nothing while it stands still. */
 #include <stdio.h>
 #ifdef _WIN32
@@ -906,7 +909,9 @@ static char g_tq_dir[1100];
 static int g_scene_play = -1;                    /* what .scene holds: 1 play, 0 out, -1 nothing written yet */
 static atomic_int g_toast_kind, g_toast_n;       /* 0 none, 1 run, 2 done; the count shown */
 static unsigned g_toast_seen;                    /* the last "done" sequence number shown */
-static unsigned long long g_toast_until, g_status_vb;
+static unsigned long long g_status_vb;
+static _Atomic unsigned long long g_toast_start; /* the vblank the box appeared (fade in, 3 s, fade out) */
+enum { TOAST_IN = 15, TOAST_HOLD = 180, TOAST_OUT = 30 };
 
 static void tq_write_atomic(const char *name, const char *text) {
     char path[1200], tmp[1210];
@@ -940,7 +945,6 @@ void es_tex_tick(void) {
         psp_log("texqueue: scene %s at vblank %llu\n", play ? "play" : "out", vb);
     }
     if (play) { atomic_store(&g_toast_kind, 0); return; }
-    if (atomic_load(&g_toast_kind) == 2 && vb >= g_toast_until) atomic_store(&g_toast_kind, 0);
     if (g_status_vb && vb - g_status_vb < 60) return;      /* once a second */
     g_status_vb = vb ? vb : 1;
     char path[1200], st[16] = "";
@@ -952,13 +956,27 @@ void es_tex_tick(void) {
     const int ok = fscanf(f, "%15s %d %u", st, &n, &seq) == 3;
     fclose(f);
     if (!ok) return;
-    if (!strcmp(st, "run")) { atomic_store(&g_toast_n, n); atomic_store(&g_toast_kind, 1); }
+    if (!strcmp(st, "run")) {
+        if (atomic_load(&g_toast_kind) != 1) atomic_store(&g_toast_start, vb);
+        atomic_store(&g_toast_n, n);
+        atomic_store(&g_toast_kind, 1);
+    }
     else if (!strcmp(st, "done")) {
-        if (seq != g_toast_seen) { g_toast_seen = seq; g_toast_until = vb + 180; atomic_store(&g_toast_n, n); atomic_store(&g_toast_kind, 2); }
+        if (seq != g_toast_seen) { g_toast_seen = seq; atomic_store(&g_toast_start, vb); atomic_store(&g_toast_n, n); atomic_store(&g_toast_kind, 2); }
     } else if (atomic_load(&g_toast_kind) == 1) atomic_store(&g_toast_kind, 0);
 }
 
-static void draw_toast(uint32_t *px, int w, int h) {
+/* the box's opacity now: 0 to 1 over TOAST_IN vblanks, 1 for TOAST_HOLD, back to 0 over TOAST_OUT; 0 when nothing to show */
+static float toast_alpha(void) {
+    if (g_scene_play != 0 || atomic_load(&g_toast_kind) == 0) return 0.0f;
+    const unsigned long long t = psp_display_vblanks() - atomic_load(&g_toast_start);
+    if (t < TOAST_IN) return (float)(t + 1) / TOAST_IN;
+    if (t < TOAST_IN + TOAST_HOLD) return 1.0f;
+    if (t < TOAST_IN + TOAST_HOLD + TOAST_OUT) return (float)(TOAST_IN + TOAST_HOLD + TOAST_OUT - t) / TOAST_OUT;
+    return 0.0f;
+}
+
+static void draw_toast(uint32_t *px, int w, int h, float a) {
     float s = (float)w / 480.0f;
     if (s < 1.0f) s = 1.0f;
     const int kind = atomic_load(&g_toast_kind);
@@ -966,17 +984,16 @@ static void draw_toast(uint32_t *px, int w, int h) {
     if (!t) return;
     char num[16];
     snprintf(num, sizeof num, " (%d)", atomic_load(&g_toast_n));
-    const float tw = (float)t->w * s * 0.5f, nw = draw_ascii(px, w, h, num, 0, 0, s, 0xFFFFFF, 1.0f, 0);
+    const float tw = (float)t->w * s * 0.5f, nw = draw_ascii(px, w, h, num, 0, 0, s, 0xFFFFFF, a, 0);
     const float bw = tw + nw + 14.0f * s, bh = 15.0f * s;
     const float cx = (float)w - 8.0f * s - bw * 0.5f, cy = (float)h - 8.0f * s - bh * 0.5f;
-    fill_rrect(px, w, h, cx, cy, bw * 0.5f, bh * 0.5f, 5.0f * s, 0x202020, 0.88f);
-    ring_rrect(px, w, h, cx, cy, bw * 0.5f, bh * 0.5f, 5.0f * s, 0.8f * s, 0xE08A00);
+    fill_rrect(px, w, h, cx, cy, bw * 0.5f, bh * 0.5f, 5.0f * s, 0x202020, 0.88f * a);
+    ring_rrect_a(px, w, h, cx, cy, bw * 0.5f, bh * 0.5f, 5.0f * s, 0.8f * s, 0xE08A00, a);
     const float x0 = cx - bw * 0.5f + 7.0f * s;
-    draw_text_left(px, w, h, t, x0, cy, s, 0xFFFFFF, 1.0f);
-    draw_ascii(px, w, h, num, x0 + tw, cy, s, 0xE0E0E0, 1.0f, 1);
+    draw_text_left(px, w, h, t, x0, cy, s, 0xFFFFFF, a);
+    draw_ascii(px, w, h, num, x0 + tw, cy, s, 0xE0E0E0, a, 1);
 }
 
-static int toast_visible(void) { return g_scene_play == 0 && atomic_load(&g_toast_kind) != 0; }
 
 /* The overlay: called by the present thread. Returns 1 when it drew. */
 /* The dialog is on screen (it dims the whole frame). */
@@ -1005,7 +1022,8 @@ uint64_t es_exit_overlay_gen(void) {
         h = gen_mix(h, (uint64_t)atomic_load(&g_sel) | (uint64_t)g_restart << 1);
     }
     if (title) h = gen_mix(h, (uint64_t)(unsigned)djmax_button_effective_style());
-    if (!opt && !open && toast_visible()) h = gen_mix(h, (uint64_t)atomic_load(&g_toast_kind) | (uint64_t)(unsigned)atomic_load(&g_toast_n) << 4);
+    const float ta = !opt && !open ? toast_alpha() : 0.0f;    /* each fade step is a new picture; the hold is one */
+    if (ta > 0.0f) h = gen_mix(h, (uint64_t)atomic_load(&g_toast_kind) | (uint64_t)(unsigned)atomic_load(&g_toast_n) << 4 | (uint64_t)(ta * 255.0f) << 40);
     return h | 1u;
 }
 
@@ -1014,7 +1032,8 @@ int es_exit_overlay(uint32_t *px, int w, int h) {
     if (!atomic_load(&g_open)) {
         int drew = 0;
         if (atomic_load(&g_on_title)) { draw_version(px, w, h); draw_hint(px, w, h); drew = 1; }
-        if (toast_visible()) { draw_toast(px, w, h); drew = 1; }
+        const float ta = toast_alpha();
+        if (ta > 0.0f) { draw_toast(px, w, h, ta); drew = 1; }
         return drew;
     }
     float s = (float)w / 480.0f;      /* not a whole number at the native resolution */
