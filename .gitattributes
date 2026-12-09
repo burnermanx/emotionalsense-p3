@@ -1,0 +1,2 @@
+# the pspdecrypt patch is applied with git apply on every runner: a CRLF checkout on Windows breaks it
+*.patch text eol=lf
