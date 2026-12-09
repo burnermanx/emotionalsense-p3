@@ -7,7 +7,7 @@
 # produces it from your own decrypted EBOOT into ${EMOTIONALSENSE_GEN_DIR}.
 
 cmake_minimum_required(VERSION 3.16)
-project(emotionalsense VERSION 0.4.0 LANGUAGES C)
+project(emotionalsense VERSION 0.4.1 LANGUAGES C)
 
 # The version is written in project() above and nowhere else. Everything else
 # reads what cmake/version.cmake produces: --version, the first log line, the

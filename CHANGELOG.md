@@ -13,14 +13,18 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-09
+
 - **Every launcher option is now in the game menu too.** The menu you open with SELECT on the title has all the tabs and options of the launcher's Options: full screen rate, the AI textures (on or off, quality, upscale new textures, texture upscale), key sound trim, unlock all songs and items, language (the menu changes language at once), update check and "Restore defaults". The AI texture pack itself is still built in the launcher.
 - **The options menu in the game is as smooth as the game.** Opening it with SELECT no longer makes the picture crawl on a screen above 60 Hz, such as the Steam Deck's: it now runs as smoothly as the rest of the game.
 - **New textures are upgraded only between songs.** The AI upscaling of newly found textures no longer runs while you play a song; it works in the menus and the song list, stops at once when a song starts and picks up again afterwards. A small box in the bottom right corner tells you when it is working and when the new textures are ready.
+- **AppImage managers show the version.** Gear Lever and similar apps now show which version of the AppImage you have.
 
 ### Fixed
 
 - the in-game options dialog (and the exit and restart boxes, the title's version and hint) was drawn on the CPU on every presented frame, twice in the Vulkan direct present (over black and over white, for colour and coverage). With the dialog open, a 90 Hz screen showed 20 frames a second at 3x (49 ms in the overlay per frame; the game itself kept 60 vblanks a second); at 60 Hz (the SDL path) the overlay took 13.5 ms of every 16.7. Now the host tells the window when the overlay changes (`psp_window_set_overlay_gen`, psprecomp): with the same generation the Vulkan direct present keeps the layer already on the GPU and does not call the overlay (0.5 us a frame), and the SDL path keeps the layer it built once and only blends its box over each frame (1 ms at 3x, 1.6 ms at 4x). Measured on a headless gamescope at 60 and 90 Hz, scales 1, 3 and 4: presented frames a second with the dialog open equal those with it closed (90 against 90). Navigation is immediate (a key press changes the generation, the next presented frame draws it).
 - the background texture upscaler ran during a song too, on the GPU the game uses. It now runs only outside a match.
+- the AppImage's desktop entry has `X-AppImage-Version` (`scripts/build_launcher.py`), so AppImage managers such as Gear Lever show the version.
 
 ### Added
 
