@@ -308,7 +308,7 @@ jobs:
         shell: msys2 {0}
         run: |
           set -eu
-          git clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
+          git -c core.autocrlf=false clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
           git -C tools-src/pspdecrypt checkout -q "$PSPDECRYPT_REV"
           git -C tools-src/pspdecrypt apply "$GITHUB_WORKSPACE/packaging/pspdecrypt-pboot-seed.patch"
           sed -i 's/-lz -lcrypto/-static -lz -lcrypto -lws2_32 -lcrypt32/' tools-src/pspdecrypt/Makefile
