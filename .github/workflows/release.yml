@@ -10,14 +10,21 @@ name: release
 #
 # Pushing a tag v* creates a DRAFT release; reviewing and publishing it is the
 # maintainer's action. Nothing here pushes a tag.
+#
+# Dry run: "Run workflow" (workflow_dispatch) on any branch builds and guards every package
+# exactly as a release does, with no tag, no version check and no release: run it before
+# tagging (the v0.4.0 Windows failure showed up only on the tag).
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 env:
+  # the tag on a release; a fixed name on a dry run (the branch name may hold a "/")
+  REL_TAG: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-dryrun' }}
   ZIG_VERSION: "0.17.1"
   ZIG_SHA256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
   LLVM_MINGW: "20261104"
@@ -53,6 +60,7 @@ jobs:
           fetch-depth: 0
 
       - name: Check the tag against CMakeLists.txt and CHANGELOG.md
+        if: github.event_name == 'push'
         run: |
           set -eu
           version=$(sed -n 's/^project(emotionalsense VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
@@ -75,7 +83,7 @@ jobs:
       - name: Source tarball, with the submodule inside
         run: |
           set -eu
-          version=${GITHUB_REF_NAME#v}
+          version=${REL_TAG#v}
           dir=emotionalsense-$version
           mkdir -p "$dir" out
           git archive HEAD | tar -x -C "$dir"
@@ -92,6 +100,7 @@ jobs:
           cp packaging/pspdecrypt-pboot-seed.patch "out/pspdecrypt-pboot-seed.patch"
 
       - name: Release notes from CHANGELOG.md
+        if: github.event_name == 'push'
         run: |
           python3 - "$GITHUB_REF_NAME" <<'PY' > out/notes.md
           import re, sys
@@ -538,6 +547,7 @@ jobs:
           (cd release && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
           cat release/SHA256SUMS
       - name: Draft release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
