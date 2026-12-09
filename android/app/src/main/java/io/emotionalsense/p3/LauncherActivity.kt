@@ -58,7 +58,7 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         private const val STATE_ISO_NAME = "iso_name"
         const val PREFS_NAME = "es_prefs"
         // Android only (user decision 2026-12-08): the automatic upscale of new textures is off until the player ticks it; the PC keeps it on.
-        private const val TEXPACK_AUTO_DEFAULT = false
+        private const val TEXPACK_AUTO_DEFAULT = true
 
         private val COLOR_GREEN = Color.rgb(38, 214, 96)      // #26D660
         private val COLOR_GREEN_DARK = Color.rgb(24, 154, 68) // #189A44

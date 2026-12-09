@@ -13,6 +13,12 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Android: new textures are upscaled by default.** When you come back from the game, the textures it found are upscaled in the background (with the AI pack built), never while the game runs. You can still turn it off in Textures; if you changed it before, your choice stays.
+
+### Changed
+
+- Android: `texpack_auto` is on by default again (`TEXPACK_AUTO_DEFAULT` in `LauncherActivity.kt`; the in-game dialog drops its Android-only default, so its first value and "Restore defaults" follow `CONFIG_DEFAULTS`, on). The work still runs only after the game closes, in the foreground service.
+
 ## [0.4.1] - 2026-12-09
 
 - **Every launcher option is now in the game menu too.** The menu you open with SELECT on the title has all the tabs and options of the launcher's Options: full screen rate, the AI textures (on or off, quality, upscale new textures, texture upscale), key sound trim, unlock all songs and items, language (the menu changes language at once), update check and "Restore defaults". The AI texture pack itself is still built in the launcher.

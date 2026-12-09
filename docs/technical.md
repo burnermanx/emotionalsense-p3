@@ -556,7 +556,7 @@ over white gives colour and coverage, premultiplied RGBA, blended over each fram
 `EMOTIONALSENSE_OVERLAY_GEN=0` turns it off for comparison. The software renderer's capture path (`display.c`) draws the overlay once per capture and was left alone.
 
 On Android nothing runs during the game; when the player comes back to the launcher with the option on (`texpack_auto` preference, a checkbox in
-the Textures card; **off by default on Android**, the user's decision of 2026-12-08, `TEXPACK_AUTO_DEFAULT` in `LauncherActivity.kt`; the PC default stays on; whoever ticked it keeps the stored value) and a queue, the same job as "Build pack" processes it in the foreground service.
+the Textures card; on by default, as on the PC since 0.4.2 (off from 2026-12-08 to 0.4.1; `TEXPACK_AUTO_DEFAULT` in `LauncherActivity.kt`); whoever ticked it keeps the stored value) and a queue, the same job as "Build pack" processes it in the foreground service.
 
 Maximum (`dat2`) per class:
 
