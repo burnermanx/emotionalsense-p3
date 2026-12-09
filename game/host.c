@@ -108,10 +108,13 @@ void djmax_speed_flush(void);
 void djmax_speed_set_dir(const char *dir);
 int es_speed_overlay(uint32_t *px, int w, int h);
 int es_speed_ui_overlay(uint32_t *px, int w, int h);
-int es_speed_ui_needs_frame(void);
 int es_speed_ui_rects(int (*r)[4], int max);
 int es_exit_is_open(void);
 int es_exit_overlay(uint32_t *px, int w, int h);
+uint64_t es_exit_overlay_gen(void);
+void es_tex_tick(void);
+int es_speed_label_active(void);
+int es_speed_ui_needs_frame(void);
 extern int djmax_score_respect;   /* score.c */
 void djmax_score_sample(uint32_t sum, uint32_t count);
 void djmax_score_set_dir(const char *dir);
@@ -311,6 +314,13 @@ static int es_overlay_all(uint32_t *px, int w, int h) {
     int c = es_speed_ui_overlay(px, w, h);
     int b = es_exit_overlay(px, w, h);
     return a | b | c;
+}
+
+/* The overlay's picture changes only with the dialog's state, except while the speed label fades or the speed UI patches the
+ * frame (0 = unknown: drawn every frame, psp_window_set_overlay_gen). */
+static uint64_t es_overlay_gen(void) {
+    if (es_speed_label_active() || es_speed_ui_needs_frame()) return 0;
+    return es_exit_overlay_gen();
 }
 
 /* Where the overlay above reads the frame (the direct present reads only that from the GPU). The exit
@@ -697,6 +707,8 @@ int main(int argc, char **argv) {
         psp_window_set_overlay(es_overlay_all);     /* exit dialog + speed label, one slot */
         psp_window_set_overlay_needs_frame(es_speed_ui_needs_frame);   /* the one overlay that reads the frame */
         psp_window_set_overlay_rects(es_overlay_rects);                /* ... and where it reads it */
+        { const char *g = getenv("EMOTIONALSENSE_OVERLAY_GEN");      /* =0: redraw every frame (comparison only) */
+          if (!g || strcmp(g, "0")) psp_window_set_overlay_gen(es_overlay_gen); }   /* ... and when its picture changes */
     }
     psp_io_set_root(data);           /* disc0:/ -> <data>/disc, ms0:/ -> <data>/ms */
     djmax_write_glyph_keys(data);
@@ -1046,6 +1058,7 @@ int main(int argc, char **argv) {
             else psp_write32(a, v);
         }
         es_crash_tick();
+        es_tex_tick();
         djmax_mode_tick();
         fever_respect_tick();
         djmax_speed_tick();

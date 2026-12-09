@@ -242,7 +242,7 @@
     {
       "id": "texpack_auto", "label": "Upscale new textures while playing", "group": "Video",
       "when": { "texpack": "\"on\"" },
-      "help": "With the AI texture pack on, textures the game finds that the pack does not have yet are upscaled in the background, at low priority, while you play, and show up in the pack during the same session (never in the middle of a song). Needs the Standard (avideo4) pack and the tools already downloaded: nothing is downloaded during a game.",
+      "help": "With the AI texture pack on, textures the game finds that the pack does not have yet are upscaled in the background, at low priority, only in the menus and the song list (never during a song; a small box in the corner says so), and show up in the pack during the same session. Needs the Standard (avideo4) pack and the tools already downloaded: nothing is downloaded during a game.",
       "choices": [
         { "label": "On", "set": { "texpack_auto": "\"on\"" } },
         { "label": "Off", "set": { "texpack_auto": "\"off\"" } }

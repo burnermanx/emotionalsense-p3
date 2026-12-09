@@ -1,7 +1,9 @@
 """Round 56: the background upscaler that runs beside the game (es_texpack.AutoUpscaler)."""
 import json
 import os
+import subprocess
 import sys
+import threading
 import tempfile
 import time
 import unittest
@@ -100,9 +102,96 @@ class Auto(unittest.TestCase):
             u.start()
             u.join(5)
         self.assertFalse(u.is_alive())
-        self.assertEqual(len(logs), 3)
+        self.assertEqual(len([l for l in logs if "no gpu" in l]), 3)
         self.assertEqual(len(list((self.data / "texqueue").glob("*.png"))), 3)
         self.assertFalse((self.data / T.STAGE_DIR).exists())
+
+    # -- round 64: only outside a match --------------------------------------------------------------------
+
+    def scene(self, text):
+        T.write_atomic(self.data / "texqueue" / T.SCENE_FILE, text)
+
+    def status(self):
+        try:
+            return (self.data / "texqueue" / T.STATUS_FILE).read_text().split()
+        except OSError:
+            return None
+
+    def wait_for(self, cond, secs=5.0):
+        end = time.time() + secs
+        while not cond() and time.time() < end:
+            time.sleep(0.02)
+        return cond()
+
+    def queued(self):
+        return len(list((self.data / "texqueue").glob("*.png")))
+
+    def test_no_batch_during_a_match_and_it_starts_at_once_when_the_match_is_over(self):
+        self.scene("play\n")
+        u = T.AutoUpscaler(self.data, None, self.cfg, period=30, tick=0.05, boot_wait=0)
+        u.start()
+        time.sleep(0.5)
+        self.assertEqual(self.queued(), 3)                                   # nothing taken during the match
+        self.assertFalse((self.data / "textures" / T.ADDED_MARKER).exists())
+        self.scene("out\n")                                                  # the match is over: no 30 s wait
+        self.assertTrue(self.wait_for(lambda: self.queued() == 0, 3))
+        self.assertTrue(self.wait_for(lambda: (self.status() or [""])[0] == "done"))
+        u.stop(5)
+        self.assertEqual(self.status()[:2], ["done", "3"])                   # the toast's last word: 3 textures made
+
+    def test_a_match_in_the_middle_of_a_batch_kills_the_tool_and_leaves_the_queue_intact(self):
+        started, procs = threading.Event(), []
+
+        def slow_build(data, src, tools, model, which="avideo4", out=None, background=False, cancelled=lambda: False,
+                       on_spawn=None, **kw):
+            p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])     # the upscaler tool
+            procs.append(p)
+            on_spawn(p)
+            started.set()
+            p.wait()
+            if cancelled():
+                raise T.Cancelled("cancelled")
+            out.mkdir(parents=True, exist_ok=True)
+            for f in Path(src).glob("*.png"):
+                (out / f.name).write_bytes(b"4x")
+            return 1
+
+        self.scene("out\n")
+        logs = []
+        with mock.patch.object(T, "build_pack", slow_build):
+            u = T.AutoUpscaler(self.data, None, self.cfg, period=30, tick=0.05, boot_wait=0, log=logs.append)
+            u.start()
+            self.assertTrue(started.wait(5))
+            self.assertEqual(self.status()[:2], ["run", "3"])
+            t0 = time.time()
+            self.scene("play\n")                                              # a match begins in the middle of the batch
+            self.assertTrue(self.wait_for(lambda: procs[0].poll() is not None, 3))
+            self.assertLess(time.time() - t0, 2)
+            self.assertTrue(self.wait_for(lambda: (self.status() or [""])[0] == "idle"))
+            self.assertEqual(self.queued(), 3)                                   # the queue is intact
+            self.assertEqual(list((self.data / "textures").glob("*.png")), [])   # nothing partial in the pack
+            self.assertFalse((self.data / T.STAGE_DIR).exists() or (self.data / T.BATCH_DIR).exists())
+            time.sleep(0.4)
+            self.assertEqual(len(procs), 1)                                      # and no new batch during the match
+            started.clear()
+            self.scene("out\n")                                                  # resumes at once outside it
+            self.assertTrue(started.wait(5))
+            self.assertEqual(len(procs), 2)
+            procs[1].kill()
+            u.halt.set()
+            u.stop(5)
+        self.assertTrue(any("batch interrupted by a match" in l for l in logs))
+
+    def test_without_a_scene_file_it_runs_as_before_and_a_stale_one_is_cleared_at_spawn(self):
+        self.assertFalse(T.game_in_match(self.data))
+        self.scene("play\n")
+        T.write_atomic(self.data / "texqueue" / T.STATUS_FILE, "run 1 1\n")
+        with mock.patch.object(es_main, "_spawn", lambda *a, **k: mock.Mock()), mock.patch.object(T, "start_auto", lambda *a, **k: None):
+            es_main.spawn_game(["g"], {}, self.data, cfg=self.cfg)
+        self.assertFalse((self.data / "texqueue" / T.SCENE_FILE).exists() or (self.data / "texqueue" / T.STATUS_FILE).exists())
+        self.assertFalse(T.game_in_match(self.data))
+        (self.data / "texqueue" / T.SCENE_FILE).write_text("garbage")
+        self.assertFalse(T.game_in_match(self.data))
 
     def test_finish_game_stops_it(self):
         p = mock.Mock()

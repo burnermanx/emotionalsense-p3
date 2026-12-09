@@ -325,6 +325,7 @@ class OnnxBackend(DatBackend):
 # set by a host that works in the background (the launcher's auto upscaler, round 56): small tiles, low priority
 NCNN_EXTRA: list = []
 NCNN_POPEN_KW: dict = {}
+NCNN_SPAWNED = lambda proc: None    # noqa: E731  called with each tool process just started (the auto upscaler keeps it to kill it, round 64)
 
 
 def run_ncnn_batch(tool, model_args, indir, outdir, cancelled=lambda: False):
@@ -346,8 +347,10 @@ def run_ncnn_batch(tool, model_args, indir, outdir, cancelled=lambda: False):
         os.makedirs(sub_in)
         for n in names:
             os.replace(os.path.join(indir, n), os.path.join(sub_in, n))
-        r = subprocess.run([tool, "-i", sub_in, "-o", outdir, "-s", "4", *model_args, "-j", "1:1:1", *NCNN_EXTRA, "-f", "png"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **NCNN_POPEN_KW).returncode
+        proc = subprocess.Popen([tool, "-i", sub_in, "-o", outdir, "-s", "4", *model_args, "-j", "1:1:1", *NCNN_EXTRA, "-f", "png"],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **NCNN_POPEN_KW)
+        NCNN_SPAWNED(proc)
+        r = proc.wait()
         rc = rc or r
         for n in names:
             os.replace(os.path.join(sub_in, n), os.path.join(indir, n))

@@ -1,0 +1,24 @@
+# The host overlay's screens in one run (round 64: captures with EMOTIONALSENSE_OVERLAY_SHOT_EVERY before and after the redraw-only-on-change
+# change must match): the title's version and hint, the options dialog (open, rows, a value, the tabs, closed), the exit dialog and, with
+# EMOTIONALSENSE_LAUNCHER_BACK=1, the "Restart the game" box. CROSS confirms, CIRCLE cancels (the twin of options_shots.script).
+400:4000:5
+520:0001:5
+600:0040:5
+640:0040:5
+680:0020:5
+720:0200:5
+760:0200:5
+800:0100:5
+840:0010:5
+880:0010:5
+920:4000:5
+980:2000:5
+1000:2000:5
+1060:0001:5
+1100:2000:5
+1160:2000:5
+1220:0001:5
+1260:0010:5
+1300:4000:5
+1360:2000:5
+1400:2000:5

@@ -279,9 +279,12 @@ def spawn_game(cmd, env: dict, data: Path, sync_log: bool = False, cfg: Optional
     """Start the game. With the sync log the game's output goes to <data>/logs/sync-<time>.log
     (never to the terminal); finish_game() scrubs the user's name out of it afterwards. With `cfg`, the AI pack
     grows while the game runs (es_texpack.start_auto: new textures upscaled in the background); finish_game() stops it."""
-    p = _spawn(cmd, env, data, sync_log)
     if cfg is not None:
         import es_texpack
+        for n in (es_texpack.SCENE_FILE, es_texpack.STATUS_FILE):      # what a game that died left behind
+            (es_texpack.queue_dir(data) / n).unlink(missing_ok=True)
+    p = _spawn(cmd, env, data, sync_log)
+    if cfg is not None:
         p.auto = es_texpack.start_auto(data, Path(cmd[0]), cfg, log=lambda s: print(s, file=sys.stderr))   # type: ignore[attr-defined]
     return p
 

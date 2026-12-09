@@ -13,6 +13,28 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **The options menu in the game is as smooth as the game.** Opening it with SELECT no longer makes the picture crawl on a screen above 60 Hz, such as the Steam Deck's: it now runs as smoothly as the rest of the game.
+- **New textures are upgraded only between songs.** The AI upscaling of newly found textures no longer runs while you play a song; it works in the menus and the song list, stops at once when a song starts and picks up again afterwards. A small box in the bottom right corner tells you when it is working and when the new textures are ready.
+
+### Fixed
+
+- the in-game options dialog (and the exit and restart boxes, the title's version and hint) was drawn on the CPU on every presented frame, twice in the Vulkan direct present (over black and over white, for colour and coverage). With the dialog open, a 90 Hz screen showed 20 frames a second at 3x (49 ms in the overlay per frame; the game itself kept 60 vblanks a second); at 60 Hz (the SDL path) the overlay took 13.5 ms of every 16.7. Now the host tells the window when the overlay changes (`psp_window_set_overlay_gen`, psprecomp): with the same generation the Vulkan direct present keeps the layer already on the GPU and does not call the overlay (0.5 us a frame), and the SDL path keeps the layer it built once and only blends its box over each frame (1 ms at 3x, 1.6 ms at 4x). Measured on a headless gamescope at 60 and 90 Hz, scales 1, 3 and 4: presented frames a second with the dialog open equal those with it closed (90 against 90). Navigation is immediate (a key press changes the generation, the next presented frame draws it).
+- the background texture upscaler ran during a song too, on the GPU the game uses. It now runs only outside a match.
+
+### Added
+
+- `psp_window_set_overlay_gen(fn)` / `psp_window_overlay_gen()` (`psprecomp/include/psprecomp/window.h`): an overlay says when its picture changes; 0 means "unknown, draw every frame" (the host returns 0 while the speed label fades or the speed UI patches the frame). `game/exit_dialog.c` `es_exit_overlay_gen` is a hash of every variable the drawing reads, so no state change can be forgotten (`game/host.c` `es_overlay_gen`). `EMOTIONALSENSE_OVERLAY_GEN=0` turns it off, for comparison.
+- the performance log has `ov_calls/s`, `ov_reuse/s`, `ov_us/call` and `ov_ms/s`: the time the present thread spent on the overlay, in both paths. `EMOTIONALSENSE_OVERLAY_SHOT` with the SDL layer path logs `overlay check: layer vs direct` (the layer is within 1 level of the overlay drawn directly on the same frame, 2 on a rare pixel).
+- the game publishes the scene to the launcher: `<EMOTIONALSENSE_TEX_QUEUE>/.scene` (`play` in a match, `out` elsewhere), written only on a change (temp file and rename). The launcher's `AutoUpscaler` reads it every second: no batch in a match; a match that starts in the middle of a batch kills the upscaler process (a watcher thread at 0.1 s, `make_tex_pack.NCNN_SPAWNED` / `build_pack(on_spawn=)`), the files stay queued and nothing partial reaches the pack; it resumes the moment the match is over (not after the 30 s). No `.scene` (an older game): as before. `es_main.spawn_game` deletes both state files before it starts the game.
+- the launcher writes its progress to `texqueue/.status` (`run <left> <seq>`, `done <made> <seq>`, `idle 0 <seq>`, atomic); the game reads it at most once a second, never in a match, and draws a small box in the bottom right corner ("Upgrading new textures (N)", "New textures ready (N)" for about 3 seconds) in the five languages (`scripts/gen_opt_text.py`: `toast_run`, `toast_done`). It never covers a dialog, takes no input and has its own overlay generation, so it costs nothing while it stands still.
+- routes `scripts/options_idle.script` (the options dialog left open, for the measurement) and `scripts/options_shots.script` / `options_shots_cross.script` (title hint, options tabs and values, exit and restart boxes).
+- tests: `AutoUpscaler` in a match, interrupted by one, resumed after it, without a scene file, with a stale one at spawn.
+
+### Changed
+
+- the hint of "Upscale new textures" (five languages and `recomplauncher.json`) says the work happens in the menus and the song list, never during a song. Android is unchanged (it processes the queue after the game closes, off by default).
+- `AutoUpscaler`: a batch note per start and end with the time (`HH:MM:SS auto upscale: ...`) in the launcher's stderr.
+
 ## [0.4.0] - 2026-12-08
 
 - **Every version of the game.** Besides the Korean disc, the Japan and USA discs, the USA PSN version and the Korean 1.02 and USA 1.01 updates now prepare and run, on PC and on Android. Pick the one to play in the launcher; an update takes the save of its disc the first time.

@@ -533,6 +533,28 @@ lock, so it is never changed after the scan; the new names go to `g_pa[]` (512),
 store of its count, read by the workers under `g_pack_m` and by `pack_want` with an acquire load of the count. A texture the GPU already holds
 with the original art is replaced the next time it is looked up (the cache entry made from the original art is not a hit for a pack texture),
 that is the next frame that uses it, and inside a song `pack_lookup` still holds a file that became ready in the same scene until the next one.
+**Only outside a match (round 64).** The upscaler shares the GPU with the game, and the user saw the game suffer on a Steam Deck, so a match
+(scene 3, `psp_scene_now()`) never runs beside it. The game publishes the scene in `<queue>/.scene` (`play`/`out`, written by `es_tex_tick` in
+`game/exit_dialog.c` only when it changes, temp file and rename; `MoveFileExA` on Windows); the launcher deletes both state files before it spawns the
+game (`es_main.spawn_game`) and `AutoUpscaler` reads `.scene` once a second (`game_in_match`): in a match it starts no batch; a batch in hand is cut short
+by a watcher thread that kills the upscaler process (`make_tex_pack.NCNN_SPAWNED` hands each started process to the launcher; `build_pack(on_spawn=)`):
+`build_pack` raises `Cancelled`, the staging and batch folders are removed, the files stay in `texqueue/` and nothing reaches the pack (the move into the
+pack comes after the last cancel check). When the match is over it starts at once, not after the 30 s (those are kept for the start of the game and for an idle queue). With no `.scene`
+(an older game) it behaves as in round 56. The launcher says what it does in `<queue>/.status` (`run <n left> <seq>` while a batch runs, `done <n made> <seq>` when the
+queue is empty, `idle 0 <seq>` when interrupted); the game reads it at most once a second and never in a match, and draws a small box in the bottom right corner
+("Upgrading new textures (N)", then "New textures ready (N)" for about 3 seconds), only over the title, the menus and the song list, never over a dialog, taking no input;
+the texts are in `scripts/gen_opt_text.py` (`toast_run`, `toast_done`, five languages). The box has a generation of its own (below), so it costs nothing while it stands still.
+
+**The host overlay is redrawn only when it changes (round 64).** The options dialog (and the exit dialog, the title's version and hint) is drawn on the CPU, pixel by
+pixel. Before round 64 the present redrew it on every presented frame (the direct present twice, over black and over white), so with the dialog open a 90 Hz screen
+showed 20 frames a second (measured, `docs/diagnostics.md`, "Performance log": `ov_us/call` 49000 at 3x) and the menu crawled while the game itself kept 60. Now
+`psp_window_set_overlay_gen(fn)` lets the host say when the picture changes: `es_exit_overlay_gen` (`game/exit_dialog.c`) is a hash of every variable the drawing reads
+(dialog and tab and row and values and keyboard list and key names and confirmation box and title and button style and the box's state), `es_overlay_gen` (`game/host.c`)
+returns 0 ("unknown, draw every frame") while the speed label fades or the speed UI patches the frame. With the same nonzero number as at the last queued frame and no frame
+to read, the Vulkan direct present keeps the layer on the GPU (`dp_overlay`), and the SDL window path keeps the layer it built once (`overlay_layer_apply` in `window.c`: the overlay over black and
+over white gives colour and coverage, premultiplied RGBA, blended over each frame inside the box it touches). Navigation is immediate: a key press changes the hash, the next presented frame draws it.
+`EMOTIONALSENSE_OVERLAY_GEN=0` turns it off for comparison. The software renderer's capture path (`display.c`) draws the overlay once per capture and was left alone.
+
 On Android nothing runs during the game; when the player comes back to the launcher with the option on (`texpack_auto` preference, a checkbox in
 the Textures card; **off by default on Android**, the user's decision of 2026-12-08, `TEXPACK_AUTO_DEFAULT` in `LauncherActivity.kt`; the PC default stays on; whoever ticked it keeps the stored value) and a queue, the same job as "Build pack" processes it in the foreground service.
 
