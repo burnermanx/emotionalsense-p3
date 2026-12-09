@@ -550,6 +550,6 @@ jobs:
           esac
           gh release create "$GITHUB_REF_NAME" \
             --draft $pre \
-            --title "EmotionalSense-P3 $shown" \
+            --title "$shown" \
             --notes-file parts/source/notes.md \
             release/*
