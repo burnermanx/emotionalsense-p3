@@ -205,9 +205,6 @@ static int opt_hidden(int o, int i);
 static int opt_default(int o) {
     int i = 0;
     while (i < opt_nvals(o) - 1 && opt_hidden(o, i)) i++;
-#ifdef __ANDROID__
-    if (!strcmp(es_opt_defs[o].key, "texpack_auto")) return 1;
-#endif
     return i;
 }
 
