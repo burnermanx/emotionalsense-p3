@@ -197,7 +197,13 @@ object UpdateInstaller {
         }
     }
 
-    fun saveDir(edata: File, discId: String) = File(edata, "ms/PSP/SAVEDATA/$discId<>")
+    /** The save folder is the bare game id; the old `<id><>` one is renamed once, only if the new one does not exist. */
+    fun saveDir(edata: File, discId: String): File {
+        val new = File(edata, "ms/PSP/SAVEDATA/$discId")
+        val old = File(edata, "ms/PSP/SAVEDATA/$discId<>")
+        if (old.isDirectory && !new.exists()) old.renameTo(new)
+        return new
+    }
 
     /**
      * The first preparation of an update: if its base has a save and the update has none, copy the save folder and the
