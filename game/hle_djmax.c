@@ -20,10 +20,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <sys/stat.h>
 #ifdef _WIN32
 #  include <direct.h>
-#else
-#  include <sys/stat.h>
 #endif
 
 static void hle_ok(void) { psp_ret(SCE_KERNEL_ERROR_OK); }
@@ -289,10 +288,23 @@ static void hle_SavedataInitStart(void) {
         psp_str(params + SD_FILENAME, file, sizeof file);
         if (file[0]) {
             char dir[64], esc[192];
+            /* "<>" is the firmware's "no save name": the folder is just the game id, as on a PSP
+             * and in PPSSPP, so saves copy over and the name is the same on Windows. */
+            if (!strcmp(save, "<>")) save[0] = '\0';
             snprintf(dir, sizeof dir, "%s%s", game, save);
             psp_io_escape_name(dir, esc, sizeof esc);
             snprintf(path, sizeof path, "%s/ms/PSP/SAVEDATA/%s/%s",
                      psp_io_root(), esc, file);
+            if (!save[0]) {   /* earlier builds wrote "<game><>": move it once, never over a newer one */
+                char old[512], now[512], oldname[64], oldesc[192];
+                struct stat st;
+                snprintf(oldname, sizeof oldname, "%s<>", game);
+                psp_io_escape_name(oldname, oldesc, sizeof oldesc);
+                snprintf(old, sizeof old, "%s/ms/PSP/SAVEDATA/%s", psp_io_root(), oldesc);
+                snprintf(now, sizeof now, "%s/ms/PSP/SAVEDATA/%s", psp_io_root(), esc);
+                if (stat(old, &st) == 0 && stat(now, &st) != 0 && rename(old, now) == 0)
+                    psp_log("util: save folder %s -> %s\n", oldesc, esc);
+            }
             if (getenv("EMOTIONALSENSE_TRACE_UTIL"))
                 psp_log("util: SavedataInitStart mode=%u path=%s vblank=%llu size=%u ra=0x%08X\n",
                         mode, path, (unsigned long long)psp_display_vblanks(),
