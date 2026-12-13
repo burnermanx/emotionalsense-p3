@@ -145,6 +145,31 @@ class Update(unittest.TestCase):
             self.assertIsNone(es_prepare.copy_base_save(root, e))     # it already has a save
             self.assertEqual(new.read_bytes(), b"played")
 
+    def test_the_old_save_folder_is_imported_once_and_never_over_a_new_one(self):
+        with tempfile.TemporaryDirectory() as td:
+            old_name = "%3C%3E" if sys.platform.startswith("win") else "<>"
+            sd = Path(td) / "ms/PSP/SAVEDATA"
+            (sd / ("ULKS46236" + old_name)).mkdir(parents=True)
+            (sd / ("ULKS46236" + old_name) / "SD.BIN").write_bytes(b"old")
+            self.assertEqual(es_prepare.save_file(Path(td)).read_bytes(), b"old")
+            self.assertEqual(es_prepare.save_file(Path(td)), sd / "ULKS46236" / "SD.BIN")
+            self.assertFalse((sd / ("ULKS46236" + old_name)).exists())
+            (sd / ("ULKS46236" + old_name)).mkdir()                  # both exist now: nothing changes
+            (sd / ("ULKS46236" + old_name) / "SD.BIN").write_bytes(b"older")
+            self.assertEqual(es_prepare.save_file(Path(td)).read_bytes(), b"old")
+            self.assertEqual((sd / ("ULKS46236" + old_name) / "SD.BIN").read_bytes(), b"older")
+
+    def test_the_base_save_is_found_in_the_old_folder(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            base = make_base(root)
+            old = base / "ms/PSP/SAVEDATA" / ("ULKS46236" + ("%3C%3E" if sys.platform.startswith("win") else "<>"))
+            old.mkdir(parents=True)
+            (old / "SD.BIN").write_bytes(b"save")
+            new = es_prepare.copy_base_save(root, es_edition.EDITIONS["kr102"])
+            self.assertEqual(new.read_bytes(), b"save")
+            self.assertEqual(new.parent.name, "ULKS46236")
+
     def test_removing_an_update_edition_keeps_its_saves(self):
         with tempfile.TemporaryDirectory() as td:
             ed = Path(td) / "editions/kr102"
