@@ -77,8 +77,8 @@ Everything is kept next to the program, in a folder called
 - `tar.gz`: next to the launcher binary.
 
 It holds the launcher's settings, the extracted disc, the recompiled game, the
-caches, your save (`ms/PSP/SAVEDATA/ULKS46236<>/SD.BIN`; on Windows the folder is
-`ULKS46236%3C%3E`), your Respect scores (`es_scores.json`), the updates' files, the
+caches, your save (`ms/PSP/SAVEDATA/ULKS46236/SD.BIN`, the same folder name as on a PSP; the old
+`ULKS46236<>` folder is imported by itself), your Respect scores (`es_scores.json`), the updates' files, the
 logs and the crash reports. Nothing is written to
 your home folder, `%APPDATA%`, `%LOCALAPPDATA%`, `~/.cache`, `~/.config` or
 `~/.local`. To move the game, move the program and that folder together; to
