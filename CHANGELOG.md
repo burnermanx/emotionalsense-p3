@@ -13,6 +13,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **The launcher window is now titled just "EmotionalSense-P3"**, in every language.
 - **The texture upgrade box no longer stays on screen.** It fades in when the work starts, stays three seconds and fades out; the same when the new textures are ready.
 - **Android: new textures are upscaled by default.** When you come back from the game, the textures it found are upscaled in the background (with the AI pack built), never while the game runs. You can still turn it off in Textures; if you changed it before, your choice stays.
 
