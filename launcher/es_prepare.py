@@ -127,7 +127,16 @@ def old_update_dir(data: Path) -> Optional[Path]:
 
 
 def save_dir_of(data: Path, disc_id: str) -> Path:
-    return Path(data) / "ms" / "PSP" / "SAVEDATA" / (disc_id + ("%3C%3E" if sys.platform.startswith("win") else "<>"))
+    """The save folder is the bare game id (the game's saveName "<>" means none), as on a PSP and in PPSSPP. Older builds
+    wrote `<id><>` (`%3C%3E` on Windows): that folder is renamed once, only when the new one does not exist."""
+    sd = Path(data) / "ms" / "PSP" / "SAVEDATA"
+    new, old = sd / disc_id, sd / (disc_id + ("%3C%3E" if sys.platform.startswith("win") else "<>"))
+    if old.is_dir() and not new.exists():
+        try:
+            old.rename(new)
+        except OSError:
+            pass                                            # the game's own import (hle_djmax.c) or the next run retries
+    return new
 
 
 def copy_base_save(root: Path, e: es_edition.Edition) -> Optional[Path]:
@@ -190,15 +199,13 @@ def base_ready(root: Path, e: es_edition.Edition) -> bool:
 
 
 def save_dir_name() -> str:
-    """The game's own save folder is `ULKS46236<>` (game id + save name). `<` and `>`
-    are not valid in a Windows file name, so psprecomp's file layer
-    (psp_io_escape_name) stores it as `ULKS46236%3C%3E` there."""
-    return "ULKS46236%3C%3E" if sys.platform.startswith("win") else "ULKS46236<>"
+    """The game's save folder: the bare game id (older builds: `ULKS46236<>`, imported by save_dir_of)."""
+    return "ULKS46236"
 
 
 def save_file(data: Path, disc_id: Optional[str] = None) -> Path:
     """The save of the edition whose folder is `data` (disc_id: its game id; default the Korean one)."""
-    return save_dir_of(data, disc_id).joinpath("SD.BIN") if disc_id else data / "ms" / "PSP" / "SAVEDATA" / save_dir_name() / "SD.BIN"
+    return save_dir_of(data, disc_id or save_dir_name()) / "SD.BIN"
 
 
 def default_kit() -> Path:
