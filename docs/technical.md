@@ -8,7 +8,7 @@ How the port works and how it is tested. For using it, see the [README](../READM
 your ISO ──► launcher ──► <data>/disc/PSP_GAME/…      (ISO9660 extraction)
                      ├──► <data>/module/eboot.elf     (pspdecrypt, GPL-3.0, separate process)
                      ├──► <data>/gen/djmax_*.c        (allegrexrecomp emit)
-                     └──► <data>/game/EmotionalSense-P3-game  (kit compiler: zig on Linux, llvm-mingw on Windows)
+                     └──► <data>/game/EmotionalSense-P3-game  (kit compiler: zig on Linux, llvm-mingw on Windows; Linux also libEmotionalSense-P3-game.so, docs/shell.md)
 ```
 
 | Piece | Where |
@@ -18,7 +18,7 @@ your ISO ──► launcher ──► <data>/disc/PSP_GAME/…      (ISO9660 ext
 | Prepare (every step idempotent) and kit build | [`launcher/es_prepare.py`](../launcher/es_prepare.py), [`es_build.py`](../launcher/es_build.py) |
 | Kit manifest / kit assembly / release guard | [`scripts/make_manifest.py`](../scripts/make_manifest.py), [`make_kit.py`](../scripts/make_kit.py), [`release_guard.py`](../scripts/release_guard.py) |
 | Old whole-game pipeline (development only) | [`launcher/es_pipeline.py`](../launcher/es_pipeline.py), [`es_dev.py`](../launcher/es_dev.py) |
-| Game host (`main`) | [`game/host.c`](../game/host.c) |
+| Game host (`main`, or `es_game_run` in the Linux library) and the shell that loads it | [`game/host.c`](../game/host.c), [`shell/main.c`](../shell/main.c), [shell](shell.md) |
 | Toolkit (submodule, pinned) | [`psprecomp/`](../psprecomp) |
 | Technical notes | [`docs/`](.): anti-copy, video, audio, unlock table, diagnostics, [high frame rate](high-fps.md), [texture upscale](tex-upscale.md) |
 

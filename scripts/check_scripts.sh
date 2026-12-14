@@ -43,6 +43,7 @@ mkdata() {   # <dir>: disc and module linked, ms copied (and the disc's LBAs), t
         if [ -f "$bs/disc_lba.txt" ]; then cp "$bs/disc_lba.txt" "$bd/disc_lba.txt"; fi
     fi
 }
+gamebin=$game
 if [ "$ed" != kr100 ]; then   # every call gets --edition; --data stays the root that holds editions/<key>
     printf '#!/bin/sh\nLD_LIBRARY_PATH="%s:${LD_LIBRARY_PATH:-}" exec "%s" --edition %s "$@"\n' "$(dirname "$game")" "$game" "$ed" > "$wrap/game"; chmod +x "$wrap/game"; game="$wrap/game"
 fi
@@ -273,7 +274,7 @@ check_restart() {
     if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
     printf '400:2000:5\n600:0001:6\n680:0010:5\n700:0010:5\n720:%s:5\n760:0080:5\n790:%s:5\n' "$k" "$k" > "$wrap/restart.script"
     rc=0
-    EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$wrap/restart.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+    ES_SHELL_RESTART=0 EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$wrap/restart.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$tmp" --frames 1000 --renderer null >/dev/null 2>&1 || rc=$?
     [ "$rc" = 76 ] || { echo "FAIL: options dialog, Restart the game (exit code $rc, expected 76)" >&2; return 1; }
     rc=0
@@ -284,6 +285,33 @@ check_restart() {
     echo "OK: options dialog: Restart the game leaves with exit code 76, and is absent without the launcher"
 }
 check_restart
+
+# --- "Restart the game" inside the shell (round 66): the game ends with 76, the shell loads it again in the same process (same pid), and the
+# options changed in the menu before the restart (the final picture filter, applied at the start) are the ones the new run starts with, though
+# the command line still says the old one (launcher.json wins on a restart). --restarts 2: three runs, the last one ends by itself.
+check_shell_restart() {
+    [ -f "$(dirname "$gamebin")/libEmotionalSense-P3-game.so" ] || { echo "SKIP: the game is not built for the shell"; return 0; }
+    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
+    printf '400:2000:5\n600:0001:6\n640:0020:5\n660:0020:5\n680:0040:5\n700:0020:5\n720:0010:5\n740:0010:5\n760:0010:5\n780:%s:5\n820:0080:5\n850:%s:5\n' "$k" "$k" > "$wrap/shell_restart.script"
+    rm -f "$tmp/launcher.json"
+    log=$(mktemp); rc=0
+    EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm \
+    EMOTIONALSENSE_SCRIPT="@$wrap/shell_restart.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames 3000 --renderer null --present-filter sharp --stats --restarts 2 >"$log" 2>&1 || rc=$?
+    rm -f "$tmp/launcher.json"
+    ok=1; [ "$rc" = 0 ] || ok=0
+    [ "$(grep -c '^run .* rc=76 ' "$log")" = 2 ] || ok=0
+    [ "$(grep -c '^run .* rc=0 ' "$log")" = 1 ] || ok=0
+    [ "$(grep '^run ' "$log" | sed 's/^run *[0-9]* pid \([0-9]*\) .*/\1/' | sort -u | wc -l)" = 1 ] || ok=0
+    [ "$(grep -c '^present: filter sharp, aa [a-z0-9]*$' "$log")" = 1 ] || ok=0
+    [ "$(grep -c '^present: filter nearest, aa [a-z0-9]*$' "$log")" = 1 ] || ok=0   # each run's route moves it one step on from what the last one saved
+    [ "$(grep -c '^present: filter linear, aa [a-z0-9]*$' "$log")" = 1 ] || ok=0
+    grep -q ' mapped 0 ' "$log" || ok=0
+    if [ "$ok" != 1 ]; then echo "FAIL: shell restart (rc=$rc)" >&2; grep -E '^run |^buttons:|^shell' "$log" >&2; rm -f "$log"; return 1; fi
+    rm -f "$log"
+    echo "OK: shell restart: the menu's Restart reloads the game in the same process, with the options changed in the menu"
+}
+check_shell_restart
 
 # --- RecompLauncher pad hint (RL1): `auto` starts from RECOMPLAUNCHER_PAD before a controller is seen; a named
 # style wins over it; no hint = the PlayStation default. The first "buttons: style" line of a short run tells.

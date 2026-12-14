@@ -54,6 +54,8 @@ the way the exit does (the save is flushed by the normal shutdown) with exit cod
 just saved re-read from `launcher.json`; no window shown). Android: the game process ends right after, so `GameActivity.restartFromGame()` (JNI, `host.c`
 `es_android_leave`) starts `GameActivity` again with the same extras in a new task. Route: `check_scripts.sh` `check_restart` (76 with the launcher variable, none without).
 
+Linux (round 66): the program the launcher starts is the shell, which takes the 76 itself and loads the game again in the same window and process; the options saved in `launcher.json` win over what the process was started with (`docs/shell.md`). Route: `check_shell_restart`.
+
 ## Open the launcher
 
 When a launcher started the game (`EMOTIONALSENSE_LAUNCHER_BACK=1`, set by the Tk launcher and by `GameActivity`), the dialog has a last row "Open the
