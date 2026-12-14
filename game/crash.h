@@ -23,4 +23,7 @@ void es_crash_tick(void);
 /* Before leaving the process: lets the log tee write out what is still in its pipe. */
 void es_crash_flush(void);
 
+/* Library mode (the shell): undo es_crash_init (handlers, hooks, threads, redirected fds) before the game is unloaded. */
+void es_crash_shutdown(void);
+
 #endif

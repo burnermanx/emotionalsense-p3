@@ -81,6 +81,8 @@ Java_io_emotionalsense_p3_GameActivity_nativeHostDialogTap(JNIEnv *env, jclass c
 #include "crash.h"
 #include "crash_scrub.h"
 #include "host_compat.h"
+#include "opt_json.h"
+#include "shell_api.h"
 #include "version.h"
 
 void djmax_install_glyph_rules(void);
@@ -89,6 +91,7 @@ void djmax_write_glyph_keys(const char *data);
 void psp_recomp_register(void);   /* in the generated djmax_register.c */
 void psp_trace_watch(uint32_t addr, void (*fn)(uint32_t));   /* psprecomp/dispatch.h */
 void djmax_hle_register(void);    /* in hle_djmax.c */
+void es_hle_shutdown(void);       /* in hle_djmax.c, library mode */
 void djmax_set_confirm_cross(int cross);
 void es_exit_init(int confirm_cross);
 extern int es_exit_code;                              /* exit_dialog.c: 0, or the code of "Open the launcher" */
@@ -478,8 +481,82 @@ static int keep_png_skip(uint64_t key) {
     return psp_render_glyph_key(key);
 }
 
-int main(int argc, char **argv) {
+/* Library mode (the shell, Linux): es_game_run replaces main and returns instead of ending the process. */
+static int es_run(es_shell_api *shell, int argc, char **argv);
+#ifdef ES_SHELL_LIB
+int es_game_run(es_shell_api *shell, int argc, char **argv) { return es_run(shell, argc, argv); }
+#else
+int main(int argc, char **argv) { return es_run(NULL, argc, argv); }
+#endif
+
+#ifdef ES_SHELL_LIB
+static int is_dir(const char *p) {
+    struct stat st;
+    return stat(p, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+/* A restart inside the shell: the options the in-game menu can change (launcher.json) win over what the shell was started with, so
+ * what was changed before "Restart the game" is what the new run uses (precedence of a first run: CLI > env > launcher.json). */
+static const char *json_opt(const char *root, const char *key, char slot[][96], int *n) {
+    if (*n >= 32 || !es_json_get(root, key, slot[*n], 96)) return NULL;
+    return slot[(*n)++];
+}
+
+static void restart_options(const char *root, const char **fever, const char **score_mode, const char **speed_mode, const char **buttons_mode,
+                            const char **trig_mode, const char **keymap, const char **confirm, const char **fullscreen, const char **renderer,
+                            const char **scale_str, int *internal_scale, int *native, const char **present_filter, const char **aa_opt,
+                            const char **high_fps, const char **hf_effects, const char **vrr_opt, const char **tex_upscale, int *unlock) {
+    static char slot[32][96];
+    int n = 0;
+    const char *v;
+    if ((v = json_opt(root, "fever", slot, &n))) *fever = v;
+    if ((v = json_opt(root, "score", slot, &n))) *score_mode = v;
+    if ((v = json_opt(root, "speed", slot, &n))) *speed_mode = v;
+    if ((v = json_opt(root, "button_style", slot, &n))) *buttons_mode = v;
+    if ((v = json_opt(root, "triggers_2t", slot, &n))) *trig_mode = v;
+    if ((v = json_opt(root, "keymap", slot, &n))) *keymap = v;
+    if ((v = json_opt(root, "confirm", slot, &n))) *confirm = v;
+    if ((v = json_opt(root, "start_mode", slot, &n))) *fullscreen = !strcmp(v, "window") ? "0" : !strcmp(v, "fullscreen") ? "1" : "auto";
+    if ((v = json_opt(root, "renderer", slot, &n))) *renderer = !strcmp(v, "auto") ? NULL : v;
+    if ((v = json_opt(root, "scale", slot, &n))) { *scale_str = v; *internal_scale = !strcmp(v, "auto") ? 0 : atoi(v); *native = !strcmp(v, "native"); }
+    if ((v = json_opt(root, "present_filter", slot, &n))) *present_filter = v;
+    if ((v = json_opt(root, "aa", slot, &n))) *aa_opt = v;
+    if ((v = json_opt(root, "high_fps", slot, &n))) *high_fps = v;
+    if ((v = json_opt(root, "high_fps_effects", slot, &n))) *hf_effects = v;
+    if ((v = json_opt(root, "vrr", slot, &n))) *vrr_opt = v;
+    if ((v = json_opt(root, "tex_upscale", slot, &n))) *tex_upscale = v;
+    if ((v = json_opt(root, "unlock", slot, &n))) *unlock = strcmp(v, "false") != 0;
+    /* what the launcher passes in the environment */
+    if ((v = json_opt(root, "unlock_items", slot, &n))) setenv("EMOTIONALSENSE_UNLOCK_ITEMS", strcmp(v, "false") ? "1" : "0", 1);
+    if ((v = json_opt(root, "bga_smooth", slot, &n))) setenv("EMOTIONALSENSE_BGA_SMOOTH", !strcmp(v, "blend") ? "blend" : "0", 1);
+    if ((v = json_opt(root, "key_trim", slot, &n))) { if (!strcmp(v, "default")) unsetenv("EMOTIONALSENSE_KEY_TRIM"); else setenv("EMOTIONALSENSE_KEY_TRIM", v, 1); }
+    if ((v = json_opt(root, "refresh", slot, &n))) { if (!strcmp(v, "native")) unsetenv("EMOTIONALSENSE_REFRESH"); else setenv("EMOTIONALSENSE_REFRESH", v, 1); }
+    if ((v = json_opt(root, "language", slot, &n))) { if (!strcmp(v, "auto")) unsetenv("EMOTIONALSENSE_LANG"); else setenv("EMOTIONALSENSE_LANG", v, 1); }
+    {   /* the AI texture pack (es_texpack.pack_env): a folder chosen by hand wins; else the pack when on and built; else switched off */
+        char hand[96], pk[1200], mk[1300];
+        snprintf(pk, sizeof pk, "%s/textures", root);
+        snprintf(mk, sizeof mk, "%s/.es-complete", pk);
+        if (es_json_get(root, "texture_pack", hand, sizeof hand) && hand[0]) setenv("EMOTIONALSENSE_TEX_PACK", hand, 1);
+        else if ((v = json_opt(root, "texpack", slot, &n)) && !strcmp(v, "on") && is_file(mk)) {
+            char q[1200];
+            snprintf(q, sizeof q, "%s/texqueue", root);
+            host_mkdir(q);
+            setenv("EMOTIONALSENSE_TEX_PACK", pk, 1);
+            setenv("EMOTIONALSENSE_TEX_QUEUE", q, 1);
+        } else {
+            char off[1200];
+            snprintf(off, sizeof off, "%s/textures-disabled", root);
+            unsetenv("EMOTIONALSENSE_TEX_QUEUE");
+            if (is_dir(pk)) setenv("EMOTIONALSENSE_TEX_PACK", off, 1); else unsetenv("EMOTIONALSENSE_TEX_PACK");
+        }
+    }
+}
+
+#endif
+
+static int es_run(es_shell_api *shell, int argc, char **argv) {
     static char data[1024], elf[1200], ms[1200];
+    if (shell) shell->start_s = host_monotonic_seconds();
     host_stdio_init();
     const char *capture_path = NULL;
     int verbose_flag = 0;
@@ -562,6 +639,11 @@ int main(int argc, char **argv) {
             return 0;
         }
     }
+#ifdef ES_SHELL_LIB
+    if (shell && shell->restarted)
+        restart_options(data, &fever, &score_mode, &speed_mode, &buttons_mode, &trig_mode, &keymap, &confirm, &fullscreen, &renderer, &scale_str,
+                        &internal_scale, &native, &present_filter, &aa_opt, &high_fps, &hf_effects, &vrr_opt, &tex_upscale, &unlock);
+#endif
     if (target_fps >= 0) {
         psp_threadman_set_fps_limit(target_fps);
     }
@@ -837,6 +919,7 @@ int main(int argc, char **argv) {
             fs = (!strcmp(fullscreen, "0") || !strcmp(fullscreen, "window")) ? 0 : 1;
         psp_window_set_start_mode(fs);
     }
+    if (shell && shell->window) psp_window_adopt(shell->window);
     if ((psp_window_set_icon(es_app_icon_rgba, es_app_icon_w, es_app_icon_h),
          psp_window_start("EmotionalSense-P3", scale)) != 0) {
         psp_fatal("could not open a window\n");
@@ -1158,6 +1241,16 @@ int main(int argc, char **argv) {
 #ifdef __ANDROID__
     if (es_exit_code) es_android_leave(es_exit_code == 76 ? "restartFromGame" : "openLauncherFromGame");   /* then this process ends */
 #endif
-    host_exit_now(es_exit_code);
-    return 0;
+    if (!shell) {
+        host_exit_now(es_exit_code);
+        return 0;
+    }
+    /* Library mode: give everything back, so the shell can unload this game and load it again in the same process. */
+    es_crash_shutdown();
+    shell->stop_s = host_monotonic_seconds();
+    const int stuck = psp_runtime_shutdown();
+    es_hle_shutdown();
+    if (stuck) psp_out("emotionalsense: %d guest thread(s) would not end\n", stuck);
+    fflush(stdout);
+    return stuck && !es_exit_code ? 1 : es_exit_code;
 }
