@@ -38,7 +38,7 @@ FORBIDDEN_NAMES = [
     "eboot.bin", "eboot.pbp", "icon0.png", "icon1.pmf", "pic0.png", "pic1.png",
     "param.sfo", "umd_data.bin", "sd.bin", "data.tpa", "snd0.at3",
     "emotionalsense", "emotionalsense.exe", "emotionalsense-p3-game", "emotionalsense-p3-game.exe",
-    "libemotionalsense_game.so", "libpsprecomp.a", "prepared.json",
+    "libemotionalsense_game.so", "libemotionalsense-p3-game.so", "libpsprecomp.a", "prepared.json",
     # files of texture keys (hashes of the game's own textures) and the compressed pack files
     "tex_classes.txt", "tex_class_overrides.txt", "glyph_keys.txt", "disc_lba.txt", "*.estx",
 ]

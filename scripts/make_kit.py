@@ -161,7 +161,7 @@ def main() -> int:
     # 2. the runtime sources
     rt = out / "runtime"
     for rel in manifest["runtime_sources"] + manifest["game_sources"] + manifest["selftest_sources"] \
-            + manifest["recompiler_sources"]:
+            + manifest["recompiler_sources"] + [manifest["shell_source"]]:
         (rt / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, rt / rel)
     for h in (sorted((ROOT / "psprecomp" / "src").rglob("*.h")) + sorted((ROOT / "game").rglob("*.h"))
@@ -230,9 +230,12 @@ def main() -> int:
             "cc": ["compiler/zig", "cc", "-target", f"{zig_triple}.{GLIBC}"],
             "ar": ["compiler/zig", "ar"],
             "exe": GAME_EXE,
+            "game_lib": "lib" + GAME_EXE + ".so",   # the game itself; the exe is the shell (shell/main.c) that loads it
+            "cflags": ["-fPIC", "-DES_SHELL_LIB=1"],
             "include": ["deps/include", "deps/include/SDL2"],
             "wrap_format": "-Wl,--wrap=%s",
             "libs": {
+                "dl": ["-ldl"],
                 "m": ["-lm"],
                 "threads": [],
                 "sdl2": ["deps/lib/libSDL2-2.0.so.0"],

@@ -226,12 +226,22 @@ def build_game(kit: Kit, gen_dir: Path, out_dir: Path, jobs: int,
                      if mode != "game" else t["exe"])
     # Prebuilt resource objects (the game's Windows icon and version info).
     extra = [str(kit.path(x)) for x in t.get("extra_objs", [])] if mode == "game" else []
-    link = (cc + ["-O3"] + wrap + [str(o) for o in other] + extra + ["-o", str(exe), str(lib)]
-            + libs + t.get("ldflags", []))
+    # Round 66 (Linux kits): the game is a library, and the executable is the small shell that loads it (shell/main.c, one more file).
+    game_lib = t.get("game_lib") if mode == "game" else None
+    link = (cc + ["-O3"] + (["-shared", "-Wl,-Bsymbolic"] if game_lib else []) + wrap + [str(o) for o in other] + extra
+            + ["-o", str(out_dir / game_lib if game_lib else exe), str(lib)] + libs + t.get("ldflags", []))
     progress(0.95, "link")
     r = subprocess.run(link, capture_output=True, text=True, errors="replace", env=es_env.child_env())
     if r.returncode != 0:
         raise BuildError("link failed:\n" + (r.stderr or r.stdout)[-1500:])
+    if game_lib:
+        sh = rt / m["shell_source"]
+        shell_cmd = (cc + ["-O2"] + incs + ["-I" + str(rt / "game")] + t.get("cflags", []) + [str(sh), "-o", str(exe)]
+                     + [str(kit.path(a)) if kit.path(a).exists() else a for a in t["libs"]["sdl2"] + t["libs"].get("dl", [])]
+                     + t.get("ldflags", []))
+        r = subprocess.run(shell_cmd, capture_output=True, text=True, errors="replace", env=es_env.child_env())
+        if r.returncode != 0:
+            raise BuildError("shell link failed:\n" + (r.stderr or r.stdout)[-1500:])
     # Shared libraries the executable needs beside it (SDL2, FFmpeg, winpthread).
     for f in t.get("run_files", []):
         src = kit.path(f)
