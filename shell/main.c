@@ -132,7 +132,7 @@ int main(int argc, char **argv) {
         es_game_run_fn fn = h ? (es_game_run_fn)dlsym(h, "es_game_run") : NULL;
         if (!fn) { fprintf(stderr, "shell: %s: %s\n", lib, dlerror()); return 1; }
         const double t_open = now_s();
-        es_shell_api api = { .window = win, .restarted = run > 0 };
+        es_shell_api api = { .window = win, .can_restart = restart_ok, .restarted = run > 0 };
         rc = fn(&api, ac + (last ? 2 : 0), av);
         const double t_ret = now_s();
         dlclose(h);
