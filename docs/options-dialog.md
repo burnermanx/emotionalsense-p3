@@ -56,6 +56,8 @@ just saved re-read from `launcher.json`; no window shown). Android: the game pro
 
 Linux (round 66): the program the launcher starts is the shell, which takes the 76 itself and loads the game again in the same window and process; the options saved in `launcher.json` win over what the process was started with (`docs/shell.md`). Route: `check_shell_restart`.
 
+**Closing with restart-only changes (round 66).** When something can restart the game (the shell, or a launcher that waits: `EMOTIONALSENSE_LAUNCHER_BACK=1`, so Android too) and an option with `live` 0 differs from the value this run started with (`g_run`, taken at the first open), closing the menu (SELECT, the cancel button or Esc) opens the yes/no box with "Restart to apply the changes?" and the buttons RESTART and CANCEL (5 languages, `gen_opt_text.py` `apply_q`, `btn_restart`, `btn_cancel`). RESTART leaves with 76 like the row does (Android: `restartFromGame`); CANCEL, the default, writes the old values back to `launcher.json` (`restart_undo`) and closes; the cancel button on the box goes back to the menu. Routes: `check_shell_restart b` and `undo`. The shell tells the game it can restart (`es_shell_api.can_restart`; `ES_SHELL_RESTART=0` turns it off, as `check_scripts.sh` does everywhere else).
+
 ## Open the launcher
 
 When a launcher started the game (`EMOTIONALSENSE_LAUNCHER_BACK=1`, set by the Tk launcher and by `GameActivity`), the dialog has a last row "Open the

@@ -94,6 +94,7 @@ void djmax_hle_register(void);    /* in hle_djmax.c */
 void es_hle_shutdown(void);       /* in hle_djmax.c, library mode */
 void djmax_set_confirm_cross(int cross);
 void es_exit_init(int confirm_cross);
+extern int es_shell_mode;                             /* exit_dialog.c: the shell restarts the game on the code 76 */
 extern int es_exit_code;                              /* exit_dialog.c: 0, or the code of "Open the launcher" */
 void es_opt_set_root(const char *root);               /* exit_dialog.c: where launcher.json is */
 void es_opt_seed(const char *key, const char *val);    /* ... and what an option started with */   /* exit_dialog.c */
@@ -557,6 +558,7 @@ static void restart_options(const char *root, const char **fever, const char **s
 static int es_run(es_shell_api *shell, int argc, char **argv) {
     static char data[1024], elf[1200], ms[1200];
     if (shell) shell->start_s = host_monotonic_seconds();
+    es_shell_mode = shell && shell->can_restart;
     host_stdio_init();
     const char *capture_path = NULL;
     int verbose_flag = 0;

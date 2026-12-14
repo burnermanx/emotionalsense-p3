@@ -25,6 +25,10 @@ every option the menu can change, **over** the command line and the environment 
 decides it while the game runs), `app_update_check`, the launcher-only keys. `confirm` "auto" is the host's own auto (system language), not the
 launcher's.
 
+## Closing the menu asks to restart
+
+See `docs/options-dialog.md`: with restart-only options changed, closing the menu asks "Restart to apply the changes?" (RESTART, or CANCEL, the default, which puts the old values back in `launcher.json`). `es_shell_api.can_restart` (the shell's `ES_SHELL_RESTART`) says whether the shell will restart.
+
 ## What the shell needed from the runtime
 
 The fork's shell mode (`psp_runtime_shutdown`, `psp_window_adopt`, `psp_window_stop`, the Vulkan teardown, audio, memory and file tables; the

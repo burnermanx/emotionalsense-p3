@@ -5,6 +5,8 @@
 set -eu
 # The game prints nothing by default; every check below reads its log.
 export EMOTIONALSENSE_LOG=1
+# The options menu asks "Restart to apply the changes?" only where something restarts the game (the shell): nothing does here, except in check_shell_restart.
+export ES_SHELL_RESTART=0
 root=$(cd "$(dirname "$0")/.." && pwd)
 # ES_CHECK_EDITION=kr100 (default) | kr102 | us100 | us101 | us200 | jp: which edition's routes run. The updates (kr102, us101; round 51)
 # are prepared by the launcher (es_main.py --update), so their game is <folder>/game/EmotionalSense-P3-game, their ms/ holds the
@@ -287,31 +289,53 @@ check_restart() {
 check_restart
 
 # --- "Restart the game" inside the shell (round 66): the game ends with 76, the shell loads it again in the same process (same pid), and the
-# options changed in the menu before the restart (the final picture filter, applied at the start) are the ones the new run starts with, though
-# the command line still says the old one (launcher.json wins on a restart). --restarts 2: three runs, the last one ends by itself.
-check_shell_restart() {
+# options changed in the menu before the restart are the ones the new run starts with, though the command line still says the old one
+# (launcher.json wins on a restart). --restarts 2: three runs, the last one ends by itself. Three ways to the restart:
+#   row:  the menu's "Restart the game" row, YES;
+#   b:    closing the menu with CANCEL (B) after restart-only changes asks "Restart to apply the changes?": RESTART (--restarts 1);
+#   undo: the same box, CANCEL (the default): no restart, launcher.json gets the old values back.
+# Elsewhere in this file nothing restarts (ES_SHELL_RESTART=0 above), so the box never asks.
+check_shell_restart() {   # row | b | undo
+    mode=${1:-row}
     [ -f "$(dirname "$gamebin")/libEmotionalSense-P3-game.so" ] || { echo "SKIP: the game is not built for the shell"; return 0; }
-    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
-    printf '400:2000:5\n600:0001:6\n640:0020:5\n660:0020:5\n680:0040:5\n700:0020:5\n720:0010:5\n740:0010:5\n760:0010:5\n780:%s:5\n820:0080:5\n850:%s:5\n' "$k" "$k" > "$wrap/shell_restart.script"
+    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; kc=2000; cm=cross; else k=2000; kc=4000; cm=circle; fi
+    pre='400:2000:5\n600:0001:6\n640:0020:5\n660:0020:5\n680:0040:5\n700:0020:5\n'
+    case $mode in
+        row)  printf "${pre}720:0010:5\n740:0010:5\n760:0010:5\n780:%s:5\n820:0080:5\n850:%s:5\n" "$k" "$k" > "$wrap/shell_restart.script"; n=2; rf="--restarts 2" ;;
+        b)    printf "${pre}720:%s:5\n760:0080:5\n790:%s:5\n" "$kc" "$k" > "$wrap/shell_restart.script"; n=1; rf="--restarts 1" ;;
+        undo) printf "${pre}720:%s:5\n760:%s:5\n" "$kc" "$k" > "$wrap/shell_restart.script"; n=0; rf="" ;;
+    esac
     rm -f "$tmp/launcher.json"
     log=$(mktemp); rc=0
-    EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm \
+    ES_SHELL_RESTART=1 EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm \
     EMOTIONALSENSE_SCRIPT="@$wrap/shell_restart.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
-        "$game" --data "$tmp" --frames 3000 --renderer null --present-filter sharp --stats --restarts 2 >"$log" 2>&1 || rc=$?
-    rm -f "$tmp/launcher.json"
+        "$game" --data "$tmp" --frames 1100 --renderer null --present-filter sharp --stats ${rf-} >"$log" 2>&1 || rc=$?
+    json=$(cat "$tmp/launcher.json" 2>/dev/null || true); rm -f "$tmp/launcher.json"
     ok=1; [ "$rc" = 0 ] || ok=0
-    [ "$(grep -c '^run .* rc=76 ' "$log")" = 2 ] || ok=0
+    [ "$(grep -c '^run .* rc=76 ' "$log")" = "$n" ] || ok=0
     [ "$(grep -c '^run .* rc=0 ' "$log")" = 1 ] || ok=0
     [ "$(grep '^run ' "$log" | sed 's/^run *[0-9]* pid \([0-9]*\) .*/\1/' | sort -u | wc -l)" = 1 ] || ok=0
-    [ "$(grep -c '^present: filter sharp, aa [a-z0-9]*$' "$log")" = 1 ] || ok=0
-    [ "$(grep -c '^present: filter nearest, aa [a-z0-9]*$' "$log")" = 1 ] || ok=0   # each run's route moves it one step on from what the last one saved
-    [ "$(grep -c '^present: filter linear, aa [a-z0-9]*$' "$log")" = 1 ] || ok=0
     grep -q ' mapped 0 ' "$log" || ok=0
-    if [ "$ok" != 1 ]; then echo "FAIL: shell restart (rc=$rc)" >&2; grep -E '^run |^buttons:|^shell' "$log" >&2; rm -f "$log"; return 1; fi
+    if [ "$mode" = undo ]; then
+        grep -q '^options: restart-only changes undone' "$log" || ok=0
+        case $json in *'"scale": "auto"'*'"present_filter": "sharp"'*) ;; *) ok=0 ;; esac
+        [ "$(grep -c '^present: filter sharp, aa [a-z0-9]*$' "$log")" = 1 ] || ok=0
+    else
+        [ "$(grep -c '^present: filter sharp, aa [a-z0-9]*$' "$log")" = 1 ] || ok=0
+        [ "$(grep -c '^present: filter nearest, aa [a-z0-9]*$' "$log")" = 1 ] || ok=0   # each run's route moves it one step on from what the last one saved
+        [ "$mode" = row ] && { [ "$(grep -c '^present: filter linear, aa [a-z0-9]*$' "$log")" = 1 ] || ok=0; }
+    fi
+    if [ "$ok" != 1 ]; then echo "FAIL: shell restart ($mode, rc=$rc)" >&2; grep -E '^run |^present:|^options:|^shell' "$log" >&2; rm -f "$log"; return 1; fi
     rm -f "$log"
-    echo "OK: shell restart: the menu's Restart reloads the game in the same process, with the options changed in the menu"
+    case $mode in
+        row) echo "OK: shell restart: the menu's Restart reloads the game in the same process, with the options changed in the menu" ;;
+        b) echo "OK: shell restart: closing the menu with restart-only changes asks, RESTART reloads the game in the same process with them" ;;
+        undo) echo "OK: shell restart: CANCEL in the box undoes the restart-only changes (launcher.json has the old values), no restart" ;;
+    esac
 }
-check_shell_restart
+check_shell_restart row
+check_shell_restart b
+check_shell_restart undo
 
 # --- RecompLauncher pad hint (RL1): `auto` starts from RECOMPLAUNCHER_PAD before a controller is seen; a named
 # style wins over it; no hint = the PlayStation default. The first "buttons: style" line of a short run tells.
