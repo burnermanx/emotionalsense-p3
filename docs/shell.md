@@ -56,3 +56,12 @@ ending through `psp_runtime_shutdown` instead of `_Exit`.
 - Test flags of the shell: `--stats` (per run: pid, the phases, rss split anon/file, malloc, threads, fds, mappings, library mapped) and
   `--restarts N` (the first N restarts as usual, then a last run with no script that ends after 120 vblanks). `MALLOC_TRACE=<file>` with
   `LD_PRELOAD=libc_malloc_debug.so.0` is a leak hunt (`mtrace`).
+
+## Measures (Linux x86-64, RTX 3060)
+
+- **Compile of the game** with the kit (zig, 16 jobs, fresh cache, 91 generated files + the runtime): executable 24.0 / 24.2 s, library + shell 24.4 / 24.3 s (+0.4 to +1.2 %).
+- **10 restarts** (`--stats --restarts 10`, null renderer, dummy audio, route of `check_shell_restart row`): one pid; threads 1, fds 6, mappings 246 on every run, the library unmapped after each `dlclose`;
+  rss after each run 15.4, 16.4, 15.9, 16.3, 16.4, 18.6, 16.5, 16.9, 16.9, 17.3 MB (last run 17.3); stop -> back 24 to 33 ms, `dlopen` 5 ms, `dlclose` 1 ms. malloc in use grows about 0.2 MB a run
+  (0.57 -> 2.4 MB): a small leak left in the game or the runtime, not found. Without `mallopt(M_ARENA_MAX, 4)` rss climbed 16 -> 43 MB in 10 runs (glibc arenas of each run's new threads keep what they freed).
+- Real Vulkan window (`--scale 1`, RTX 3060, `--restarts 1`): same pid and window, stop -> back 72 and 74 ms, fds 44 -> 46 and mappings 729 -> 744 between the two runs (10 runs on Vulkan not measured).
+- Closing the game mid-song (`--frames` at 1000..1400 of `gameplay_fast.script`, which ends in the loading and in the song): back in 24 to 33 ms (the threadman fix d6cc8d0 is in).
