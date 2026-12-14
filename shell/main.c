@@ -105,6 +105,8 @@ int main(int argc, char **argv) {
     char *slash = strrchr(lib, '/');
     snprintf(slash ? slash + 1 : lib, 64, "libEmotionalSense-P3-game.so");
 
+    /* Each run starts threads; glibc gives new ones arenas that keep what they freed (+2-5 MB of rss per restart, measured). A few arenas are all the game needs. */
+    mallopt(M_ARENA_MAX, 4);
     if (getenv("MALLOC_TRACE")) mtrace();   /* with LD_PRELOAD=libc_malloc_debug.so.0: a leak hunt */
     SDL_Window *win = NULL;
     if (!no_window) {
@@ -141,6 +143,17 @@ int main(int argc, char **argv) {
         const int mapped = still_mapped(lib);
         const int bad = mapped != 0;
         if (bad) fails++;
+        if (getenv("ES_SHELL_SMAPS")) {   /* the mappings holding more than 1 MB of resident memory: what grows between runs */
+            FILE *sm = fopen("/proc/self/smaps", "r");
+            char ln[512], hdr[512] = "";
+            while (sm && fgets(ln, sizeof ln, sm)) {
+                long kb;
+                unsigned long lo, hi;
+                if (sscanf(ln, "%lx-%lx ", &lo, &hi) == 2) snprintf(hdr, sizeof hdr, "%s", ln);
+                else if (sscanf(ln, "Rss: %ld", &kb) == 1 && kb > 200) printf("  smaps %ld kB %s", kb, hdr);
+            }
+            if (sm) fclose(sm);
+        }
         long ranon, rfile;
         rss_split(&ranon, &rfile);
         if (stats)
