@@ -705,9 +705,7 @@ ninja -C build-win
 Linux pipeline once first. This is for development: the released Windows packages are built by
 `release.yml` with the kit (llvm-mingw), and the launcher's data folder is
 `EmotionalSense-P3-data` next to the program. The distro's gcc-mingw accepts things llvm-mingw does not (`usleep`, `strcasestr`), so CI also runs
-`scripts/check_win_syntax.py`, a `-fsyntax-only` pass of every kit source with the release's pinned llvm-mingw (`docs/high-fps.md`, round 0.3.1). The save directory is `ULKS46236<>` on the PSP;
-`<` and `>` cannot appear in a Windows file name, so it is stored as `ULKS46236%3C%3E`. The two
-are the same save: copy `SD.BIN` between them to move a save across platforms.
+`scripts/check_win_syntax.py`, a `-fsyntax-only` pass of every kit source with the release's pinned llvm-mingw (`docs/high-fps.md`, round 0.3.1). The save directory is the bare game id, `ULKS46236`, on every platform (the game passes the saveName `"<>"`, which the firmware and PPSSPP treat as empty), so a save copies between a PSP, PPSSPP and this build. Older builds wrote `ULKS46236<>` (`ULKS46236%3C%3E` on Windows): the host (`hle_SavedataInitStart`), the launcher (`es_prepare.save_dir_of`) and the Android installer (`UpdateInstaller.saveDir`) rename it once, only when the new folder does not exist.
 
 Known limits: the Windows game build was validated under Wine and the Windows launcher by CI, not
 yet on real Windows hardware; the Vulkan backend needs a driver that exposes `vulkan-1.dll` and
