@@ -13,6 +13,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **"Restart the game" no longer closes the window (Linux).** The menu's restart reloads the game in the same window, and the options you changed before it are the ones the new run uses. Closing the menu after changing an option that needs a restart now asks "Restart to apply the changes?": RESTART restarts at once, CANCEL (the default) puts the old values back.
 - **The launcher window is now titled just "EmotionalSense-P3"**, in every language.
 - **The save folder is now `ULKS46236`** (the game id, as on a PSP and in PPSSPP, the same on every system). The old `ULKS46236<>` folder is imported by itself, once.
 
@@ -21,6 +22,9 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Changed
 
+- Linux: the game is built as a library (`libEmotionalSense-P3-game.so`) and `EmotionalSense-P3-game` is a small shell (`shell/main.c`) that makes the window and loads it; the exit code 76 reloads the library in the same process (`docs/shell.md`). The kit compiles the game once (library, `-fPIC`; the shell is one more small file): preparation compile time unchanged (zig, 16 jobs, cold cache: 24.0 and 24.2 s before, 24.4 and 24.3 s after). `ES_SHELL_LIB` (CMake, ON on Linux), `target.json` `game_lib`, `manifest.json` `shell_source`; Windows and Android unchanged.
+- `game/host.c`: `es_game_run` (library) or `main`; on a restart `restart_options` reads the options the menu can change from `launcher.json` over the command line and the environment. `crash.c` `es_crash_shutdown`, `hle_djmax.c` `es_hle_shutdown`. psprecomp: an adopted window gets the host's start mode, title and icon; the present thread frees its scratch copies when the window ends.
+- `scripts/check_scripts.sh`: `check_shell_restart` (same pid, 76/76/0, library unmapped, the saved option applied), `check_restart` runs with `ES_SHELL_RESTART=0`. `release_guard` knows the library's name.
 - the upscaler's corner box (`game/exit_dialog.c` `toast_alpha`) fades in over 0.25 s, holds 3 s and fades out over 0.5 s, once when a batch starts (again after a match) and once per "done" sequence; before, "Upgrading new textures" stayed until the batch ended or a match started. Each fade step is a new overlay generation; the hold is one, so it still costs nothing while it stands still.
 - Android: `texpack_auto` is on by default again (`TEXPACK_AUTO_DEFAULT` in `LauncherActivity.kt`; the in-game dialog drops its Android-only default, so its first value and "Restore defaults" follow `CONFIG_DEFAULTS`, on). The work still runs only after the game closes, in the foreground service.
 

@@ -104,6 +104,8 @@ def build_manifest() -> dict:
         # program that exercises it without needing the game.
         "selftest_sources": ["psprecomp/tests/test_raster.c"],
         "recompiler_sources": recompiler,
+        # Linux (round 66): the game is a library and this small program, which makes the window and loads it, is the executable
+        "shell_source": "shell/main.c",
         "defines": defs,
         "include_dirs": ["psprecomp/include"],
         "cflags": ["-O3", "-DNDEBUG", "-std=gnu11"],

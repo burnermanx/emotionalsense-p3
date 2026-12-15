@@ -53,6 +53,10 @@ EXTRA = {   # strings the locales have no key for: (en, pt-BR, es, ja, ko)
                    "パックはランチャーで再作成されます。", "팩은 런처에서 다시 만들어집니다."),
     "restore_q": ("Restore defaults?", "Restaurar os padrões?", "¿Restaurar los valores?",
                   "初期設定に戻しますか？", "기본값으로 되돌릴까요?"),
+    "apply_q": ("Restart to apply the changes?", "Reiniciar para aplicar as mudanças?", "¿Reiniciar para aplicar los cambios?",
+                "変更を反映するため再起動しますか？", "변경 사항을 적용하려면 다시 시작할까요?"),   # closing the menu with restart-only changes (round 66)
+    "btn_restart": ("RESTART", "REINICIAR", "REINICIAR", "再起動", "다시 시작"),
+    "btn_cancel": ("CANCEL", "CANCELAR", "CANCELAR", "キャンセル", "취소"),
     "native": ("Native", "Nativa", "Nativa", "ネイティブ", "네이티브"),
 }
 
@@ -188,7 +192,8 @@ def main():
     tabs = [sid(loc("options.tab." + name), "value") for name, _ in TABS]
     tabof = {k: (i, j) for i, (_, ks) in enumerate(TABS) for j, k in enumerate(ks)}
     kbtab, kbpos = tabof["keymap"]
-    extra = [sid(EXTRA["not_built"], "value"), sid(EXTRA["texpack_hint"], "note"), sid(EXTRA["model_hint"], "note"), sid(EXTRA["restore_q"], "label")]
+    extra = [sid(EXTRA["not_built"], "value"), sid(EXTRA["texpack_hint"], "note"), sid(EXTRA["model_hint"], "note"), sid(EXTRA["restore_q"], "label"),
+             sid(EXTRA["apply_q"], "label"), sid(EXTRA["btn_restart"], "value"), sid(EXTRA["btn_cancel"], "value")]
     acts = [sid(loc("keymap.action." + a), "label") for a in ACTIONS]
     rows = []
     for key, label, vals, live, andn, kind in OPTS:
@@ -255,6 +260,9 @@ def main():
 #define ES_OPT_TEXPACK_HINT %d
 #define ES_OPT_MODEL_HINT %d
 #define ES_OPT_RESTORE_Q %d
+#define ES_OPT_APPLY_Q %d       /* "Restart to apply the changes?" and its two buttons */
+#define ES_OPT_BTN_RESTART %d
+#define ES_OPT_BTN_CANCEL %d
 #define ES_OPT_K_VAL 0          /* es_opt_def.kind */
 #define ES_OPT_K_BOOL 1         /* a JSON boolean in launcher.json (values "true" and "false") */
 #define ES_OPT_K_LANG 2         /* the language: also changes the dialog's own */

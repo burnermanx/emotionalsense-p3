@@ -23,7 +23,7 @@ class Guard(unittest.TestCase):
         for n in ["gen/djmax_funcs_01.c", "x/djmax_0.c", "a/eboot.elf", "PSP_GAME/SYSDIR/EBOOT.BIN",
                   "game.iso", "ICON0.PNG", "PARAM.SFO", "DATA.TPA", "ms/PSP/SAVEDATA/x/SD.BIN",
                   "game/emotionalsense", "game/emotionalsense.exe", "game/EmotionalSense-P3-game",
-                  "game/EmotionalSense-P3-game.exe", "disc/PSP_GAME/x.txt",
+                  "game/EmotionalSense-P3-game.exe", "game/libEmotionalSense-P3-game.so", "disc/PSP_GAME/x.txt",
                   "module/readme", "prepared.json", "libpsprecomp.a",
                   "textures/00709e6ec5ad4aef.png", "tex_classes.txt", "a/tex_class_overrides.txt", "glyph_keys.txt", "editions/us100/disc_lba.txt", "textures/00709e6ec5ad4aef.estx", "x/texqueue/00709e6ec5ad4aef.png", "textures-dump/all/a.png", "textures-dump-jp/all/a.png",
                   "editions/jp/disc/x.txt", "PSP/GAME/ULJM05836/a.bin", "ULUS10538/x", "PSP/SAVEDATA/ULKS46236/x"]:

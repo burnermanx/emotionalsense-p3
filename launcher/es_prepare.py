@@ -389,8 +389,11 @@ class Preparer:
     def launcher_stamp(self) -> dict:
         m = self.kit.manifest
         # the wrapped functions decide how the C is emitted (allegrexrecomp --extern): a changed list regenerates it
-        return {"version_full": m["version_full"], "psprecomp": m["psprecomp_rev"],
-                "target": self.kit.target["name"], "wraps": self.extern_addrs()}
+        st = {"version_full": m["version_full"], "psprecomp": m["psprecomp_rev"],
+              "target": self.kit.target["name"], "wraps": self.extern_addrs()}
+        if self.kit.target.get("game_lib"):         # round 66: a game folder with the executable only (an older kit) is rebuilt
+            st["game_lib"] = self.kit.target["game_lib"]
+        return st
 
     def extern_addrs(self) -> list:
         """The guest functions the host wraps in this edition (hex addresses, from the kit manifest)."""
@@ -423,6 +426,8 @@ class Preparer:
             return False
         self._adopt_legacy()
         if st.get("launcher") != self.launcher_stamp() or not self.game_exe().exists():
+            return False
+        if self.kit.target.get("game_lib") and not (self.game_dir / self.kit.target["game_lib"]).exists():
             return False
         if iso is not None and st.get("iso", {}).get("size") != Path(iso).stat().st_size:
             return False

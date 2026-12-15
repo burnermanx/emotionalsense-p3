@@ -174,10 +174,12 @@ static int g_launcher_row;               /* two more rows at the end: "Restart t
 int es_exit_code;                        /* the process exit code the host leaves with (0, or ES_EXIT_OPEN_LAUNCHER) */
 #define ES_EXIT_OPEN_LAUNCHER 75         /* = launcher/es_main.py GAME_EXIT_OPEN_LAUNCHER */
 #define ES_EXIT_RESTART 76               /* = launcher/es_main.py GAME_EXIT_RESTART */
-static int g_restart;                    /* the confirmation box on screen is not the exit one (opened from the options): 1 "Restart the game?", 2 "Restore defaults?" */
+static int g_restart;                    /* the confirmation box on screen is not the exit one (opened from the options): 1 "Restart the game?", 2 "Restore defaults?", 3 "Restart to apply the changes?" */
+int es_shell_mode;                       /* host.c: the game runs in a shell that restarts it on the exit code 76 */
 static int g_vis[ES_OPT_N + 1], g_nvis;  /* the rows of the current tab: an option index, or -1 for "Keyboard" */
 static int g_tabs[ES_OPT_NTABS], g_ntabs, g_tab;   /* the tabs this build has rows for (Android has fewer options), the current one */
 static int g_val[ES_OPT_N];              /* current value index, -1 unknown */
+static int g_run[ES_OPT_N], g_run_init;  /* the values this run of the game started with (the first open of the menu) */
 static int g_pack;                       /* the AI texture pack is built (<root>/textures/.es-complete), read when the dialog opens */
 static int g_pack_msg;                   /* frames left of the "build it in the launcher" note after trying to turn the pack on */
 static const char *g_seed[ES_OPT_N];     /* what the host was started with, per option */
@@ -261,6 +263,7 @@ static void open_options(void) {
         if (i < 0) i = opt_find(o, g_seed[o]);
         g_val[o] = i < 0 ? opt_default(o) : i;     /* not told: the launcher's default (the first value, gen_opt_text.py) */
     }
+    if (!g_run_init) { memcpy(g_run, g_val, sizeof g_run); g_run_init = 1; }
     {   char marker[1200];
         snprintf(marker, sizeof marker, "%s/textures/.es-complete", g_root);     /* es_texpack.COMPLETE_MARKER */
         FILE *f = g_root[0] ? fopen(marker, "rb") : NULL;
@@ -308,6 +311,17 @@ static void opt_set(int o, int i) {
     if (d->kind == ES_OPT_K_LANG) g_lang = i == 0 ? pick_lang_from(0) : i - 1;         /* "auto" is the system's; the others are in LANGS order */
     psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live == 1 ? "live" : d->live == 2 ? "launcher only" : "after a restart",
             w == 0 ? "saved" : "not saved");
+}
+
+/* a restart-only option differs from what the game runs with, and something can restart it (the shell, or the launcher that waits) */
+static int restart_pending(void) {
+    if (!es_shell_mode && !g_launcher_row) return 0;
+    for (int o = 0; o < ES_OPT_N; o++) if (es_opt_defs[o].live == 0 && es_opt_defs[o].kind != ES_OPT_K_ACT && g_val[o] != g_run[o]) return 1;
+    return 0;
+}
+
+static void restart_undo(void) {
+    for (int o = 0; o < ES_OPT_N; o++) if (es_opt_defs[o].live == 0 && es_opt_defs[o].kind != ES_OPT_K_ACT && g_val[o] != g_run[o]) opt_set(o, g_run[o]);
 }
 
 static void opt_change(int row, int dir) {
@@ -493,6 +507,12 @@ uint32_t es_exit_filter(uint32_t btns) {
         }
         int close = (sel && !prev_select) || (cancel && !prev_cancel) || esc;
         prev_dir = dir; prev_select = sel; prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
+        if (close && restart_pending()) {      /* restart-only changes: restart now, or CANCEL puts them back */
+            g_restart = 3;
+            atomic_store(&g_opt_open, 0);
+            open_dialog();
+            return 0;
+        }
         if (close) {
             psp_log("options: dialog closed at vblank %llu\n", (unsigned long long)psp_display_vblanks());
             atomic_store(&g_opt_open, 0);
@@ -542,7 +562,7 @@ uint32_t es_exit_filter(uint32_t btns) {
     int cancel_edge = (cancel && !prev_cancel) || esc;
     prev_dir = dir; prev_confirm = confirm; prev_cancel = cancel != 0;
     if (confirm_edge && sel == 0) {
-        psp_log("exit: yes, closing the game%s\n", g_restart == 1 ? " to restart it (exit code 76)" : "");
+        psp_log("exit: yes, closing the game%s\n", g_restart == 1 || g_restart == 3 ? " to restart it (exit code 76)" : "");
         if (g_restart == 2) {                 /* restore: no exit, back to the options with the defaults shown */
             opt_restore();
             g_restart = 0;
@@ -550,7 +570,7 @@ uint32_t es_exit_filter(uint32_t btns) {
             atomic_store(&g_opt_open, 1);
             return 0;
         }
-        if (g_restart == 1) es_exit_code = ES_EXIT_RESTART;
+        if (g_restart == 1 || g_restart == 3) es_exit_code = ES_EXIT_RESTART;
         atomic_store(&g_open, 0);
         psp_window_request_close();
         return 0;
@@ -558,7 +578,11 @@ uint32_t es_exit_filter(uint32_t btns) {
     if ((confirm_edge && sel == 1) || cancel_edge) {
         psp_log("exit: dialog closed, staying\n");
         atomic_store(&g_open, 0);
-        if (g_restart) { g_restart = 0; atomic_store(&g_opt_open, 1); return 0; }   /* back to the options */
+        if (g_restart == 3 && !cancel_edge) {   /* CANCEL: the restart-only changes go back to what the game runs with */
+            restart_undo();
+            psp_log("options: restart-only changes undone, dialog closed\n");
+            g_restart = 0;
+        } else if (g_restart) { g_restart = 0; atomic_store(&g_opt_open, 1); return 0; }   /* back to the options */
         title_reads = 0;                      /* wait for a steady title again */
         hold_mask = (int)btns;
     }
@@ -1055,11 +1079,12 @@ int es_exit_overlay(uint32_t *px, int w, int h) {
             put(px, w, x, y, r, g, b, cover);
         }
     /* the question, white, in the upper part */
-    if (g_restart) draw_text(px, w, h, opt_text(g_restart == 2 ? ES_OPT_RESTORE_Q : ES_OPT_RESTART_Q), pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
+    if (g_restart) draw_text(px, w, h, opt_text(g_restart == 3 ? ES_OPT_APPLY_Q : g_restart == 2 ? ES_OPT_RESTORE_Q : ES_OPT_RESTART_Q), pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
     else draw_text(px, w, h, &tx[0], pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
     /* YES and NO: bars 90 x 25 units, 49 units either side of the centre */
     for (int k = 0; k < 2; k++) {
         const float cx = pcx + (k == 0 ? -49.0f : 49.0f) * S, cy = pcy - ph * 0.5f + 111.5f * S;
+        const es_exit_text *bt = g_restart == 3 ? opt_text(k == 0 ? ES_OPT_BTN_RESTART : ES_OPT_BTN_CANCEL) : &tx[1 + k];
         if (sel == k) {
             const float bw = 90.0f * S, bh = 25.0f * S;
             for (int y = (int)(cy - bh * 0.5f); y < (int)(cy + bh * 0.5f); y++)
@@ -1071,9 +1096,9 @@ int es_exit_overlay(uint32_t *px, int w, int h) {
                     float m = fade * fade * (3 - 2 * fade);
                     put(px, w, x, y, 255.0f - 145.0f * m - 60.0f * edge, 154.0f - 70.0f * m - 40.0f * edge, 0.0f, 1.0f);
                 }
-            draw_text(px, w, h, &tx[1 + k], cx, cy, s, 0xFFFFFF, 1.0f);
+            draw_text(px, w, h, bt, cx, cy, s, 0xFFFFFF, 1.0f);
         } else {
-            draw_text(px, w, h, &tx[1 + k], cx, cy, s, 0x808080, 1.0f);
+            draw_text(px, w, h, bt, cx, cy, s, 0x808080, 1.0f);
         }
     }
     return 1;

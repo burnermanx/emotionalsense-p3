@@ -4,7 +4,7 @@
 
 #define ES_OPT_LANGS 5
 #define ES_OPT_N 26
-#define ES_OPT_NSTR 117
+#define ES_OPT_NSTR 120
 #define ES_OPT_MAXV 10
 #define ES_OPT_TITLE 0       /* string ids */
 #define ES_OPT_NOTE 1
@@ -26,6 +26,9 @@
 #define ES_OPT_TEXPACK_HINT 22
 #define ES_OPT_MODEL_HINT 23
 #define ES_OPT_RESTORE_Q 24
+#define ES_OPT_APPLY_Q 25       /* "Restart to apply the changes?" and its two buttons */
+#define ES_OPT_BTN_RESTART 26
+#define ES_OPT_BTN_CANCEL 27
 #define ES_OPT_K_VAL 0          /* es_opt_def.kind */
 #define ES_OPT_K_BOOL 1         /* a JSON boolean in launcher.json (values "true" and "false") */
 #define ES_OPT_K_LANG 2         /* the language: also changes the dialog's own */
