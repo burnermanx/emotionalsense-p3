@@ -14,6 +14,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 ## [Unreleased]
 
 - **"Restart the game" no longer closes the window (Linux).** The menu's restart reloads the game in the same window, and the options you changed before it are the ones the new run uses. Closing the menu after changing an option that needs a restart now asks "Restart to apply the changes?": RESTART restarts at once, CANCEL (the default) puts the old values back.
+- **The launcher window is now titled just "EmotionalSense-P3"**, in every language.
 - **The save folder is now `ULKS46236`** (the game id, as on a PSP and in PPSSPP, the same on every system). The old `ULKS46236<>` folder is imported by itself, once.
 
 - **The texture upgrade box no longer stays on screen.** It fades in when the work starts, stays three seconds and fades out; the same when the new textures are ready.
