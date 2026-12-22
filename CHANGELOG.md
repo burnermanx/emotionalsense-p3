@@ -13,6 +13,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **New icon** on Windows, Linux and Android.
 - **Android: a new launcher and new touch controls.** The launcher was redrawn, and the on-screen controls now follow the key mode of the song. The classic pad is still there in the options.
 - **Android: the OK button on the result screen no longer covers your score.**
 - **New: audio and video offsets.** If the sound reaches you late, raise the audio offset and the notes wait for it; if your screen shows the picture late, raise the video offset and the notes are drawn earlier. Both are in the options menu (Audio tab), in the launcher and on Android, start at zero and also apply in Mission mode. The music itself never moves.
