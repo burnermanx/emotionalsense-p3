@@ -65,6 +65,7 @@ CONFIG_DEFAULTS = {
     "app_update_skipped": "",
     "app_update_shown": "",
     "update_notice": False,   # the one-time note that the 1.02 mix (<data>/update/) is gone and became the kr102 edition
+    "calib_prompted": False,  # the calibration was offered after a preparation (once; state, not an option)
 }
 
 REFRESH_VALUES = ("native", "auto", "60", "120")

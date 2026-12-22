@@ -84,6 +84,39 @@ class Tabs(unittest.TestCase):
         ui.key("ok", h)
         self.assertEqual((ui.screen, ui.tp_state, h.started), ("texpack", "working", 1))
 
+    def test_calibration_offer_after_a_preparation_only_once(self):
+        import es_main
+        ran = []
+        for pick, launched in ((0, [("--calibrate",)]), (1, [])):
+            ui, h = self.ui(), Host()
+            h.launch = ran.append
+            ui.calib_next = "play"                          # a preparation ended well
+            ui.after_offers("play")
+            self.assertEqual(ui.screen, "calib_prompt")
+            ran.clear()
+            ui.sel["calib_prompt"] = pick
+            ui.key("ok", h)
+            self.assertEqual((ui.screen, ran), ("play", launched))
+            self.assertTrue(es_main.load_config(ui.data)["calib_prompted"])
+            ui.calib_next = "play"                          # another preparation
+            ui.after_offers("play")
+            self.assertEqual(ui.screen, "play")
+
+    def test_calibration_offer_waits_for_the_texture_pack_and_needs_a_preparation(self):
+        for state in ("done", "failed"):
+            ui, h = self.ui(), Host()
+            ui.calib_next, ui.screen = "play", "invite"
+            ui.sel["invite"] = 0
+            ui.key("ok", h)                                 # build the pack now
+            self.assertEqual(ui.screen, "texpack")
+            ui.tp_state = state
+            ui.key("ok", h)
+            self.assertEqual((ui.screen, ui.calib_next), ("calib_prompt", "options"))
+        ui, h = self.ui(), Host()                           # no preparation (a failed one sets nothing): no offer
+        ui.screen, ui.sel["invite"] = "invite", 1
+        ui.key("ok", h)
+        self.assertEqual(ui.screen, "options")
+
     def test_cjk_wrap_keeps_latin_words_whole(self):
         es_i18n.set_language("ja")
         ui = es_gui.Ui(Path(tempfile.mkdtemp()), Path("/nonexistent-es-kit"))

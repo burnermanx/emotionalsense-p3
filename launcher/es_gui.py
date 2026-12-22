@@ -140,7 +140,7 @@ class Ui:
         self.rebuild: list = []          # editions to rebuild without an image (discover_sources)
         self.iso_edition = es_edition.DEFAULT      # set_iso: the edition of the chosen image
         self.screen = "setup"
-        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0, "appupdate": 0, "keymap": 0, "manage": 0}
+        self.sel = {"setup": 0, "play": 0, "options": 0, "loading": 0, "texpack": 0, "invite": 0, "calib_prompt": 0, "appupdate": 0, "keymap": 0, "manage": 0}
         self.km_capture = False             # keymap screen: the next key pressed is the answer
         self.tab = 0                        # options tab (index in OPTION_TABS)
         self.iso: Optional[Path] = None
@@ -157,6 +157,7 @@ class Ui:
         self.dirty = True
         self.cancel_flag = False
         self.tp_state = "confirm"           # texpack screen: confirm, working, done
+        self.calib_next: Optional[str] = None   # a preparation just ended: the screen that follows the calibration offer
         self.tp_text = ""
         self.au_later = False               # "Later": the notice is off until the next start
         self.tp_mode = "build"              # "build": the whole pack; "queue": only the textures the game queued
@@ -721,6 +722,22 @@ class Ui:
         self._items(img, [(t("invite.now"), True), (t("invite.later"), True)], self.sel["invite"], y0=392, step=52)
         self._footer(img)
 
+    def after_offers(self, screen: str) -> None:
+        """The texture offer is over: the calibration offer of a new preparation (once ever), else `screen`."""
+        if self.calib_next is not None and not self.cfg.get("calib_prompted"):
+            self.calib_next, self.sel["calib_prompt"] = screen, 0
+            self.goto("calib_prompt")
+        else:
+            self.calib_next = None
+            self.goto(screen)
+
+    def draw_calib_prompt(self, img):
+        self._title(img, "CALIBRATE", "AUDIO & ", "VIDEO", th.MAGENTA)
+        lines = [(ln, th.WHITE) for ln in self.wrap(t("calibprompt.body"), 19, 800)]
+        self._panel(img, 56, 168, 848, 24 + len(lines) * 28, lines)
+        self._items(img, [(t("calibprompt.now"), True), (t("calibprompt.later"), True)], self.sel["calib_prompt"], y0=392, step=52)
+        self._footer(img)
+
     def draw_texpack(self, img):
         self._title(img, "TEXTURES", "HI-RES ", "AI", th.MAGENTA)
         tp = self._tp()
@@ -848,7 +865,7 @@ class Ui:
                 if k == "back":
                     self.cancel_flag = True
             elif k in ("ok", "back"):
-                self.goto("options")
+                self.after_offers("options")
         elif s == "play":
             rows = [r for r, _ in self.play_items()]
             self.sel[s] = min(self.sel[s], len(rows) - 1)
@@ -927,7 +944,17 @@ class Ui:
                 host.start_texpack()
             elif k in ("ok", "back"):                # later: the Textures tab has the button
                 self.tab, self.sel["options"] = 1, 0
-                self.goto("options")
+                self.after_offers("options")
+        elif s == "calib_prompt":
+            if k in ("up", "down"):
+                self.sel[s] = 1 - self.sel[s]
+            elif k in ("ok", "back"):
+                screen, self.calib_next = self.calib_next or "play", None
+                self.cfg["calib_prompted"] = True           # now or later: not asked again
+                self.es_main.save_config(self.data, self.cfg)
+                self.goto(screen)
+                if k == "ok" and self.sel[s] == 0:
+                    host.launch(("--calibrate",))
         elif s == "options":
             if k in ("tab_prev", "tab_next"):
                 self.tab = (self.tab + (1 if k == "tab_next" else -1)) % len(OPTION_TABS)
@@ -1029,7 +1056,7 @@ class Ui:
         elif key == "renderer":
             c["renderer"] = cyc(RENDERERS, c["renderer"])
         elif key == "restore":
-            keep = {k: v for k, v in c.items() if k in ("language", "app_update_last", "app_update_info", "app_update_skipped", "app_update_shown")}
+            keep = {k: v for k, v in c.items() if k in ("language", "app_update_last", "app_update_info", "app_update_skipped", "app_update_shown", "calib_prompted")}
             c.update(self.es_main.CONFIG_DEFAULTS)
             c.update(keep)
             host.set_confirm(self.confirm_mode())
@@ -1419,7 +1446,11 @@ class App:
                     ui.tp_state, ui.tp_text = "failed", v
                 elif kind == "done":
                     ui.message = ""
-                    ui.goto("invite" if ui.invite_wanted() else "play")
+                    ui.calib_next = "play"
+                    if ui.invite_wanted():
+                        ui.goto("invite")
+                    else:
+                        ui.after_offers("play")
                     ui.finish_prepare()          # after goto, which clears the message
                 elif kind == "au_info":
                     last, cached, info = v
@@ -1676,7 +1707,7 @@ def shots(out: Path, data: Path, kit: Path, langs=None, confirm=None) -> None:
         ui.progress, ui.step = 0.42, "recomp"
         ui.message = ""
         sfx = '-' + confirm if confirm else ''
-        for name in ("setup", "loading", "play", "options", "texpack", "invite", "appupdate"):
+        for name in ("setup", "loading", "play", "options", "texpack", "invite", "calib_prompt", "appupdate"):
             ui.screen = name
             ui.prev_img = None
             if name == "options":
