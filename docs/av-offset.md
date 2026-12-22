@@ -4,7 +4,7 @@ Two calibration options in whole milliseconds, default 0 (the game's behaviour, 
 
 | Option | CLI | Environment | `launcher.json` | Range |
 |---|---|---|---|---|
-| Audio offset | `--audio-offset` | `EMOTIONALSENSE_AUDIO_OFFSET` | `audio_offset` | -200..300 |
+| Audio offset | `--audio-offset` | `EMOTIONALSENSE_AUDIO_OFFSET` | `audio_offset` | -200..500 |
 | Video offset | `--video-offset` | `EMOTIONALSENSE_VIDEO_OFFSET` | `video_offset` | -200..200 |
 
 An invalid value logs one line and is 0. Both also apply to MISSION (they compensate the device).

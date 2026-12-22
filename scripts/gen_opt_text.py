@@ -111,7 +111,7 @@ OPTS = [
     ("high_fps_effects", "options.high_fps_effects", [("on", loc("options.on")), ("off", loc("options.off"))], 0, 0, 0),
     ("vrr", "options.vrr", [("auto", loc("options.auto")), ("on", loc("options.on")), ("off", loc("options.off"))], 0, -1, 0),
     ("bga_smooth", "options.bga", [("0", loc("options.bga.0")), ("blend", loc("options.bga.blend"))], 0, 0, 0),
-    ("audio_offset", "options.audio_offset", (-200, 300, 5), 0, 0, K_NUM),
+    ("audio_offset", "options.audio_offset", (-200, 500, 5), 0, 0, K_NUM),
     ("video_offset", "options.video_offset", (-200, 200, 5), 0, 0, K_NUM),
     ("calibrate", "options.calibrate", [], 2, 0, K_ACT),
     ("audio_output", "options.audio_output", [(v, loc("options.audio_output." + v)) for v in ("stereo", "mono")], 0, 0, 0),

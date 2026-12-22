@@ -59,7 +59,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         /* the options stepped in ms: preference key to (default, range) */
         private val MS_OPTIONS = mapOf(
             "audio_latency_ms" to (70 to 0..500),   // 0 = Auto
-            "audio_offset" to (0 to -200..300),
+            "audio_offset" to (0 to -200..500),
             "video_offset" to (0 to -200..200),
         )
         private val CONFIRM_VALUES = listOf("auto", "cross", "circle")

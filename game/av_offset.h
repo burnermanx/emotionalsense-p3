@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #define ES_AUDIO_OFFSET_MIN (-200)
-#define ES_AUDIO_OFFSET_MAX 300
+#define ES_AUDIO_OFFSET_MAX 500
 #define ES_VIDEO_OFFSET_MIN (-200)
 #define ES_VIDEO_OFFSET_MAX 200
 

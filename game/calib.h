@@ -23,6 +23,8 @@ void es_calib_open(void);
 /* The pad as the game would see it, while the calibration is on; returns what the game sees. */
 uint32_t es_calib_filter(uint32_t btns, int esc, int on_title);
 void es_calib_tick(void);                  /* once a vblank */
-/* Frame `pos` of the music stream was just decoded into dst: the calibration's sound replaces it. */
-void es_calib_atrac(uint32_t pos, int frames, int channels, int16_t *dst);
+/* Frame `pos` of the music stream was just decoded into dst: the calibration's sound replaces it. `delay` is the ATRAC3+
+ * encoder delay in samples, which this port plays as part of the music (a PSP skips it): the calibration's sound has to sit
+ * just as late as the song's own, or the difference goes into the measured offset. */
+void es_calib_atrac(uint32_t pos, int frames, int channels, uint32_t delay, int16_t *dst);
 void es_calib_get_view(es_calib_view *v);

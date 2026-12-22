@@ -525,6 +525,7 @@ class Ui:
             ("renderer", t("options.renderer"), t("options.auto") if c["renderer"] == "auto" else c["renderer"]),
             ("app_update_check", t("options.app_update"), t("options." + str(c.get("app_update_check", "on")))),
             ("restore", t("options.restore"), ""),
+            ("calibrate", t("options.calibrate"), ""),
         ]
         rows.append(("texpack", t("options.texpack"), self.texpack_label()))
         rows.append(("texpack_model", t("options.texpack_model"), t("options.texpack_model." + es_texpack_model(c))))
@@ -689,6 +690,7 @@ class Ui:
                 else t("options.hint_high_fps") if key == "high_fps"
                 else t("options.hint_high_fps_effects") if key == "high_fps_effects"
                 else t("options.hint_vrr") if key == "vrr"
+                else t("options.hint_calibrate") if key == "calibrate"
                 else t("options.hint_audio_offset") if key == "audio_offset"
                 else t("options.hint_video_offset") if key == "video_offset"
                 else t("options.hint_texpack", size=self._tp().download_size_mb(es_texpack_model(self.cfg)),
@@ -939,7 +941,10 @@ class Ui:
             elif k == "down":
                 self.sel[s] = (self.sel[s] + 1) % len(rows)
             elif k in ("left", "right", "ok"):
-                self.change(rows[self.sel[s]][0], -1 if k == "left" else 1, host)
+                if rows[self.sel[s]][0] != "calibrate":
+                    self.change(rows[self.sel[s]][0], -1 if k == "left" else 1, host)
+                elif k == "ok":                  # the calibration is the game's own: it opens there on the title
+                    host.launch(("--calibrate",))
 
     def change(self, key: str, d: int, host):
         c = self.cfg
@@ -1372,7 +1377,7 @@ class App:
         if not self.ui.running:                # it did not start (not prepared after all): the launcher as before
             self.auto_started = False
 
-    def launch(self):
+    def launch(self, extra=()):
         ui = self.ui
         prep = ui.es_prepare.Preparer(ui.es_prepare.PrepareOptions(iso=Path("."), data_dir=ui.edata(), kit_dir=ui.kit,
                                                                      edition=ui.edition, root=ui.data))
@@ -1380,7 +1385,7 @@ class App:
             ui.message = t("main.game_missing")
             return
         ui.es_main.remember_edition(ui.data, ui.cfg, ui.edition)
-        cmd, env = ui.es_main.game_command(prep.game_exe(), ui.data, ui.cfg, edition=ui.edition)
+        cmd, env = ui.es_main.game_command(prep.game_exe(), ui.data, ui.cfg, extra, edition=ui.edition)
         env["EMOTIONALSENSE_LAUNCHER_BACK"] = "1"      # the game's options dialog offers "Restart the game" (76) and "Open the launcher" (75)
         self.crashes_before = set(ui.es_main.crash_reports(ui.data))
         self.game_started = time.time()
