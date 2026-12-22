@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 VALUES = {"fever": es_main.FEVER_VALUES, "score": es_main.SCORE_VALUES, "speed": es_main.SPEED_VALUES,
           "confirm": es_main.CONFIRM_VALUES, "refresh": es_main.REFRESH_VALUES,
           "button_style": es_main.BUTTON_STYLE_VALUES, "triggers_2t": es_main.TRIGGERS_2T_VALUES,
+          "audio_output": es_main.AUDIO_OUTPUT_VALUES, "audio_buf": es_main.AUDIO_BUF_VALUES,
           "start_mode": es_main.START_MODE_VALUES, "bga_smooth": es_main.BGA_VALUES,
           "present_filter": es_main.PRESENT_FILTER_VALUES, "aa": es_main.AA_VALUES, "tex_upscale": es_main.TEX_UPSCALE_VALUES, "high_fps": es_main.HIGH_FPS_MODES,
           "high_fps_effects": es_main.HIGH_FPS_VALUES, "texpack": ("off", "on"), "texpack_model": es_main.TEXPACK_MODEL_VALUES, "texpack_auto": es_main.APP_UPDATE_VALUES, "vrr": es_main.VRR_VALUES, "app_update_check": es_main.APP_UPDATE_VALUES,
@@ -35,7 +36,7 @@ class Manifest(unittest.TestCase):
             self.assertEqual((es_main.offset_value(key, hi), es_main.offset_value(key, hi + 1), es_main.offset_value(key, "x")), (hi, 0, 0))
 
     def test_button_style_and_triggers_are_settings(self):
-        for sid in ("button_style", "triggers_2t"):
+        for sid in ("button_style", "triggers_2t", "audio_output", "audio_buf"):
             self.assertIn(sid, self.by_id)
 
     def test_every_choice_is_a_value_the_launcher_accepts(self):

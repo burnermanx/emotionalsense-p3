@@ -97,6 +97,9 @@ OPTS = [
     ("bga_smooth", "options.bga", [("0", loc("options.bga.0")), ("blend", loc("options.bga.blend"))], 0, 0, 0),
     ("audio_offset", "options.audio_offset", (-200, 300, 5), 0, 0, K_NUM),
     ("video_offset", "options.video_offset", (-200, 200, 5), 0, 0, K_NUM),
+    ("audio_output", "options.audio_output", [(v, loc("options.audio_output." + v)) for v in ("stereo", "mono")], 0, 0, 0),
+    ("audio_buf", "options.audio_buf", [(v, loc("options.audio_buf." + v)) for v in ("auto", "low", "normal", "high")]
+     + [(v, lit(v + " ms")) for v in ("16", "24", "32", "40", "60")], 0, -1, 0),   # -1: the Android launcher's "Audio latency" rules there
     ("renderer", "options.renderer", [("auto", loc("options.auto")), ("vulkan", lit("Vulkan")), ("software", lit("Software"))], 0, 0, 0),
     ("refresh", "options.refresh", [(v, loc("options.refresh." + v)) for v in ("native", "auto", "60", "120")], 0, -1, 0),
     ("texpack", "options.texpack", [("off", loc("options.off")), ("on", loc("options.on"))], 0, -1, K_PACK),

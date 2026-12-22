@@ -58,6 +58,10 @@
     <string name="cb_subpixel">레인 서브픽셀</string>
     <string name="lbl_audio_offset">오디오 오프셋(ms): 소리가 늦으면 양수</string>
     <string name="lbl_video_offset">비디오 오프셋(ms): 양수는 노트를 더 일찍 표시</string>
+    <string name="row_audio_output">오디오 출력</string>
+    <string name="opt_stereo">스테레오</string>
+    <string name="opt_mono">모노</string>
+    <string name="hint_audio_output">모노는 두 채널을 섞습니다(스피커가 하나인 기기용). 헤드폰에도 적용됩니다.</string>
     <string name="lbl_latency">오디오 지연(ms)</string>
     <string name="btn_tex_build">팩 만들기</string>
     <string name="btn_tex_remove">팩 삭제</string>

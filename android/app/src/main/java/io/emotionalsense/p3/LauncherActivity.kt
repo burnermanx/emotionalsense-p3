@@ -48,6 +48,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
 
         private val RENDERER_VALUES = listOf("vulkan", "software")
         private val SCALE_VALUES = listOf("auto", "1", "2", "3", "4")
+        private val AUDIO_OUTPUT_VALUES = listOf("stereo", "mono")
         private val TEX_FILTER_VALUES = listOf("auto", "linear", "nearest")
         private val PRESENT_VALUES = listOf("sharp", "nearest", "linear")
         private val AA_VALUES = listOf("off", "ssaa2", "ssaa4")
@@ -57,7 +58,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         private val BGA_VALUES = listOf("0", "blend")
         /* the options stepped in ms: preference key to (default, range) */
         private val MS_OPTIONS = mapOf(
-            "audio_latency_ms" to (70 to 10..500),
+            "audio_latency_ms" to (70 to 0..500),   // 0 = Auto
             "audio_offset" to (0 to -200..300),
             "video_offset" to (0 to -200..200),
         )
@@ -178,11 +179,15 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                     appendLog(Txt.s(R.string.log_cancel_req))
                 },
                 onBack = { handleBack() },
-                onSelectTab = { idx -> optionsTab = idx.coerceIn(0, 4); syncUiState() },
+                onSelectTab = { idx -> optionsTab = idx.coerceIn(0, 5); syncUiState() },
                 onSetString = { k, v -> savePref { putString(k, v) }; syncUiState() },
                 onSetBool = { k, v -> savePref { putBoolean(k, v) }; syncUiState() },
                 onStepMs = { key, delta ->
-                    savePref { putInt(key, (msPref(key) + delta).coerceIn(MS_OPTIONS.getValue(key).second)) }
+                    val old = msPref(key)
+                    var new = (old + delta).coerceIn(MS_OPTIONS.getValue(key).second)
+                    // The latency goes Auto (0), 10, 15, ...: nothing between Auto and 10 ms.
+                    if (key == "audio_latency_ms" && new in 1..9) new = if (delta > 0) 10 else 0
+                    savePref { putInt(key, new) }
                     syncUiState()
                 },
                 onTexBuild = { onTexBuildClicked() },
@@ -198,14 +203,14 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 onTexInviteAccept = {
                     showTexInvite = false
                     screen = Screen.OPTIONS
-                    optionsTab = 1
+                    optionsTab = 2
                     syncUiState()
                     onTexBuildClicked()
                 },
                 onTexInviteLater = {
                     showTexInvite = false
                     screen = Screen.OPTIONS
-                    optionsTab = 1
+                    optionsTab = 2
                     syncUiState()
                 },
                 onAppUpdateAccept = { appUpdateInfo?.let { startAppUpdate(it) } },
@@ -415,10 +420,10 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) {
             when (ev.keyCode) {
                 KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_BUTTON_L1 -> if (screen == Screen.OPTIONS) {
-                    optionsTab = (optionsTab + 4) % 5; syncUiState(); return true
+                    optionsTab = (optionsTab + 5) % 6; syncUiState(); return true
                 }
                 KeyEvent.KEYCODE_E, KeyEvent.KEYCODE_BUTTON_R1 -> if (screen == Screen.OPTIONS) {
-                    optionsTab = (optionsTab + 1) % 5; syncUiState(); return true
+                    optionsTab = (optionsTab + 1) % 6; syncUiState(); return true
                 }
             }
         }
@@ -476,6 +481,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 "bga_smooth" to Pair("bga_smooth", BGA_VALUES),
                 "renderer" to Pair("renderer", RENDERER_VALUES),
                 "tex_upscale" to Pair("tex_upscale", TEX_UPSCALE_VALUES),
+                "audio_output" to Pair("audio_output", AUDIO_OUTPUT_VALUES),
                 "app_update_check" to Pair("app_update_check", APP_UPDATE_VALUES),
             )
             savePref {
@@ -592,6 +598,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             drawWarn = computeDrawWarn(scale, aa),
             audioDriver = prefs.getString("audio_driver", "auto") ?: "auto",
             audioLatencyMs = msPref("audio_latency_ms"),
+            audioOutput = prefs.getString("audio_output", "stereo") ?: "stereo",
             audioOffsetMs = msPref("audio_offset"),
             videoOffsetMs = msPref("video_offset"),
             texPackAvail = texAvail,
@@ -951,6 +958,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             putExtra(GameActivity.EXTRA_UNLOCK, prefs.getBoolean("unlock", true))
             putExtra(GameActivity.EXTRA_UNLOCK_ITEMS, prefs.getBoolean("unlock_items", true))
             putExtra(GameActivity.EXTRA_AUDIO_LATENCY_MS, msPref("audio_latency_ms"))
+            putExtra(GameActivity.EXTRA_AUDIO_OUTPUT, prefs.getString("audio_output", "stereo") ?: "stereo")
             putExtra(GameActivity.EXTRA_AUDIO_OFFSET, msPref("audio_offset"))
             putExtra(GameActivity.EXTRA_VIDEO_OFFSET, msPref("video_offset"))
             putExtra(GameActivity.EXTRA_TOUCH_MODE, prefs.getString("touch_mode", "auto") ?: "auto")

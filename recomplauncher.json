@@ -272,6 +272,31 @@
       "defaults": { "video_offset": "0" }
     },
     {
+      "id": "audio_output", "label": "Audio output", "group": "Audio",
+      "help": "Mono mixes both channels, for devices with a single speaker. It also applies to headphones.",
+      "choices": [
+        { "label": "Stereo", "set": { "audio_output": "\"stereo\"" } },
+        { "label": "Mono", "set": { "audio_output": "\"mono\"" } }
+      ],
+      "defaults": { "audio_output": "\"stereo\"" }
+    },
+    {
+      "id": "audio_buf", "label": "Audio buffer", "group": "Audio",
+      "help": "Lower responds faster; raise it if the sound crackles.",
+      "choices": [
+        { "label": "Auto", "set": { "audio_buf": "\"auto\"" } },
+        { "label": "Low", "set": { "audio_buf": "\"low\"" } },
+        { "label": "Normal", "set": { "audio_buf": "\"normal\"" } },
+        { "label": "High", "set": { "audio_buf": "\"high\"" } },
+        { "label": "16 ms", "set": { "audio_buf": "\"16\"" } },
+        { "label": "24 ms", "set": { "audio_buf": "\"24\"" } },
+        { "label": "32 ms", "set": { "audio_buf": "\"32\"" } },
+        { "label": "40 ms", "set": { "audio_buf": "\"40\"" } },
+        { "label": "60 ms", "set": { "audio_buf": "\"60\"" } }
+      ],
+      "defaults": { "audio_buf": "\"auto\"" }
+    },
+    {
       "id": "high_fps_effects", "label": "High frame rate: effects", "group": "Video",
       "help": "With High frame rate on: judgment, combo and other effects that grow, move or fade are drawn smoothly between frames too, about one frame (17 ms) late. The notes are not delayed.",
       "choices": [

@@ -161,7 +161,9 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.4.1-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_DATA` | data folder, like `--data` | |
 | `EMOTIONALSENSE_AUDIO_OFFSET`, `EMOTIONALSENSE_VIDEO_OFFSET` | like `--audio-offset` / `--video-offset` (ms) | see `docs/av-offset.md` |
 | `EMOTIONALSENSE_PACK_ORIGINAL` | uses the original `0x7F438` (no wrapper) | A/B escape hatch; breaks on leaving the pause |
-| `EMOTIONALSENSE_AUDIO_LATENCY_MS` | floor of the prefill target | default 40 ms |
+| `EMOTIONALSENSE_AUDIO_OUTPUT` | `stereo` (default) or `mono`, like `--audio-output` | mono is the final mix as (L+R)/2 on both channels, speaker and headphones alike |
+| `EMOTIONALSENSE_AUDIO_BUF_MS` | `auto` (default), `low`, `normal`, `high` or ms, like `--audio-buf` | device period and, without the next variable, the prefill floor; auto = 32 ms desktop, 40 ms Android |
+| `EMOTIONALSENSE_AUDIO_LATENCY_MS` | floor of the prefill target | unset: the value of `EMOTIONALSENSE_AUDIO_BUF_MS` (auto: 32 ms desktop, 40 ms Android) |
 | `EMOTIONALSENSE_PERF=1` (or `--verbose`) | the performance log: one line per second to stderr (logcat, tag `EmotionalSense`, on Android) and to `<data>/logs/perf.log` | see "Performance log" below |
 | `EMOTIONALSENSE_MIN_DELAY_US=<us>` | experimental, off: a guest `sceKernelDelayThread` shorter than this really lasts this long (up to 5000) | fewer host wakeups; see "Performance log" |
 | `EMOTIONALSENSE_HOST_TICK_US=<us>` | experimental, off: how long the host's main loop (the speed, buttons, fever and score hooks) really waits between ticks (400 to 5000, default 400) | same |
