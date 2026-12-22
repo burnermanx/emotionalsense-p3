@@ -1416,6 +1416,17 @@ static void hle_UmdCheckMedium(void) {
     psp_ret(1u);
 }
 
+/* The game pans with a negative SAS volume on one side, which inverts that channel's phase: on a mono speaker (L+R)
+ * the voice cancels itself. Same magnitude, no inversion, then the toolkit's handler. */
+static psp_hle_fn g_sas_set_volume;
+static void hle_SasSetVolume(void) {
+    for (int reg = PSP_REG_A2; reg <= PSP_REG_A3; reg++) {
+        int32_t v = (int32_t)psp_cpu.r[reg];
+        if (v < 0) psp_cpu.r[reg] = v == INT32_MIN ? (uint32_t)INT32_MAX : (uint32_t)-v;
+    }
+    g_sas_set_volume();
+}
+
 void djmax_hle_register(void) {
     /* SysMemUserForUser */
     psp_hle_register(0x1B4217BC, "SysMemUserForUser", "sceKernelSetCompiledSdkVersion603_605", hle_ok);
@@ -1475,6 +1486,11 @@ void djmax_hle_register(void) {
 
     /* sceSasCore */
     psp_hle_register_unnamed(0xE175EF66, "sceSasCore", hle_ok);
+    {   /* a second registration (the shell's restart) must not wrap the wrapper */
+        psp_hle_fn prev = psp_hle_get(0x440CA7D8u);
+        if (prev && prev != hle_SasSetVolume) g_sas_set_volume = prev;
+        if (g_sas_set_volume) psp_hle_register(0x440CA7D8u, "sceSasCore", "__sceSasSetVolume", hle_SasSetVolume);
+    }
 
     /* sceAtrac3plus */
     psp_hle_register(0x7A20E7AF, "sceAtrac3plus", "sceAtracSetDataAndGetID",          hle_AtracSetDataAndGetID);
