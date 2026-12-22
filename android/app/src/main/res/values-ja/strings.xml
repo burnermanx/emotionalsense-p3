@@ -56,6 +56,8 @@
     <string name="row_high_fps_fx">高フレームレート：エフェクト（判定とコンボ、1フレーム遅れ）</string>
     <string name="row_bga">BGAのなめらか化</string>
     <string name="cb_subpixel">レーンのサブピクセル</string>
+    <string name="lbl_audio_offset">音声オフセット（ms）：音が遅い場合はプラス</string>
+    <string name="lbl_video_offset">映像オフセット（ms）：プラスでノーツを早く描画</string>
     <string name="lbl_latency">オーディオ遅延（ms）</string>
     <string name="btn_tex_build">パックを作成</string>
     <string name="btn_tex_remove">パックを削除</string>

@@ -111,7 +111,7 @@ def draw_psp_symbol(d, act: str, x: int, y: int, s: int, col) -> None:
 # The option tabs (round 41e): name, rows. LB/RB and LT/RT (pad), Q/E or Ctrl+Tab (keyboard) switch.
 OPTION_TABS = (
     ("video", ("scale", "present_filter", "aa", "start_mode", "refresh", "vrr", "high_fps", "high_fps_effects",
-               "bga_smooth", "renderer")),
+               "bga_smooth", "renderer", "audio_offset", "video_offset")),
     ("textures", ("texpack", "texpack_model", "texpack_auto", "tex_upscale")),
     ("controls", ("confirm", "button_style", "triggers_2t", "keymap", "key_trim")),
     ("rules", ("speed", "score", "fever", "unlock", "unlock_items")),
@@ -487,6 +487,10 @@ class Ui:
         every = {r[0]: r for r in self.all_option_rows()}
         return [every[k] for k in keys]
 
+    def offset_label(self, key: str) -> str:
+        n = self.es_main.offset_value(key, self.cfg.get(key, 0))
+        return f"{n:+d} ms" if n else "0 ms"
+
     def all_option_rows(self):
         c = self.cfg
         on = lambda v: t("options.on") if v else t("options.off")  # noqa: E731
@@ -499,6 +503,8 @@ class Ui:
             ("tex_upscale", t("options.tex_upscale"), t("options.tex_upscale." + str(c.get("tex_upscale", "off")))),
             ("high_fps", t("options.high_fps"), t("options." + str(c.get("high_fps", "auto")))),
             ("high_fps_effects", t("options.high_fps_effects"), on(c.get("high_fps_effects", "on") == "on")),
+            ("audio_offset", t("options.audio_offset"), self.offset_label("audio_offset")),
+            ("video_offset", t("options.video_offset"), self.offset_label("video_offset")),
             ("vrr", t("options.vrr"), t("options." + str(c.get("vrr", "auto")))),
             ("unlock", t("options.unlock"), on(c["unlock"])),
             ("unlock_items", t("options.items"), on(c["unlock_items"])),
@@ -669,6 +675,8 @@ class Ui:
                 else t("options.hint_high_fps") if key == "high_fps"
                 else t("options.hint_high_fps_effects") if key == "high_fps_effects"
                 else t("options.hint_vrr") if key == "vrr"
+                else t("options.hint_audio_offset") if key == "audio_offset"
+                else t("options.hint_video_offset") if key == "video_offset"
                 else t("options.hint_texpack", size=self._tp().download_size_mb(es_texpack_model(self.cfg)),
                        minutes=self._tp().estimate_minutes(es_texpack_model(self.cfg))) if key == "texpack"
                 else t("options.hint_texpack_model") if key == "texpack_model"
@@ -931,6 +939,9 @@ class Ui:
             c["scale"] = cyc(SCALES, str(c["scale"]))
         elif key in ("unlock", "unlock_items"):
             c[key] = not c[key]
+        elif key in ("audio_offset", "video_offset"):
+            lo, hi = self.es_main.OFFSET_RANGES[key]
+            c[key] = max(lo, min(hi, self.es_main.offset_value(key, c.get(key, 0)) + 5 * d))
         elif key == "key_trim":
             c["key_trim"] = cyc(KEY_TRIMS, str(c["key_trim"]))
         elif key == "keymap":

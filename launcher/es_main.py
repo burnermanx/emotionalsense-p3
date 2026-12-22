@@ -35,6 +35,8 @@ CONFIG_DEFAULTS = {
     "aa": "off",              # anti-aliasing: off, ssaa2, ssaa4
     "high_fps": "auto",       # frames between the guest's 59.94 Hz ones, at the screen rate: auto (on for a fixed refresh screen above 62 Hz), off, on
     "high_fps_effects": "on", # with high_fps: the HUD effects (judgment, combo) drawn between two frames, one frame late: on, off
+    "audio_offset": 0,        # ms, -200..300: positive delays notes and judgment against the music (docs/av-offset.md)
+    "video_offset": 0,        # ms, -200..200: positive draws the notes earlier
     "vrr": "auto",            # variable refresh rate (FreeSync, G-Sync): auto (detected where the system says), on, off
     "unlock": True,
     "unlock_items": True,
@@ -77,6 +79,19 @@ AA_VALUES = ("off", "ssaa2", "ssaa4")
 TEX_UPSCALE_VALUES = ("off", "lanczos")
 TEXPACK_MODEL_VALUES = ("avideo4", "dat2")
 HIGH_FPS_VALUES = ("off", "on")
+OFFSET_RANGES = {"audio_offset": (-200, 300), "video_offset": (-200, 200)}
+
+
+def offset_value(key: str, v) -> int:
+    """A whole number of ms within the key's range, else 0 (game/av_offset.c does the same)."""
+    lo, hi = OFFSET_RANGES[key]
+    try:
+        n = int(str(v).strip())
+    except ValueError:
+        return 0
+    return n if lo <= n <= hi else 0
+
+
 HIGH_FPS_MODES = ("auto", "off", "on")
 VRR_VALUES = ("auto", "on", "off")
 
@@ -348,6 +363,10 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
     argv += ["--high-fps-effects", hfe if hfe in HIGH_FPS_VALUES else "on"]
     vrr = str(cfg.get("vrr", "auto"))
     argv += ["--vrr", vrr if vrr in VRR_VALUES else "auto"]
+    for key in OFFSET_RANGES:
+        n = offset_value(key, cfg.get(key, 0))
+        if n:                        # 0 is the game's default: an EMOTIONALSENSE_*_OFFSET variable still applies
+            argv += ["--" + key.replace("_", "-"), str(n)]
     if cfg.get("renderer", "auto") != "auto":
         argv += ["--renderer", cfg["renderer"]]
     mode = resolve_confirm(confirm or cfg.get("confirm", "auto"), es_i18n.language())

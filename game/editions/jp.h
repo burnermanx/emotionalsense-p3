@@ -32,6 +32,15 @@
 #define ES_FN_EFFECT_STEP    0005A8C0  /* effector menu: index of the new speed [JP: match from us200: unique] */
 #define ES_FN_GET_SCORE      00055E08  /* getScore(db, style, song, difficulty) [JP: match from us200: context, 1.0] */
 #define ES_FN_SET_NUMBER     0004276C  /* setNumber(obj, value, digits, slot, ...) [JP: match from us200: unique] */
+#define ES_FN_SCORE_DRAW     00020EF4   /* draw of the score player's notes and bar lines [match from kr100: unique] */
+
+/* ---- the score player (the judge object): audio/video offsets ---- */
+#define ES_RA_SOUND_RESUME   0x00078168u  /* return address of the resume's call to SOUND_START_A [match from kr100: unique, call context ok] */
+#define ES_SCORE_OFF_ACCUM   16u          /* double: clock ms not yet turned into ticks */
+#define ES_SCORE_OFF_TICK_MS 24u          /* double: ms of one tick */
+#define ES_SCORE_OFF_ELAPSED 40u          /* double: tick with its fraction, where the notes are drawn */
+#define ES_SCORE_OFF_TICK    48u          /* u32: current tick */
+#define ES_LANE_OFF_ELAPSED  0x1920u      /* lane: its copy of the elapsed ticks (bar lines) */
 
 /* ---- globals (.data/.bss) ---- */
 #define ES_SONG_TABLE        0x00132AD0u  /* 100 songs x 5 styles x 3 levels x 10 bytes [JP: match from us200: unique] */

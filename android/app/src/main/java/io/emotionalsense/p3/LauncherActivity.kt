@@ -55,6 +55,12 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         private val HIGH_FPS_VALUES = listOf("auto", "off", "on")
         private val HIGH_FPS_FX_VALUES = listOf("on", "off")
         private val BGA_VALUES = listOf("0", "blend")
+        /* the options stepped in ms: preference key to (default, range) */
+        private val MS_OPTIONS = mapOf(
+            "audio_latency_ms" to (70 to 10..500),
+            "audio_offset" to (0 to -200..300),
+            "video_offset" to (0 to -200..200),
+        )
         private val CONFIRM_VALUES = listOf("auto", "cross", "circle")
         private val RESPECT_ORIG_VALUES = listOf("respect", "original")
         private val BUTTONS_VALUES = listOf("auto", "playstation", "xbox", "steamdeck", "switch")
@@ -175,9 +181,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 onSelectTab = { idx -> optionsTab = idx.coerceIn(0, 4); syncUiState() },
                 onSetString = { k, v -> savePref { putString(k, v) }; syncUiState() },
                 onSetBool = { k, v -> savePref { putBoolean(k, v) }; syncUiState() },
-                onStepLatency = { delta ->
-                    val cur = prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500)
-                    savePref { putInt("audio_latency_ms", (cur + delta).coerceIn(10, 500)) }
+                onStepMs = { key, delta ->
+                    savePref { putInt(key, (msPref(key) + delta).coerceIn(MS_OPTIONS.getValue(key).second)) }
                     syncUiState()
                 },
                 onTexBuild = { onTexBuildClicked() },
@@ -446,6 +451,11 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         syncUiState()
     }
 
+    private fun msPref(key: String): Int {
+        val (def, range) = MS_OPTIONS.getValue(key)
+        return getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getInt(key, def).coerceIn(range)
+    }
+
     private fun applyGameOptionChanges() {
         val f = File(filesDir, "launcher.json")
         if (!f.isFile) return
@@ -478,6 +488,9 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 }
                 j.optString("texpack_auto", "").let {
                     if (it == "on" || it == "off") putBoolean("texpack_auto", it == "on")
+                }
+                for (k in listOf("audio_offset", "video_offset")) {
+                    j.optString(k, "").toIntOrNull()?.takeIf { it in MS_OPTIONS.getValue(k).second }?.let { putInt(k, it) }
                 }
                 if (j.has("keymap")) putString("keymap", Keymap.normalize(j.optString("keymap", "")))
             }
@@ -578,7 +591,9 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             subpixel = prefs.getBoolean("subpixel", true),
             drawWarn = computeDrawWarn(scale, aa),
             audioDriver = prefs.getString("audio_driver", "auto") ?: "auto",
-            audioLatencyMs = prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500),
+            audioLatencyMs = msPref("audio_latency_ms"),
+            audioOffsetMs = msPref("audio_offset"),
+            videoOffsetMs = msPref("video_offset"),
             texPackAvail = texAvail,
             texPackBuilt = texBuilt,
             texPackCount = if (texBuilt) TexPack.packCount(this) else 0,
@@ -935,7 +950,9 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             putExtra(GameActivity.EXTRA_KEYMAP, Keymap.normalize(prefs.getString("keymap", "")))
             putExtra(GameActivity.EXTRA_UNLOCK, prefs.getBoolean("unlock", true))
             putExtra(GameActivity.EXTRA_UNLOCK_ITEMS, prefs.getBoolean("unlock_items", true))
-            putExtra(GameActivity.EXTRA_AUDIO_LATENCY_MS, prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500))
+            putExtra(GameActivity.EXTRA_AUDIO_LATENCY_MS, msPref("audio_latency_ms"))
+            putExtra(GameActivity.EXTRA_AUDIO_OFFSET, msPref("audio_offset"))
+            putExtra(GameActivity.EXTRA_VIDEO_OFFSET, msPref("video_offset"))
             putExtra(GameActivity.EXTRA_TOUCH_MODE, prefs.getString("touch_mode", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_TOUCH_LAYOUT, prefs.getString("touch_layout", "adaptive") ?: "adaptive")
             putExtra(GameActivity.EXTRA_TOUCH_HAPTICS, prefs.getString("touch_haptics", "medium") ?: "medium")

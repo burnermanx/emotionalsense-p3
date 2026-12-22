@@ -101,6 +101,8 @@ data class P3UiState(
     // Audio
     val audioDriver: String,
     val audioLatencyMs: Int,
+    val audioOffsetMs: Int,
+    val videoOffsetMs: Int,
     // Textures
     val texPackAvail: Boolean,
     val texPackBuilt: Boolean,
@@ -157,7 +159,7 @@ fun P3LauncherScreen(
     onSelectTab: (Int) -> Unit,
     onSetString: (String, String) -> Unit,
     onSetBool: (String, Boolean) -> Unit,
-    onStepLatency: (Int) -> Unit,
+    onStepMs: (String, Int) -> Unit,
     onTexBuild: () -> Unit,
     onTexRemove: () -> Unit,
     onOpenKeymap: () -> Unit,
@@ -319,7 +321,7 @@ fun P3LauncherScreen(
                             onSelectTab = onSelectTab,
                             onSetString = onSetString,
                             onSetBool = onSetBool,
-                            onStepLatency = onStepLatency,
+                            onStepMs = onStepMs,
                             onTexBuild = onTexBuild,
                             onTexRemove = onTexRemove,
                             onOpenKeymap = onOpenKeymap,
@@ -844,7 +846,7 @@ private fun OptionsScreen(
     onSelectTab: (Int) -> Unit,
     onSetString: (String, String) -> Unit,
     onSetBool: (String, Boolean) -> Unit,
-    onStepLatency: (Int) -> Unit,
+    onStepMs: (String, Int) -> Unit,
     onTexBuild: () -> Unit,
     onTexRemove: () -> Unit,
     onOpenKeymap: () -> Unit,
@@ -965,7 +967,13 @@ private fun OptionsScreen(
                         ) { onSetString("audio_driver", it) }
                     }
                     item {
-                        LatencyStepperCard(Txt.s(R.string.lbl_latency), state.audioLatencyMs, onStepLatency)
+                        MsStepperCard(Txt.s(R.string.lbl_latency), state.audioLatencyMs) { onStepMs("audio_latency_ms", it) }
+                    }
+                    item {
+                        MsStepperCard(Txt.s(R.string.lbl_audio_offset), state.audioOffsetMs) { onStepMs("audio_offset", it) }
+                    }
+                    item {
+                        MsStepperCard(Txt.s(R.string.lbl_video_offset), state.videoOffsetMs) { onStepMs("video_offset", it) }
                     }
                 }
                 1 -> { // Textures + AI Pack
@@ -1243,7 +1251,7 @@ private fun OptionStepperCard(
 }
 
 @Composable
-private fun LatencyStepperCard(title: String, latencyMs: Int, onStep: (Int) -> Unit) {
+private fun MsStepperCard(title: String, ms: Int, onStep: (Int) -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = P3Colors.SurfaceFrosted,
@@ -1261,7 +1269,7 @@ private fun LatencyStepperCard(title: String, latencyMs: Int, onStep: (Int) -> U
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                 ) {
                     Text(
-                        text = "$latencyMs ms", // i18n-ok
+                        text = "$ms ms", // i18n-ok
                         color = P3Colors.TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,

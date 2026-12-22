@@ -80,7 +80,7 @@ class Edition(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
         import make_manifest
         ed = make_manifest.build_manifest()["editions"]
-        self.assertEqual(len(ed["kr100"]["wrap"]), 18)
+        self.assertEqual(len(ed["kr100"]["wrap"]), 19)
         for key, e in es_edition.EDITIONS.items():     # the supported editions have a table the kit can build
             if e.supported:
                 self.assertIn(key, ed)

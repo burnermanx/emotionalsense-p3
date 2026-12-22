@@ -17,6 +17,7 @@
  * Controls are listed in psprecomp/window.h; Alt+Enter toggles borderless full
  * screen, F11 full screen at the chosen rate. */
 
+#include "av_offset.h"
 #include "edition.h"
 #include <psprecomp/cpu.h>
 #include "psprecomp/log.h"
@@ -572,7 +573,8 @@ static const char *json_opt(const char *root, const char *key, char slot[][96], 
 static void restart_options(const char *root, const char **fever, const char **score_mode, const char **speed_mode, const char **buttons_mode,
                             const char **trig_mode, const char **keymap, const char **confirm, const char **fullscreen, const char **renderer,
                             const char **scale_str, int *internal_scale, int *native, const char **present_filter, const char **aa_opt,
-                            const char **high_fps, const char **hf_effects, const char **vrr_opt, const char **tex_upscale, int *unlock) {
+                            const char **high_fps, const char **hf_effects, const char **vrr_opt, const char **tex_upscale, int *unlock,
+                            const char **audio_offset, const char **video_offset) {
     static char slot[32][96];
     int n = 0;
     const char *v;
@@ -593,6 +595,8 @@ static void restart_options(const char *root, const char **fever, const char **s
     if ((v = json_opt(root, "vrr", slot, &n))) *vrr_opt = v;
     if ((v = json_opt(root, "tex_upscale", slot, &n))) *tex_upscale = v;
     if ((v = json_opt(root, "unlock", slot, &n))) *unlock = strcmp(v, "false") != 0;
+    if ((v = json_opt(root, "audio_offset", slot, &n))) *audio_offset = v;
+    if ((v = json_opt(root, "video_offset", slot, &n))) *video_offset = v;
     /* what the launcher passes in the environment */
     if ((v = json_opt(root, "unlock_items", slot, &n))) setenv("EMOTIONALSENSE_UNLOCK_ITEMS", strcmp(v, "false") ? "1" : "0", 1);
     if ((v = json_opt(root, "bga_smooth", slot, &n))) setenv("EMOTIONALSENSE_BGA_SMOOTH", !strcmp(v, "blend") ? "blend" : "0", 1);
@@ -663,6 +667,9 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     /* EMOTIONALSENSE_KEYMAP / --keymap "cross=z,circle=x": the keyboard keys that differ from the default (docs/buttons.md). */
     const char *keymap = getenv("EMOTIONALSENSE_KEYMAP");
     const char *confirm = getenv("EMOTIONALSENSE_CONFIRM");   /* NULL/""/"auto" -> follow the system language */
+    /* EMOTIONALSENSE_AUDIO_OFFSET / --audio-offset and _VIDEO_OFFSET / --video-offset, in ms (docs/av-offset.md). */
+    const char *audio_offset = getenv("EMOTIONALSENSE_AUDIO_OFFSET");
+    const char *video_offset = getenv("EMOTIONALSENSE_VIDEO_OFFSET");
     setvbuf(stdout, NULL, _IOLBF, 0);    /* keep log order intact if the game traps */
     const char *edition = ES_EDITION_KEY; /* --edition <key>: which edition's folder (the host is built for one: ES_EDITION_KEY) */
     const char *compress_dir = NULL;     /* --compress-textures <dir>: PNG pack files to BC7 .estx, then exit (round 41g) */
@@ -696,6 +703,8 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         else if (!strcmp(argv[i], "--buttons") && i + 1 < argc)  buttons_mode = argv[++i];
         else if (!strcmp(argv[i], "--triggers-2t") && i + 1 < argc) trig_mode = argv[++i];
         else if (!strcmp(argv[i], "--keymap") && i + 1 < argc) keymap = argv[++i];
+        else if (!strcmp(argv[i], "--audio-offset") && i + 1 < argc) audio_offset = argv[++i];
+        else if (!strcmp(argv[i], "--video-offset") && i + 1 < argc) video_offset = argv[++i];
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) { psp_log_enable(1); verbose_flag = 1; }
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
             printf("EmotionalSense-P3-game %s (psprecomp %s)\n",
@@ -703,14 +712,14 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--audio-offset -200..300] [--video-offset -200..200] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
 #ifdef ES_SHELL_LIB
     if (shell && shell->restarted)
         restart_options(data, &fever, &score_mode, &speed_mode, &buttons_mode, &trig_mode, &keymap, &confirm, &fullscreen, &renderer, &scale_str,
-                        &internal_scale, &native, &present_filter, &aa_opt, &high_fps, &hf_effects, &vrr_opt, &tex_upscale, &unlock);
+                        &internal_scale, &native, &present_filter, &aa_opt, &high_fps, &hf_effects, &vrr_opt, &tex_upscale, &unlock, &audio_offset, &video_offset);
 #endif
     if (target_fps >= 0) {
         psp_threadman_set_fps_limit(target_fps);
@@ -724,6 +733,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         printf("compressed %d, failed %d\n", n, failed);
         return n < 0 || failed ? 1 : 0;
     }
+    es_av_offset_set(audio_offset, video_offset);
     djmax_fever_respect = 1;                      /* the default */
     if (fever && *fever) {
         if (!strcmp(fever, "original")) djmax_fever_respect = 0;
@@ -771,6 +781,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         es_opt_seed("scale", scale_str); es_opt_seed("present_filter", present_filter); es_opt_seed("aa", aa_opt);
         es_opt_seed("high_fps", high_fps); es_opt_seed("high_fps_effects", hf_effects); es_opt_seed("vrr", vrr_opt);
         es_opt_seed("renderer", renderer);
+        es_opt_seed("audio_offset", audio_offset); es_opt_seed("video_offset", video_offset);
         es_opt_seed("bga_smooth", getenv("EMOTIONALSENSE_BGA_SMOOTH"));
         es_opt_seed("tex_upscale", tex_upscale); es_opt_seed("key_trim", getenv("EMOTIONALSENSE_KEY_TRIM"));
         es_opt_seed("refresh", getenv("EMOTIONALSENSE_REFRESH")); es_opt_seed("texpack_auto", getenv("EMOTIONALSENSE_TEXPACK_AUTO"));

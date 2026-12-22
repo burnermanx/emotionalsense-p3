@@ -56,6 +56,8 @@
     <string name="row_high_fps_fx">Taxa de quadros alta: efeitos (julgamento e combo, 1 quadro de atraso)</string>
     <string name="row_bga">Suavização de BGA</string>
     <string name="cb_subpixel">Subpixel das lanes</string>
+    <string name="lbl_audio_offset">Offset de áudio (ms): positivo se o som atrasa</string>
+    <string name="lbl_video_offset">Offset de vídeo (ms): positivo desenha as notas mais cedo</string>
     <string name="lbl_latency">Latência de áudio (ms)</string>
     <string name="btn_tex_build">Montar pacote</string>
     <string name="btn_tex_remove">Remover pacote</string>

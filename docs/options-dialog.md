@@ -83,6 +83,7 @@ strings are in `gen_opt_text.py` (`not_built`, `texpack_hint`, `model_hint`, `re
 
 | key | tab | kind | when it applies | Android |
 |---|---|---|---|---|
+| `audio_offset`, `video_offset` | Video | number (-200..300 and -200..200 ms, steps of 5 in the menu; launcher.json holds a JSON number) | after a restart | yes |
 | `refresh`, `texpack_auto`, `tex_upscale`, `key_trim`, `unlock`, `unlock_items` | Video, Textures, Controls, Rules | value (`unlock*`: JSON boolean) | after a restart (the host reads them at start) | `tex_upscale`, `texpack_auto`, `unlock*`; no `refresh`, `key_trim` |
 | `texpack` | Textures | on/off, only with `<root>/textures/.es-complete`; otherwise "Not built" and the note "The pack is built in the launcher" | after a restart | not there |
 | `texpack_model` | Textures | value; the footer says the pack is rebuilt in the launcher (nothing is built in the game) | the launcher | not there |

@@ -57,6 +57,8 @@
     <string name="row_high_fps_fx">High frame rate: effects (judgment and combo, 1 frame late)</string>
     <string name="row_bga">BGA smoothing</string>
     <string name="cb_subpixel">Lane subpixel</string>
+    <string name="lbl_audio_offset">Audio offset (ms): positive if sound arrives late</string>
+    <string name="lbl_video_offset">Video offset (ms): positive draws notes earlier</string>
     <string name="lbl_latency">Audio latency (ms)</string>
     <string name="btn_tex_build">Build pack</string>
     <string name="btn_tex_remove">Remove pack</string>

@@ -49,6 +49,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_UNLOCK = "unlock"
         const val EXTRA_UNLOCK_ITEMS = "unlock_items"
         const val EXTRA_AUDIO_LATENCY_MS = "audio_latency_ms"
+        const val EXTRA_AUDIO_OFFSET = "audio_offset"
+        const val EXTRA_VIDEO_OFFSET = "video_offset"
         const val EXTRA_VERBOSE = "verbose"
         const val EXTRA_PERF = "perf"
         const val EXTRA_AUDIO_DRIVER = "audio_driver"
@@ -568,6 +570,10 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "--buttons", buttons,
             "--triggers-2t", triggers2t
         )
+        for ((extra, arg) in listOf(EXTRA_AUDIO_OFFSET to "--audio-offset", EXTRA_VIDEO_OFFSET to "--video-offset")) {
+            val ms = intent?.getIntExtra(extra, 0) ?: 0
+            if (ms != 0) { args.add(arg); args.add(ms.toString()) }
+        }
         Keymap.normalize(intent?.getStringExtra(EXTRA_KEYMAP)).takeIf { it.isNotEmpty() }?.let {
             args.add("--keymap"); args.add(it)
         }
