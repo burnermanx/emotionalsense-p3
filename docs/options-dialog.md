@@ -77,7 +77,7 @@ of the three tabs and reads `launcher.json`.
 
 ## Parity with the launcher (round 65)
 
-Every key of `OPTION_TABS` has a row in the dialog, on its tab and in its place (the five tabs now all have rows on PC). Test:
+Every key of `OPTION_TABS` has a row in the dialog, on its tab and in its place (every tab has rows on PC). Test:
 `launcher/tests/test_options_parity.py`; route: `check_scripts.sh` `check_options_parity`. Words are the launcher's locale keys; the only new
 strings are in `gen_opt_text.py` (`not_built`, `texpack_hint`, `model_hint`, `restore_q`).
 
