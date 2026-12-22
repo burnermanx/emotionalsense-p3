@@ -628,17 +628,22 @@ class Ui:
             d.rounded_rectangle([x, y + 2, x + im.width + 14, y + 26], radius=6, fill=(16, 16, 16), outline=(90, 90, 90))
             img.alpha_composite(im, (x + 7, y + 14 - im.height // 2))
             x += im.width + 14 + 18
+        keys = self.text("Q / E   Ctrl+Tab", 14, th.DIM)
+        rp = pill(*right)
+        room = W - 24 - keys.width - 8 - (x + rp.width + 6)   # for the names and their gaps
+        for size, gap in ((20, 26), (19, 18), (17, 14), (15, 12)):
+            if sum(self.text(t("options.tab." + n), size, th.WHITE).width + gap for n, _ in OPTION_TABS) <= room:
+                break
         for i, (name, _) in enumerate(OPTION_TABS):
             cur = i == self.tab
-            im = self.text(t("options.tab." + name), 20, th.WHITE if cur else th.DIM)
+            im = self.text(t("options.tab." + name), size, th.WHITE if cur else th.DIM)
             img.alpha_composite(im, (x, y + 2))
             if cur:
                 d.rectangle([x, y + 28, x + im.width, y + 30], fill=th.LIME)
-            x += im.width + 26
-        im = pill(*right)
+            x += im.width + gap
+        im = rp
         d.rounded_rectangle([x - 8, y + 2, x + im.width + 6, y + 26], radius=6, fill=(16, 16, 16), outline=(90, 90, 90))
         img.alpha_composite(im, (x - 1, y + 14 - im.height // 2))
-        keys = self.text("Q / E   Ctrl+Tab", 14, th.DIM)
         img.alpha_composite(keys, (W - 24 - keys.width, y + 8))
 
     def draw_options(self, img):
