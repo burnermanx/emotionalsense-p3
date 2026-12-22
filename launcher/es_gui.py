@@ -1141,11 +1141,11 @@ class App:
         self.root = tk.Tk()
         self.root.title(t("app.title"))
         self.root.resizable(False, False)
-        try:                                   # the application icon (es_icon: drawn by code)
+        try:                                   # the application icon (es_icon)
             import es_icon
             self.icon_photo = to_photo(tk, es_icon.render(128))
             self.root.iconphoto(True, self.icon_photo)
-        except Exception:                      # noqa: BLE001  a missing font must not stop the launcher
+        except Exception:                      # noqa: BLE001  a missing icon must not stop the launcher
             pass
         self.canvas = tk.Canvas(self.root, width=W, height=H, highlightthickness=0, bg="black")
         self.canvas.pack()
