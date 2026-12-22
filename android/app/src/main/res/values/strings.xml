@@ -62,7 +62,7 @@
     <string name="btn_tex_remove">Remove pack</string>
     <string name="row_touch_mode">On-screen controls</string>
     <string name="row_touch_style">Touch control</string>
-    <string name="hint_touch">PAD: the usual on-screen buttons. PAD in the menus, touch in the song (default): the PAD outside a song and a touch keyboard (with touch between keys) while a song plays. Gestures: swipe and tap in the menus, plus the touch keyboard in a song. The button at the top of the game screen cycles through the three.</string>
+    <string name="hint_touch">Adaptive: curved translucent petals adapted to each mode (4T, 6T, 3.2T, 4.2T, 6.2T), 1-thumb chord bridges, a sensitive left-hand turntable rail in .2T modes, and contextual menu controls. Classic: sculpted D-pad, face diamond, L/R/SELECT/START, and a 1D turntable rail.</string>
     <string name="row_audio_driver">Audio driver</string>
     <string name="row_app_update">Check for app updates (once a day)</string>
     <string name="cb_auto_launch">Open the game automatically on start (when ready)</string>
@@ -188,4 +188,16 @@
         <item quantity="one">Process %1$d new</item>
         <item quantity="other">Process %1$d new</item>
     </plurals>
+    <string name="ui_options">Options</string>
+    <string name="ui_back">Back</string>
+    <string name="ui_other_disc">Other disc</string>
+    <string name="ui_ok">OK</string>
+    <string name="row_touch_layout">Touch layout</string>
+    <string name="touch_adaptive">Adaptive</string>
+    <string name="touch_classic">Classic</string>
+    <string name="row_touch_haptics">Touch vibration</string>
+    <string name="haptics_off">Off</string>
+    <string name="haptics_low">Low</string>
+    <string name="haptics_medium">Medium</string>
+    <string name="haptics_high">High</string>
 </resources>

@@ -2,12 +2,24 @@ package io.emotionalsense.p3
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.hardware.input.InputManager
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
 import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import org.libsdl.app.SDLActivity
 import java.util.Locale
@@ -16,7 +28,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
     companion object {
         const val EXTRA_RENDERER = "renderer"
-        const val EXTRA_EDITION = "edition"        // the edition to run (its library in the module package); kr100 when absent
+        const val EXTRA_EDITION = "edition"
         const val EXTRA_INTERNAL_SCALE = "internal_scale"
         const val EXTRA_TEX_FILTER = "tex_filter"
         const val EXTRA_PRESENT_FILTER = "present_filter"
@@ -24,7 +36,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_TEX_UPSCALE = "tex_upscale"
         const val EXTRA_HIGH_FPS = "high_fps"
         const val EXTRA_HIGH_FPS_EFFECTS = "high_fps_effects"
-        const val EXTRA_HIGH_FPS_RATE = "high_fps_rate"   // a test aid (adb am start --es high_fps_rate 120): pretend the screen has this rate
+        const val EXTRA_HIGH_FPS_RATE = "high_fps_rate"
         const val EXTRA_BGA_SMOOTH = "bga_smooth"
         const val EXTRA_SUBPIXEL = "subpixel"
         const val EXTRA_CONFIRM = "confirm"
@@ -42,10 +54,10 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_AUDIO_DRIVER = "audio_driver"
         const val EXTRA_MIN_DELAY = "min_delay"
         const val EXTRA_TOUCH_MODE = "touch_mode"
+        const val EXTRA_TOUCH_LAYOUT = "touch_layout"
+        const val EXTRA_TOUCH_HAPTICS = "touch_haptics"
 
-        // Texture dump of the AI pack (TexPack.kt): the game runs one scripted route headless on a scratch data
-        // folder (a copy of the save, the disc and module linked), writes the textures it draws to EXTRA_DUMP_OUT,
-        // and the process ends. Not a way to play.
+        // Texture dump extras (TexPack.kt)
         const val EXTRA_DUMP_DATA = "dump_data"
         const val EXTRA_DUMP_OUT = "dump_out"
         const val EXTRA_DUMP_SCRIPT = "dump_script"
@@ -63,6 +75,12 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         @JvmStatic
         external fun nativeHostDialogTap(x: Float, y: Float)
 
+        @JvmStatic
+        external fun nativeOnTitle(): Boolean
+
+        @JvmStatic
+        external fun nativeOpenOptions()
+
         private fun safeHostDialogTap(x: Float, y: Float) {
             try {
                 nativeHostDialogTap(x, y)
@@ -73,7 +91,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         private fun safeGetTouchContext(): Int = try {
             nativeGetTouchContext()
         } catch (_: UnsatisfiedLinkError) {
-            -1   // the game module is older than this app, or not loaded yet
+            -1
         }
 
         private fun safeSetTouchState(buttons: Int, lx: Int, ly: Int, triggers: Int) {
@@ -82,19 +100,56 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             } catch (_: UnsatisfiedLinkError) {
             }
         }
+
+        private fun safeOnTitle(): Boolean = try {
+            nativeOnTitle()
+        } catch (_: UnsatisfiedLinkError) {
+            false
+        }
+
+        private fun safeOpenOptions() {
+            try {
+                nativeOpenOptions()
+            } catch (_: UnsatisfiedLinkError) {
+            }
+        }
     }
 
     private val edition: String get() = intent?.getStringExtra(EXTRA_EDITION)?.takeIf { Edition.get(it) != null } ?: Edition.DEFAULT
-
     private val dumpOut: String? get() = intent?.getStringExtra(EXTRA_DUMP_OUT)
 
     private var touchOverlay: TouchControlsOverlay? = null
+    private var titleBar: LinearLayout? = null
     private var touchMode: String = "auto"
+    private var touchLayout: String = "adaptive"
+    private var touchHaptics: String = "medium"
+    private var gamepadInputSeen = false
     private var inputManager: InputManager? = null
 
-    override fun getLibraries(): Array<String> {
-        return arrayOf("SDL2", "avutil", "avcodec")
+    private val contextHandler = Handler(Looper.getMainLooper())
+    private val contextPoll = object : Runnable {
+        override fun run() {
+            val ctx = safeGetTouchContext()
+            val ov = touchOverlay
+            if (ov != null && ov.visibility == View.VISIBLE) {
+                ov.updateContext(ctx)
+            }
+            val bar = titleBar
+            if (bar != null) {
+                val isV2 = ctx >= 0 && (ctx and TouchTable.V2_MARKER) != 0
+                val show = if (isV2 && (ctx and TouchTable.VALID_BIT) != 0) {
+                    (ctx and 0xF) == TouchTable.SCENE_BOOT_OR_TITLE && safeOnTitle()
+                } else {
+                    safeOnTitle()
+                }
+                val want = if (show) View.VISIBLE else View.GONE
+                if (bar.visibility != want) bar.visibility = want
+            }
+            contextHandler.postDelayed(this, 80L)
+        }
     }
+
+    override fun getLibraries(): Array<String> = arrayOf("SDL2", "avutil", "avcodec")
 
     override fun loadLibraries() {
         super.loadLibraries()
@@ -115,19 +170,46 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         touchMode = intent?.getStringExtra(EXTRA_TOUCH_MODE) ?: "auto"
+        touchLayout = intent?.getStringExtra(EXTRA_TOUCH_LAYOUT) ?: "adaptive"
+        touchHaptics = intent?.getStringExtra(EXTRA_TOUCH_HAPTICS) ?: "medium"
+
         if (!mBrokenLibraries) {
             applyLaunchEnvironment()
-            if (dumpOut != null) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (dumpOut != null) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
 
             if (mLayout != null && dumpOut == null) {
-                val overlay = TouchControlsOverlay(this).apply {
+                val btnStyle = when (intent?.getStringExtra(EXTRA_BUTTONS)) {
+                    "xbox" -> TouchTable.BTN_XBOX
+                    "switch" -> TouchTable.BTN_NINTENDO
+                    "steamdeck" -> TouchTable.BTN_STEAMDECK
+                    else -> TouchTable.BTN_PLAYSTATION
+                }
+                val confirmExtra = intent?.getStringExtra(EXTRA_CONFIRM) ?: "auto"
+                val initialSwap = when (confirmExtra) {
+                    "cross" -> true
+                    "circle" -> false
+                    else -> edition.startsWith("us")
+                }
+                val hapticsLevel = when (touchHaptics) {
+                    "off" -> 0
+                    "low" -> 1
+                    "high" -> 3
+                    else -> 2
+                }
+                val overlay = TouchControlsOverlay(
+                    context = this,
+                    touchLayout = touchLayout,
+                    initialHapticsLevel = hapticsLevel,
+                    initialStyle = btnStyle,
+                    initialConfirmSwap = initialSwap,
+                ).apply {
                     onStateChanged = { buttons, lx, ly, triggers ->
                         safeSetTouchState(buttons, lx, ly, triggers)
                     }
-                    contextProvider = { safeGetTouchContext() }
-                    onHostDialogTap = { x, y -> safeHostDialogTap(x, y) }
-                    onSettingsClicked = {
-                        openLauncherSettings()
+                    onHostDialogTap = { x, y ->
+                        safeHostDialogTap(x, y)
                     }
                 }
                 touchOverlay = overlay
@@ -138,10 +220,20 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                 )
+
+                val bar = buildTitleOverlayBar()
+                titleBar = bar
+                val lp = RelativeLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    addRule(RelativeLayout.ALIGN_PARENT_TOP)
+                    addRule(RelativeLayout.CENTER_HORIZONTAL)
+                    topMargin = dp(8)
+                }
+                mLayout.addView(bar, lp)
             }
 
-            // The SDL surface below the overlay: log its life and have the overlay redrawn when it changes
-            // (round 38d, D4). Added next to SDL's own callback, which stays untouched.
             mSurface?.holder?.addCallback(object : SurfaceHolder.Callback {
                 override fun surfaceCreated(holder: SurfaceHolder) {
                     touchOverlay?.redraw("surface created")
@@ -161,8 +253,37 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun buildTitleOverlayBar(): LinearLayout {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(22).toFloat()
+                setColor(Color.parseColor("#A812161E"))
+                setStroke(dp(1), Color.parseColor("#66FFFFFF"))
+            }
+        }
+        val optBtn = ImageButton(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+            setImageResource(R.drawable.ic_ingame_options)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            val pad = dp(8)
+            setPadding(pad, pad, pad, pad)
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription = Txt.s(R.string.ui_options)
+            setOnClickListener { safeOpenOptions() }
+        }
+        bar.addView(optBtn)
+        return bar
+    }
+
     private fun applyDumpEnvironment(out: String) {
-        val data = java.io.File(filesDir, "textures-disabled").absolutePath         // dump the originals, never a pack
+        val data = java.io.File(filesDir, "textures-disabled").absolutePath
         mapOf(
             "EMOTIONALSENSE_CONFIRM" to "circle", "EMOTIONALSENSE_POLL" to "scene", "EMOTIONALSENSE_CLOCK" to "virtual",
             "EMOTIONALSENSE_TEX_PACK" to data, "EMOTIONALSENSE_CRASH" to "0",
@@ -171,7 +292,6 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "EMOTIONALSENSE_SCRIPT" to "@" + (intent?.getStringExtra(EXTRA_DUMP_SCRIPT) ?: ""),
             "EMOTIONALSENSE_POKE" to (intent?.getStringExtra(EXTRA_DUMP_POKE) ?: "")
         ).forEach { (k, v) -> nativeSetenv(k, v) }
-        // Experiments (adb): extra environment for a dump route, "K=V;K=V".
         intent?.getStringExtra(EXTRA_DUMP_ENV)?.split(';')?.forEach { kv ->
             val i = kv.indexOf('='); if (i > 0) nativeSetenv(kv.substring(0, i), kv.substring(i + 1))
         }
@@ -184,19 +304,16 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
         intent?.getStringExtra(EXTRA_HIGH_FPS_RATE)?.let { nativeSetenv("EMOTIONALSENSE_HIGH_FPS_RATE", it) }
 
-        // A texture pack copied into files/textures: the game queues the textures it uses that the pack lacks,
-        // so the pack can be completed on a PC (copy files/texqueue, run `--build-textures`, copy the new files back).
         if (java.io.File(filesDir, "textures").isDirectory) {
             val queue = java.io.File(filesDir, "texqueue")
             queue.mkdirs()
             nativeSetenv("EMOTIONALSENSE_TEX_QUEUE", queue.absolutePath)
-            // one pack for every edition: the game's own folder is editions/<key>, so name the shared one
             nativeSetenv("EMOTIONALSENSE_TEX_PACK", java.io.File(filesDir, "textures").absolutePath)
         }
 
         val bgaSmooth = intent?.getStringExtra(EXTRA_BGA_SMOOTH) ?: "0"
         nativeSetenv("EMOTIONALSENSE_BGA_SMOOTH", bgaSmooth)
-        nativeSetenv("EMOTIONALSENSE_LAUNCHER_BACK", "1")     // the options dialog gets "Open the launcher"
+        nativeSetenv("EMOTIONALSENSE_LAUNCHER_BACK", "1")
 
         val subpixel = intent?.getBooleanExtra(EXTRA_SUBPIXEL, true) ?: true
         nativeSetenv("EMOTIONALSENSE_SUBPIXEL", if (subpixel) "1" else "0")
@@ -213,17 +330,13 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         if (intent?.getBooleanExtra(EXTRA_VERBOSE, false) == true) {
             nativeSetenv("EMOTIONALSENSE_LOG", "1")
         }
-        // SDL audio driver ("auto" leaves SDL's own order: OpenSL ES first, then AAudio).
         val audioDriver = intent?.getStringExtra(EXTRA_AUDIO_DRIVER) ?: "auto"
         if (audioDriver == "aaudio" || audioDriver == "openslES") {
             nativeSetenv("SDL_AUDIODRIVER", audioDriver)
         }
-        // Performance log: <files>/logs/perf.log and logcat (tag EmotionalSense).
         if (intent?.getBooleanExtra(EXTRA_PERF, false) == true) {
             nativeSetenv("EMOTIONALSENSE_PERF", "1")
         }
-        // Experimental "fewer wakeups": guest delays shorter than this really last this long, and the
-        // host loop that runs the game hooks ticks at the same pace (docs/diagnostics.md).
         val minDelay = intent?.getIntExtra(EXTRA_MIN_DELAY, 0) ?: 0
         if (minDelay > 0) {
             nativeSetenv("EMOTIONALSENSE_MIN_DELAY_US", minDelay.toString())
@@ -242,8 +355,6 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             nativeSetenv("EMOTIONALSENSE_LANG", esLang)
         }
 
-        // Diagnostics: extra KEY=VALUE lines from <files>/es_env.txt (app-private; written only
-        // through `adb shell run-as` on a debuggable build). Applied last, so they win.
         val envFile = java.io.File(filesDir, "es_env.txt")
         if (envFile.isFile) {
             envFile.readLines().forEach { line ->
@@ -256,39 +367,72 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         }
     }
 
-    /** Called from the game (JNI): the options dialog's "Open the launcher". */
+    private fun disableTransition(open: Boolean) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(
+                if (open) OVERRIDE_TRANSITION_OPEN else OVERRIDE_TRANSITION_CLOSE,
+                0,
+                0,
+                Color.BLACK
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+    }
+
     @Suppress("unused")
     fun openLauncherFromGame() {
         runOnUiThread { openLauncherSettings() }
     }
 
-    /** Called from the game (JNI): the options dialog's "Restart the game". The process ends right after (host.c), so the
-     *  same activity, with the same extras, starts again in a new one. */
     @Suppress("unused")
     fun restartFromGame() {
         runOnUiThread {
+            contextHandler.removeCallbacks(contextPoll)
             touchOverlay?.resetState()
             safeSetTouchState(0, 128, 128, 0)
-            startActivity(Intent(this, GameActivity::class.java).putExtras(intent)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            finish()
+            val i = Intent().setClassName(this, LauncherActivity.RELAUNCH_ALIAS).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_NO_ANIMATION
+                )
+                putExtra(LauncherActivity.EXTRA_RELAUNCH_EDITION, edition)
+                putExtra(LauncherActivity.EXTRA_SKIP_OPENING, true)
+                putExtra(EXTRA_TOUCH_MODE, touchMode)
+                putExtra(EXTRA_TOUCH_LAYOUT, touchLayout)
+                putExtra(EXTRA_TOUCH_HAPTICS, touchHaptics)
+            }
+            startActivity(i)
+            finishAndRemoveTask()
+            disableTransition(open = false)
+            contextHandler.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 80L)
         }
     }
 
     private fun openLauncherSettings() {
+        contextHandler.removeCallbacks(contextPoll)
         touchOverlay?.resetState()
         safeSetTouchState(0, 128, 128, 0)
-        val settingsIntent = Intent(this, LauncherActivity::class.java).apply {
+        val settingsIntent = Intent().setClassName(this, LauncherActivity.RELAUNCH_ALIAS).apply {
             putExtra(LauncherActivity.EXTRA_OPEN_SETTINGS, true)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         startActivity(settingsIntent)
-        finish()
+        finishAndRemoveTask()
+        contextHandler.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 150L)
     }
 
     override fun onResume() {
         super.onResume()
+        updateTouchOverlayVisibility()
         touchOverlay?.redraw("resume")
+        if (dumpOut == null) {
+            contextHandler.removeCallbacks(contextPoll)
+            contextHandler.post(contextPoll)
+        }
     }
 
     override fun onTrimMemory(level: Int) {
@@ -302,33 +446,53 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
     }
 
     override fun onPause() {
+        contextHandler.removeCallbacks(contextPoll)
         touchOverlay?.resetState()
         safeSetTouchState(0, 128, 128, 0)
         super.onPause()
     }
 
     override fun onDestroy() {
+        contextHandler.removeCallbacks(contextPoll)
         inputManager?.unregisterInputDeviceListener(this)
         inputManager = null
         super.onDestroy()
-        // A dump route ended (the game ran its frames and exited, or it was cancelled): say so, and end this
-        // process so that the next route starts the game from nothing.
         dumpOut?.let {
             java.io.File(it, DUMP_FINISHED).writeText("ok\n")
             android.os.Process.killProcess(android.os.Process.myPid())
         }
     }
 
-    override fun onInputDeviceAdded(deviceId: Int) {
-        updateTouchOverlayVisibility()
-    }
+    override fun onInputDeviceAdded(deviceId: Int) = updateTouchOverlayVisibility()
 
     override fun onInputDeviceRemoved(deviceId: Int) {
+        gamepadInputSeen = false
         updateTouchOverlayVisibility()
     }
 
-    override fun onInputDeviceChanged(deviceId: Int) {
-        updateTouchOverlayVisibility()
+    override fun onInputDeviceChanged(deviceId: Int) = updateTouchOverlayVisibility()
+
+    private fun isGamepadSource(source: Int): Boolean =
+        (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+
+    private fun noteGamepadEvent(device: InputDevice?, source: Int, keyCode: Int = KeyEvent.KEYCODE_UNKNOWN) {
+        if (touchMode != "auto" || gamepadInputSeen) return
+        if (device != null && device.isVirtual) return
+        if (isGamepadSource(source) || (keyCode != KeyEvent.KEYCODE_UNKNOWN && KeyEvent.isGamepadButton(keyCode))) {
+            gamepadInputSeen = true
+            updateTouchOverlayVisibility()
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        noteGamepadEvent(event.device, event.source, event.keyCode)
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        noteGamepadEvent(event.device, event.source)
+        return super.dispatchGenericMotionEvent(event)
     }
 
     private fun hasPhysicalGamepad(): Boolean {
@@ -336,11 +500,14 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             val dev = InputDevice.getDevice(id) ?: continue
             if (dev.isVirtual) continue
             val src = dev.sources
-            val isGamepad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
-            val isJoystick = (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-            if (isGamepad || isJoystick) {
-                return true
-            }
+            if (isGamepadSource(src)) return true
+            if (dev.hasKeys(
+                    KeyEvent.KEYCODE_BUTTON_A,
+                    KeyEvent.KEYCODE_BUTTON_B,
+                    KeyEvent.KEYCODE_BUTTON_X,
+                    KeyEvent.KEYCODE_BUTTON_Y
+                ).all { it }
+            ) return true
         }
         return false
     }
@@ -350,23 +517,25 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val padVisible = when (touchMode) {
             "on" -> true
             "off" -> false
-            else -> !hasPhysicalGamepad()
+            else -> !hasPhysicalGamepad() && !gamepadInputSeen
         }
         runOnUiThread {
             if (!padVisible) {
                 safeSetTouchState(0, 128, 128, 0)
+                overlay.resetState()
             }
-            overlay.visibility = View.VISIBLE
+            overlay.visibility = if (padVisible) View.VISIBLE else View.GONE
             overlay.setPadEnabled(padVisible)
         }
     }
 
     override fun getArguments(): Array<String> {
         if (dumpOut != null) {
-            return arrayOf("--data", intent?.getStringExtra(EXTRA_DUMP_DATA) ?: filesDir.absolutePath,
+            return arrayOf(
+                "--data", intent?.getStringExtra(EXTRA_DUMP_DATA) ?: filesDir.absolutePath,
                 "--renderer", "vulkan", "--internal-scale", "1",
-                "--frames", (intent?.getIntExtra(EXTRA_DUMP_FRAMES, 600) ?: 600).toString()) +
-                (if (edition != Edition.DEFAULT) arrayOf("--edition", edition) else emptyArray())
+                "--frames", (intent?.getIntExtra(EXTRA_DUMP_FRAMES, 600) ?: 600).toString()
+            ) + (if (edition != Edition.DEFAULT) arrayOf("--edition", edition) else emptyArray())
         }
         val renderer = intent?.getStringExtra(EXTRA_RENDERER) ?: "vulkan"
         val internalScale = intent?.getStringExtra(EXTRA_INTERNAL_SCALE) ?: "auto"
@@ -384,7 +553,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val triggers2t = intent?.getStringExtra(EXTRA_TRIGGERS_2T) ?: "stick"
 
         val args = mutableListOf(
-            "--data", filesDir.absolutePath,   // the host resolves editions/<key> itself
+            "--data", filesDir.absolutePath,
             "--renderer", renderer,
             "--tex-filter", texFilter,
             "--present-filter", presentFilter,
@@ -399,7 +568,9 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "--buttons", buttons,
             "--triggers-2t", triggers2t
         )
-        Keymap.normalize(intent?.getStringExtra(EXTRA_KEYMAP)).takeIf { it.isNotEmpty() }?.let { args.add("--keymap"); args.add(it) }
+        Keymap.normalize(intent?.getStringExtra(EXTRA_KEYMAP)).takeIf { it.isNotEmpty() }?.let {
+            args.add("--keymap"); args.add(it)
+        }
         if (edition != Edition.DEFAULT) {
             args.add("--edition")
             args.add(edition)

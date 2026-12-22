@@ -51,21 +51,76 @@ Java_io_emotionalsense_p3_GameActivity_nativeSetTouchState(
     psp_window_set_touch_state((uint32_t)buttons, (uint8_t)lx, (uint8_t)ly, (uint32_t)triggers);
 }
 
-/* What the touch overlay needs to know about the game (round 62), one Int so the overlay reads it on its own
- * schedule (no thread, no callback into Java): bits 0-7 scene, 8-11 key mode (ES_STYLE_BYTE: 0 4T, 1 6T, 2 3.2T,
- * 3 4.2T, 4 6.2T), 12 a song is playing, 13 paused (PAUSE, GAME OVER), 14 the edition confirms with cross, 15-16 a host dialog is open (1 yes/no box, 2 options). */
+/* Packed touch UI context (V2, bit 17 = 1 marks the V2 layout):
+ *   bits 0..3:  sceneKind (0=MENU_GENERAL, 1=BOOT_OR_TITLE, 2=SONG_SELECT, 3=GAMEPLAY_ACTIVE,
+ *                          4=GAMEPLAY_PAUSED, 5=HOST_DIALOG_CONFIRM, 6=HOST_DIALOG_OPTIONS,
+ *                          7=RESULT, 8=MISSION, 9=LOUNGE)
+ *   bits 4..6:  keyMode (ES_STYLE_BYTE: 0=4T, 1=6T, 2=3.2T, 3=4.2T, 4=6.2T)
+ *   bit  7:     showManualFever (1 when gameplay active and manual Fever is available)
+ *   bits 8..10: btnStyle (0=PlayStation, 1=Xbox, 2=Switch, 4=SteamDeck)
+ *   bit  11:    confirmSwap (1 when O/X swap is active)
+ *   bit  12:    valid (always 1)
+ *   bit  17:    V2 marker (always 1; older modules leave it 0) */
 int djmax_playing(void);
 int djmax_song_paused(void);
 int djmax_confirm_cross(void);
+int djmax_button_effective_style(void);
+int djmax_swap_now(void);
 int es_exit_dialog_kind(void);   /* exit_dialog.c: 0, 1 yes/no box, 2 options */
+int es_exit_on_title(void);
+void es_exit_request_options(void);
 void es_exit_touch(float x, float y);
+static int djmax_manual_fever_now(void);
 JNIEXPORT jint JNICALL
 Java_io_emotionalsense_p3_GameActivity_nativeGetTouchContext(JNIEnv *env, jclass cls) {
     (void)env;
     (void)cls;
-    return (jint)((psp_scene_now() & 0xFFu) | ((uint32_t)(psp_read8(ES_STYLE_BYTE) & 0xFu) << 8) |
-                  (djmax_playing() ? 1u << 12 : 0u) | (djmax_song_paused() ? 1u << 13 : 0u) |
-                  (djmax_confirm_cross() ? 1u << 14 : 0u) | ((uint32_t)es_exit_dialog_kind() << 15));
+    uint32_t scene_kind = 0u;
+    const int dlg = es_exit_dialog_kind();
+    if (dlg == 2) scene_kind = 6u;
+    else if (dlg == 1) scene_kind = 5u;
+    else if (djmax_playing()) scene_kind = 3u;
+    else if (djmax_song_paused()) scene_kind = 4u;
+    else if (es_exit_on_title()) scene_kind = 1u;
+    else {
+        const uint32_t sc = psp_scene_now();
+        if (sc == 2u) scene_kind = 2u;
+        else if (sc == 4u) scene_kind = 7u;
+        else if (sc == 6u) scene_kind = 8u;
+        else if (sc == 9u) scene_kind = 9u;
+        else scene_kind = 0u;
+    }
+    const uint32_t key_mode = (uint32_t)(psp_read8(ES_STYLE_BYTE) & 0x7u);
+    const uint32_t manual_fever = djmax_manual_fever_now() ? 1u : 0u;
+    uint32_t btn_style = 0u;
+    switch (djmax_button_effective_style()) {
+    case 2: btn_style = 1u; break;  /* BS_XBOX */
+    case 3: btn_style = 4u; break;  /* BS_STEAMDECK */
+    case 4: btn_style = 2u; break;  /* BS_SWITCH */
+    default: btn_style = 0u; break; /* BS_PLAYSTATION */
+    }
+    const uint32_t swap = djmax_swap_now() ? 1u : 0u;
+    return (jint)((scene_kind & 0xFu) |
+                  (key_mode << 4) |
+                  (manual_fever << 7) |
+                  (btn_style << 8) |
+                  (swap << 11) |
+                  (1u << 12) |
+                  (1u << 17));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_io_emotionalsense_p3_GameActivity_nativeOnTitle(JNIEnv *env, jclass cls) {
+    (void)env;
+    (void)cls;
+    return es_exit_on_title() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_io_emotionalsense_p3_GameActivity_nativeOpenOptions(JNIEnv *env, jclass cls) {
+    (void)env;
+    (void)cls;
+    es_exit_request_options();
 }
 
 /* A tap in a dialog the host draws (exit, options), in frame units: the dialog picks what was touched. */
@@ -311,6 +366,17 @@ static void fever_respect_tick(void) {
     if (a >= 0x08000000u && a < 0x0A000000u && psp_mem_ptr(a + ES_O_FEVER_END, 4))
         psp_write8(a + ES_O_FEVER_AUTO, 1);
 }
+
+#ifdef __ANDROID__
+static int djmax_manual_fever_now(void) {
+    if (!djmax_playing()) return 0;
+    if (djmax_fever_respect && !djmax_mission_active()) return 0;
+    uint32_t a = poke_resolve(ES_PATH_FEVER);
+    if (a >= 0x08000000u && a < 0x0A000000u && psp_mem_ptr(a + ES_O_FEVER_END, 4))
+        return psp_read8(a + ES_O_FEVER_AUTO) == 0;
+    return 1;
+}
+#endif
 
 /* The window has one overlay slot: the exit dialog (dims the frame) over the speed label. */
 static int es_overlay_all(uint32_t *px, int w, int h) {

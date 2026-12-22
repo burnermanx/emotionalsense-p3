@@ -1,96 +1,112 @@
 package io.emotionalsense.p3
 
-import android.graphics.RectF
+import android.content.Context
+import java.io.File
 
 /**
- * Data for the Gestures touch mode (round 62): the game context word, the touch areas of each screen in PSP
- * coordinates (480x272) and which keys each key mode uses. Everything here is a table or a pure function, so
- * the overlay holds no screen geometry of its own. Measured on captures of kr100 (see docs/android-touch.md).
+ * Shared constants and V2/V1 decoder for the adaptive touch overlay context
+ * returned by GameActivity.nativeGetTouchContext() (game/host.c).
  */
 object TouchTable {
     const val PSP_W = 480f
     const val PSP_H = 272f
 
-    // ---- the context word of GameActivity.nativeGetTouchContext (game/host.c) ----
-    fun scene(ctx: Int) = ctx and 0xFF
-    fun style(ctx: Int) = (ctx shr 8) and 0xF
-    fun playing(ctx: Int) = ctx and (1 shl 12) != 0
-    fun paused(ctx: Int) = ctx and (1 shl 13) != 0
-    fun cross(ctx: Int) = ctx and (1 shl 14) != 0
-    /** 0 none, 1 the host's yes/no box (exit, restart), 2 its options dialog (game/exit_dialog.c). */
-    fun hostDialog(ctx: Int) = (ctx shr 15) and 3
-    fun twoT(style: Int) = style in 2..4   // 3.2T, 4.2T, 6.2T: the analog stick is part of the chart
+    // Scene kinds (bits 0..3 in V2)
+    const val SCENE_MENU_GENERAL = 0
+    const val SCENE_BOOT_OR_TITLE = 1
+    const val SCENE_SONG_SELECT = 2
+    const val SCENE_GAMEPLAY_ACTIVE = 3
+    const val SCENE_GAMEPLAY_PAUSED = 4
+    const val SCENE_HOST_DIALOG_CONFIRM = 5
+    const val SCENE_HOST_DIALOG_OPTIONS = 6
+    const val SCENE_RESULT = 7
+    const val SCENE_MISSION = 8
+    const val SCENE_LOUNGE = 9
 
-    const val SCENE_TITLE = 1     // title and PLAY MODE SELECT
-    const val SCENE_LIST = 2      // song list (FREE STYLE...)
+    // Key modes (ES_STYLE_BYTE, bits 4..6 in V2)
+    const val MODE_4T = 0
+    const val MODE_6T = 1
+    const val MODE_32T = 2
+    const val MODE_42T = 3
+    const val MODE_62T = 4
 
-    // ---- touch areas, PSP coordinates (l, t, r, b) ----
-    class Area(val l: Float, val t: Float, val r: Float, val b: Float) {
-        fun toView(g: RectF, s: Float) = RectF(g.left + l * s, g.top + t * s, g.left + r * s, g.top + b * s)
-    }
+    fun isTwoT(mode: Int): Boolean = mode in MODE_32T..MODE_62T
 
-    /** Song list: the yellow arrows (left, right), L1 and R1 at the top right, the "SELECT Change Trax" strip, the central disc. */
-    val LIST_ARROW_L = Area(18f, 112f, 56f, 162f)
-    val LIST_ARROW_R = Area(424f, 112f, 462f, 162f)
-    val LIST_L1 = Area(316f, 10f, 358f, 32f)
-    val LIST_R1 = Area(438f, 10f, 476f, 32f)
-    val LIST_SELECT = Area(190f, 246f, 300f, 270f)
-    val LIST_DISC = Area(150f, 70f, 300f, 220f)
+    // Button glyph styles (bits 8..10 in V2, matching Metro overlay)
+    const val BTN_PLAYSTATION = 0
+    const val BTN_XBOX = 1
+    const val BTN_NINTENDO = 2
+    const val BTN_STEAMDECK = 4
 
-    /** The title's own hint "Press [SELECT] for options" (drawn by the host, top left): a tap opens the options dialog. */
-    val TITLE_OPTIONS = Area(0f, 6f, 150f, 34f)
+    const val V2_MARKER = 1 shl 17
+    const val VALID_BIT = 1 shl 12
 
-    /** PAUSE and GAME OVER: the speed frame's L1 and R1 pills. */
-    val PAUSE_L1 = Area(56f, 134f, 100f, 162f)
-    val PAUSE_R1 = Area(182f, 134f, 226f, 162f)
-
-    // ---- the song screen ----
-    /** The lanes sit between these x (PSP); the keyboard uses the strips outside them (measured: 4T lane 176..306). */
-    const val LANE_L = 170f
-    const val LANE_R = 310f
-
-    enum class Key(val bit: Int, val slot: Int, val right: Boolean, val gray: Boolean) {
-        LEFT(0x0080, 0, false, true), UP(0x0010, 1, false, false), RIGHT(0x0020, 2, false, true),
-        SQUARE(0x8000, 0, true, true), TRIANGLE(0x1000, 1, true, false), CIRCLE(0x2000, 2, true, true)
-    }
-
-    /** Keys read as notes in each key mode (ES_STYLE_BYTE), measured by mashing each button through a whole song. */
-    val STYLE_KEYS: Map<Int, List<Key>> = mapOf(
-        0 to listOf(Key.LEFT, Key.UP, Key.TRIANGLE, Key.CIRCLE),
-        1 to listOf(Key.LEFT, Key.UP, Key.RIGHT, Key.SQUARE, Key.TRIANGLE, Key.CIRCLE),
-        2 to listOf(Key.LEFT, Key.UP, Key.RIGHT, Key.SQUARE, Key.TRIANGLE, Key.CIRCLE),
-        3 to listOf(Key.LEFT, Key.UP, Key.TRIANGLE, Key.CIRCLE),
-        4 to listOf(Key.LEFT, Key.UP, Key.RIGHT, Key.SQUARE, Key.TRIANGLE, Key.CIRCLE)
+    data class TouchContext(
+        val valid: Boolean,
+        val sceneKind: Int,
+        val keyMode: Int,
+        val showManualFever: Boolean,
+        val btnStyle: Int,
+        val confirmSwap: Boolean
     )
 
-    /** A key is a tall rectangle, these fractions of its strip's width and height. */
-    const val KEY_W = 0.28f
-    const val KEY_H = 0.34f
+    /**
+     * Decodes a packed context word from either V2 (bit 17 set) or legacy V1
+     * game modules (so an older installed game module still works cleanly).
+     */
+    fun decodeContext(raw: Int, fallbackStyle: Int, fallbackSwap: Boolean): TouchContext {
+        if (raw < 0) {
+            return TouchContext(false, SCENE_BOOT_OR_TITLE, MODE_4T, false, fallbackStyle, fallbackSwap)
+        }
+        if ((raw and V2_MARKER) != 0) {
+            val valid = (raw and VALID_BIT) != 0
+            return TouchContext(
+                valid = valid,
+                sceneKind = raw and 0xF,
+                keyMode = (raw shr 4) and 0x7,
+                showManualFever = ((raw shr 7) and 1) != 0,
+                btnStyle = (raw shr 8) and 0x7,
+                confirmSwap = ((raw shr 11) and 1) != 0
+            )
+        }
+        // Legacy V1 layout: bits 0-7 scene, 8-11 style, 12 playing, 13 paused, 14 cross, 15-16 dialog
+        val sc = raw and 0xFF
+        val mode = (raw shr 8) and 0xF
+        val playing = (raw and (1 shl 12)) != 0
+        val paused = (raw and (1 shl 13)) != 0
+        val cross = (raw and (1 shl 14)) != 0
+        val dlg = (raw shr 15) and 3
+        val kind = when {
+            dlg == 2 -> SCENE_HOST_DIALOG_OPTIONS
+            dlg == 1 -> SCENE_HOST_DIALOG_CONFIRM
+            playing -> SCENE_GAMEPLAY_ACTIVE
+            paused -> SCENE_GAMEPLAY_PAUSED
+            sc == 1 -> SCENE_BOOT_OR_TITLE
+            sc == 2 -> SCENE_SONG_SELECT
+            sc == 4 -> SCENE_RESULT
+            sc == 6 -> SCENE_MISSION
+            sc == 9 -> SCENE_LOUNGE
+            else -> SCENE_MENU_GENERAL
+        }
+        return TouchContext(
+            valid = true,
+            sceneKind = kind,
+            keyMode = mode.coerceIn(MODE_4T, MODE_62T),
+            showManualFever = playing,
+            btnStyle = fallbackStyle,
+            confirmSwap = if (playing) false else cross
+        )
+    }
 
-    /** Space between neighbouring keys (dp), kept small so two fingers' worth of keys stay close: this gap is the "between keys"
-     *  zone that presses both (round 62 first had 52 dp up-down and 61 dp left-right, then the user asked for closer keys). */
-    const val KEY_GAP_DP = 24f
-
-    /** The gap between two neighbouring keys presses both; the slack (px) lets a finger on the gap's edge still count. */
-    const val GAP_SLACK_PX = 3f
-}
-
-/**
- * The touch style, one word in <files>/touch_style.txt: the launcher's "Controle de toque" option and the overlay's
- * top switch are the same setting. A file, not SharedPreferences, because the game runs in another process and
- * preferences are not shared between processes. Android only.
- */
-object TouchStyle {
-    const val PAD = "pad"          // the layout from before
-    const val MIXED = "mixed"      // the pad outside a song, the touch keyboard while it plays (default)
-    const val GESTURES = "gestures"
-
-    private fun file(ctx: android.content.Context) = java.io.File(ctx.filesDir, "touch_style.txt")
-
-    fun read(ctx: android.content.Context): String =
-        try { file(ctx).readText().trim().takeIf { it == PAD || it == GESTURES } ?: MIXED } catch (_: Exception) { MIXED }
-
-    fun write(ctx: android.content.Context, v: String) {
-        try { file(ctx).writeText(v) } catch (_: Exception) {}
+    /**
+     * Migrates the legacy <files>/touch_style.txt ("pad" / "mixed" / "gestures")
+     * to the new touch_layout preference ("adaptive" / "classic") and removes the old file.
+     */
+    fun migrateLegacyTouchLayout(ctx: Context): String {
+        val f = File(ctx.filesDir, "touch_style.txt")
+        if (!f.isFile) return "adaptive"
+        val legacy = runCatching { f.readText().trim() }.getOrDefault("")
+        runCatching { f.delete() }
+        return if (legacy == "pad") "classic" else "adaptive"
     }
 }

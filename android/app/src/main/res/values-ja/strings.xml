@@ -61,7 +61,7 @@
     <string name="btn_tex_remove">パックを削除</string>
     <string name="row_touch_mode">画面上のコントロール</string>
     <string name="row_touch_style">タッチ操作</string>
-    <string name="hint_touch">PAD：いつもの画面上のボタンです。メニューはPAD、プレイ中はタッチ（デフォルト）：曲の外ではPAD、曲の最中はタッチキーボード（キーの間のタッチに対応）を使います。ジェスチャー：メニューではスワイプとタップ、曲の最中はタッチキーボードを使います。ゲーム画面の上部のボタンで3つを切り替えられます。</string>
+    <string name="hint_touch">アダプティブ：各モード（4T、6T、3.2T、4.2T、6.2T）に合わせた半透明のカーブボタン、1本指の同時押しブリッジ、.2Tモード左下の高感度ターンテーブルレール、画面に応じたメニュー配置。クラシック：十字キー、4ボタン、L/R/SELECT/START、1Dターンテーブルレール。</string>
     <string name="row_audio_driver">オーディオドライバー</string>
     <string name="row_app_update">アプリの更新を確認（1日1回）</string>
     <string name="cb_auto_launch">起動時にゲームを自動で開く（準備完了時）</string>
@@ -183,4 +183,16 @@
     <plurals name="btn_process_new">
         <item quantity="other">新規 %1$d 個を処理</item>
     </plurals>
+    <string name="ui_options">オプション</string>
+    <string name="ui_back">戻る</string>
+    <string name="ui_other_disc">別のディスク</string>
+    <string name="ui_ok">OK</string>
+    <string name="row_touch_layout">タッチレイアウト</string>
+    <string name="touch_adaptive">アダプティブ</string>
+    <string name="touch_classic">クラシック</string>
+    <string name="row_touch_haptics">タッチ振動</string>
+    <string name="haptics_off">オフ</string>
+    <string name="haptics_low">弱</string>
+    <string name="haptics_medium">中</string>
+    <string name="haptics_high">強</string>
 </resources>

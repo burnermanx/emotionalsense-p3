@@ -382,6 +382,9 @@ static void synth(uint32_t b) { atomic_store(&g_synth, b); atomic_store(&g_synth
 
 /* 0 none, 1 the yes/no box (exit, restart), 2 the options (or its keyboard list) */
 int es_exit_dialog_kind(void) { return atomic_load(&g_opt_open) ? 2 : atomic_load(&g_open) ? 1 : 0; }
+static atomic_int g_open_opt_req;
+int es_exit_on_title(void) { return atomic_load(&g_on_title); }
+void es_exit_request_options(void) { atomic_store(&g_open_opt_req, 1); }
 
 void es_exit_touch(float x, float y) {
     if (atomic_load(&g_opt_open)) {
@@ -530,6 +533,12 @@ uint32_t es_exit_filter(uint32_t btns) {
         const int title = on_title();
         if (title != atomic_load(&g_on_title)) psp_log("title: %s at vblank %llu\n", title ? "shown" : "left", (unsigned long long)psp_display_vblanks());
         atomic_store(&g_on_title, title);
+#ifdef __ANDROID__
+        if (atomic_exchange(&g_open_opt_req, 0) && g_enabled) {
+            open_options();
+            return 0;
+        }
+#endif
         if (title) title_reads++; else title_reads = 0;
         if (g_enabled && title_reads >= ARM_FRAMES && (btns & PAD_SELECT) && !prev_select) {
             open_options();
