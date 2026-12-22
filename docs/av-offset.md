@@ -36,8 +36,8 @@ lane's copy match kr100's by identical code.
 ## Known limits
 
 - The in-game menu steps by 5 ms (the launcher PC too); any whole number can be set on the command line or in `launcher.json`.
-- Android: "Restart the game" starts the game with the same extras, so a value changed in the in-game menu applies the next time the
-  app's launcher opens the game (as every restart option there already does).
+- Android: "Restart the game" goes through the app's launcher, which reads `launcher.json` before starting the game again
+  (read in the code; not run on a device in round 69).
 - With High frame rate on, the extra frames stop a unit at the judgment line when it is crossing it; a unit already below the
   line keeps moving (`psprecomp/src/hfps.c`, `hfps_shift`). With a positive video offset every note not yet judged crosses the
   line, so it can hold there for part of one guest frame. From reading the code, not measured.

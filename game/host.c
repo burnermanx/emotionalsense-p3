@@ -522,7 +522,7 @@ static void rewrite_renderer_report(void) {
 #ifdef __ANDROID__
 /* "Open the launcher" in the options dialog: GameActivity.openLauncherFromGame() starts the launcher's activity (the game is
  * a separate process, which then ends with the code); "Restart the game": GameActivity.restartFromGame() starts the game's
- * activity again (a new process, with the same extras). */
+ * activity, which hands over to the launcher: it takes launcher.json into its prefs and starts a new game process. */
 static void es_android_leave(const char *method) {
     JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
     jobject act = (jobject)SDL_AndroidGetActivity();

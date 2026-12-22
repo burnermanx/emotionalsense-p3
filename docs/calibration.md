@@ -28,6 +28,9 @@ A real CLASSIC 4T stage of song 0x12, entered and left by the host:
 - **Leaving:** every scene change the stage asks for (`ES_FN_SCENE_REQUEST`) goes to the title, so there is no result screen
   and nothing is saved. Life is held full. The song list entry, play mode and style are put back.
 
+The video stage measures the real draw and present path because the notes are drawn by the game's own stage and go through the
+normal renderer and present, with the player's video options; the tap goes through the same pad path as in a song.
+
 ## The ATRAC3+ encoder delay
 
 A PSP skips the encoder delay at the start of an ATRAC3+ stream. This port's decoder HLE does not (`game/hle_djmax.c`), so the
@@ -35,6 +38,9 @@ music is heard `total_frames * 2048 - total_samples` samples late: 3759 to 4254 
 calibration's sound is written that much later too, so the delay is part of the measured `audio_offset` (a device with 280 ms
 of latency reads about 376 ms, hence the -200..500 range). If the HLE ever skips the delay, saved audio offsets will be that
 much too high.
+
+Not explained: the beat onsets of the two songs measured fall about 30 to 40 ms after that delay (the same estimator reads the
+calibration's click 5 to 7 ms early, already counted). No constant is applied for it.
 
 ## Known limits
 
