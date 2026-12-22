@@ -52,7 +52,7 @@ def sh(*a, **k):
 
 
 def make_icon(dst: Path):
-    """The application icon (launcher/es_icon.py): original, drawn by code."""
+    """The application icon (launcher/es_icon.py)."""
     sys.path.insert(0, str(L))
     import es_icon
     es_icon.render(256).save(dst)
@@ -97,6 +97,7 @@ def main() -> int:
        "--distpath", work / "dist", "--workpath", work / "build", "--specpath", work,
        "--paths", L, "--add-data", f"{L / 'locales'}{sep}locales",
        "--add-data", f"{gen}{sep}assets/generated",
+       "--add-data", f"{L / 'assets' / 'icon.png'}{sep}assets",
        "--add-data", f"{icons / 'icon-256.png'}{sep}.",
        "--add-data", f"{tp / 'texpack'}{sep}texpack", "--add-data", f"{tp / 'dump-routes'}{sep}dump-routes",
        "--hidden-import", "es_gui", "--hidden-import", "es_prepare", "--hidden-import", "es_build",

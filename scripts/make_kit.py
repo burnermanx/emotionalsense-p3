@@ -86,7 +86,7 @@ def add_multiarch_sdl_headers(sdl: Path, dst: Path, extra=()):
 def make_windows_resource(compiler: Path, dst: Path, triple: str = "x86_64-w64-mingw32"):
     """The game .exe's icon and version info (Task Manager shows FileDescription),
     compiled with the full toolchain's windres to one COFF object the link adds.
-    Original art only: launcher/es_icon.py draws the icon."""
+    The icon is launcher/assets/icon.png (launcher/es_icon.py)."""
     import tempfile
     sys.path.insert(0, str(ROOT / "launcher"))
     import es_icon

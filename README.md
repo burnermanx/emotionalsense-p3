@@ -1,5 +1,7 @@
 # EmotionalSense-P3
 
+<img src="docs/icon.png" alt="EmotionalSense-P3 icon" width="160" align="right">
+
 [![ci](https://github.com/burnermanx/emotionalsense-p3/actions/workflows/ci.yml/badge.svg)](https://github.com/burnermanx/emotionalsense-p3/actions/workflows/ci.yml)
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
