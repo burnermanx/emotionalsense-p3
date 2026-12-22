@@ -473,6 +473,11 @@ class TouchControlsOverlay(
         val h = viewH.toFloat()
         val u = min(w, h)
 
+        if (sceneKind == TouchTable.SCENE_RESULT) {
+            buildResultButton(w, h, u)
+            return
+        }
+
         if (touchLayout == "classic") {
             buildClassicLayout(w, h, u)
             return
@@ -542,17 +547,25 @@ class TouchControlsOverlay(
         }
     }
 
+    /* The result screen draws the score bottom right, so its only button goes to the black bar beside the picture, or,
+     * where there is no room there, to the empty top right corner of the picture. */
+    private fun buildResultButton(w: Float, h: Float, u: Float) {
+        val s = min(w / TouchTable.PSP_W, h / TouchTable.PSP_H)
+        val barW = (w - TouchTable.PSP_W * s) / 2f
+        val barSize = min(u * 0.185f, barW * 0.92f)
+        val inBar = barSize >= u * 0.10f
+        val size = if (inBar) barSize else u * 0.12f
+        val x = if (inBar) w - barW / 2f else barW + 452f * s
+        val y = if (inBar) h * 0.705f else (h - TouchTable.PSP_H * s) / 2f + 50f * s
+        addRoundRect(
+            if (confirmSwap) B_CROSS else B_CIR, x, y, size, size, size * 0.28f,
+            if (confirmSwap) GlyphKind.FACE_CROSS else GlyphKind.FACE_CIR, sub = GlyphKind.CONFIRM_SUB, tier = 2,
+        )
+    }
+
     private fun buildAdaptiveMenu(w: Float, h: Float, u: Float) {
         val confirmBit = if (confirmSwap) B_CROSS else B_CIR
         val confirmGlyph = if (confirmSwap) GlyphKind.FACE_CROSS else GlyphKind.FACE_CIR
-
-        if (sceneKind == TouchTable.SCENE_RESULT) {
-            addRoundRect(
-                confirmBit, w * 0.865f, h * 0.705f, u * 0.185f, u * 0.185f, u * 0.052f,
-                confirmGlyph, sub = GlyphKind.CONFIRM_SUB, tier = 2,
-            )
-            return
-        }
 
         // Sculpted D-pad (bottom-left)
         val dx = w * 0.175f
