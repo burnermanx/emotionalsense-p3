@@ -4,6 +4,7 @@
  * stays untouched and can be regenerated freely. */
 
 #include "edition.h"
+#include "av_offset.h"
 #include <psprecomp/cpu.h>
 #include "psprecomp/log.h"
 #include <psprecomp/dispatch.h>
@@ -158,9 +159,8 @@ void ES_WRAP(ES_FN_PLAYER_LEVEL)(void)
  * song, so the address is learned here instead of being a constant. The
  * finished song keeps the flag until scene 4 (the result) takes over.
  *
- * The caller of 0x77124 that matters is in another unit (0x17148), so --wrap
- * sees it; the resume path (0x77194 -> 0x77124) is in the same unit and does
- * not matter, the flag is read from memory, not from the calls. */
+ * Both callers reach the wrap: the song start (0x17148) and the resume
+ * (0x77194); the flag is read from memory, not from the calls. */
 #define SCENE_WORD    psp_scene_now()   /* found through the pointer at 0xC8B30, see host.c */
 #define SCENE_PLAY    3u
 #define PLAYER_FLAG   36u
@@ -173,12 +173,14 @@ void ES_REAL(ES_FN_SOUND_START_B)(void);
 void ES_WRAP(ES_FN_SOUND_START_A)(void)
 {
     uint32_t obj = psp_cpu.r[PSP_REG_A0];
+    const es_av_start av = es_av_start_before(SCENE_WORD == SCENE_PLAY);
     if (SCENE_WORD == SCENE_PLAY) { g_song_player = obj; djmax_speed_song_start(obj); }
     if (getenv("EMOTIONALSENSE_TRACE_PLAYER"))
         psp_log("player: start obj=%08X vb=%llu scene=%u ra=%08X\n",
                 obj, (unsigned long long)psp_display_vblanks(),
                 SCENE_WORD, psp_cpu.r[PSP_REG_RA]);
     ES_REAL(ES_FN_SOUND_START_A)();
+    es_av_start_after(av);
 }
 
 void ES_WRAP(ES_FN_SOUND_START_B)(void)
