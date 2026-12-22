@@ -113,6 +113,9 @@
     <string name="invite_body">Optional. The pack makes the game much sharper and is built on this device from your own disc. It takes about %1$d minutes (an estimate for this device); keep the app open, the screen on and the charger plugged in. You can cancel and continue later from where it stopped. Nothing is sent to the internet. If you choose Later, the Textures tab has the button.</string>
     <string name="invite_now">Build now</string>
     <string name="invite_later">Later</string>
+    <string name="calib_invite_title">Calibrate audio and video?</string>
+    <string name="calib_invite_body">A short calibration (tapping to sounds and notes) matches the game to this screen and these speakers. You can do it any time from the Audio tab.</string>
+    <string name="calib_invite_now">Calibrate now</string>
     <string name="log_pack_removed">Texture pack removed.</string>
     <string name="log_module_not_ready">The module is not ready (%1$s).</string>
     <string name="st_kit">Kit: %1$s</string>

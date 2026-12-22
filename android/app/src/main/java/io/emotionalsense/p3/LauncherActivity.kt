@@ -97,6 +97,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
 
     // Dialog states
     private var showTexInvite = false
+    private var showCalibInvite = false
     private var appUpdateInfo: AppUpdate.Info? = null
     private var appUpdateDownloading = false
     private var appUpdateProgress = 0f
@@ -212,8 +213,11 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                     showTexInvite = false
                     screen = Screen.OPTIONS
                     optionsTab = 2
+                    maybeInviteCalib(ModuleState.evaluate(this, edition).readiness == ReadinessState.READY)
                     syncUiState()
                 },
+                onCalibInviteAccept = { dismissCalibInvite(); launchGame(calibrate = true) },
+                onCalibInviteLater = { dismissCalibInvite() },
                 onAppUpdateAccept = { appUpdateInfo?.let { startAppUpdate(it) } },
                 onAppUpdateLater = { appUpdateInfo = null; syncUiState() },
                 onAppUpdateSkip = {
@@ -319,6 +323,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             screen = if (snap.readiness == ReadinessState.READY || snap.discReady) Screen.PLAY else Screen.SETUP
         }
         maybeInviteTexPack(snap.readiness == ReadinessState.READY, TexPack.available(this), TexPack.isBuilt(this))
+        maybeInviteCalib(snap.readiness == ReadinessState.READY)
         syncUiState()
 
         if (gameLaunched) {
@@ -330,7 +335,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             snap.readiness == ReadinessState.READY &&
             !PrepareJob.busy &&
             appUpdateInfo == null &&
-            !showTexInvite
+            !showTexInvite &&
+            !showCalibInvite
         ) {
             autoLaunchConsumed = true
             launchGame()
@@ -385,6 +391,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         val snap = ModuleState.evaluate(this, edition)
         screen = if (snap.readiness == ReadinessState.READY || snap.discReady || snap.preparedSoExists) Screen.PLAY else Screen.SETUP
         maybeInviteTexPack(snap.readiness == ReadinessState.READY, TexPack.available(this), TexPack.isBuilt(this))
+        maybeInviteCalib(snap.readiness == ReadinessState.READY)
         syncUiState()
     }
 
@@ -452,7 +459,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     }
 
     private fun restoreDefaults() {
-        savePref { clear() }
+        val prompted = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean("calib_prompted", false)
+        savePref { clear().putBoolean("calib_prompted", prompted) }   // state, not an option
         appendLog(Txt.s(R.string.log_defaults_restored))
         syncUiState()
     }
@@ -626,6 +634,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             perf = prefs.getBoolean("perf", false),
             minDelay = prefs.getBoolean("min_delay", false),
             showTexInvite = showTexInvite,
+            showCalibInvite = showCalibInvite,
             appUpdateInfo = appUpdateInfo,
             appUpdateDownloading = appUpdateDownloading,
             appUpdateProgress = appUpdateProgress,
@@ -793,6 +802,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 run(null, key)
             }
             pendingUpdate = null
+            // Only reached when the preparation worked: offer the calibration once the game can open.
+            ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean("calib_invite_pending", true).apply()
         }
         if (!started) return
         screen = Screen.LOADING
@@ -873,6 +884,21 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         prefs.edit().putBoolean("tex_invite_pending", false).apply()
         if (built) return
         showTexInvite = true
+        syncUiState()
+    }
+
+    /** Once ever, after a preparation: after the texture-pack offer, and only when the game can open. */
+    private fun maybeInviteCalib(ready: Boolean) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (!ready || PrepareJob.busy || showTexInvite || showCalibInvite) return
+        if (!prefs.getBoolean("calib_invite_pending", false) || prefs.getBoolean("calib_prompted", false)) return
+        showCalibInvite = true
+        syncUiState()
+    }
+
+    private fun dismissCalibInvite() {
+        showCalibInvite = false
+        savePref { putBoolean("calib_prompted", true).putBoolean("calib_invite_pending", false) }
         syncUiState()
     }
 

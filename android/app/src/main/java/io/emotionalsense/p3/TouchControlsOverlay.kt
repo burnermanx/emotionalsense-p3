@@ -291,6 +291,7 @@ class TouchControlsOverlay(
     private var viewW = 0
     private var viewH = 0
     private var sceneKind = TouchTable.SCENE_BOOT_OR_TITLE
+    private var calibTest = false
     private var keyMode = TouchTable.MODE_4T
     private var showManualFever = false
     private var btnStyle = initialStyle
@@ -362,15 +363,21 @@ class TouchControlsOverlay(
         val decoded = TouchTable.decodeContext(raw, initialStyle, initialConfirmSwap)
         if (!decoded.valid) return
 
-        val layoutDirty = decoded.sceneKind != sceneKind ||
+        // The calibration's test stage is played for real: the gameplay layout, with a cancel button added.
+        val test = decoded.sceneKind == TouchTable.SCENE_CALIB_TEST
+        val kind = if (test) TouchTable.SCENE_GAMEPLAY_ACTIVE else decoded.sceneKind
+
+        val layoutDirty = kind != sceneKind ||
+            test != calibTest ||
             decoded.keyMode != keyMode ||
             decoded.showManualFever != showManualFever ||
             decoded.confirmSwap != confirmSwap
 
-        val enteringGameplay = decoded.sceneKind == TouchTable.SCENE_GAMEPLAY_ACTIVE &&
+        val enteringGameplay = kind == TouchTable.SCENE_GAMEPLAY_ACTIVE &&
             sceneKind != TouchTable.SCENE_GAMEPLAY_ACTIVE
 
-        sceneKind = decoded.sceneKind
+        sceneKind = kind
+        calibTest = test
         keyMode = decoded.keyMode
         showManualFever = decoded.showManualFever
         btnStyle = decoded.btnStyle
@@ -477,20 +484,22 @@ class TouchControlsOverlay(
             buildResultButton(w, h, u)
             return
         }
-        // The calibration: the whole screen is one button (onTouchEvent) but for the pause icon, which cancels.
-        if (sceneKind == TouchTable.SCENE_CALIB_TAP) {
-            addRoundRect(B_START, w - u * 0.072f, u * 0.078f, u * 0.090f, u * 0.090f, u * 0.022f, GlyphKind.PAUSE_ICON)
+        // A measuring stage: finish early and cancel on screen; while it runs, the rest of the screen is one button (onTouchEvent).
+        if (sceneKind == TouchTable.SCENE_CALIB_TAP || sceneKind == TouchTable.SCENE_CALIB_WAIT) {
+            addRoundRect(B_SELECT, w - u * 0.300f, u * 0.085f, u * 0.170f, u * 0.090f, u * 0.026f, GlyphKind.SELECT_MODE)
+            addRoundRect(B_START, w - u * 0.110f, u * 0.085f, u * 0.170f, u * 0.090f, u * 0.026f, GlyphKind.START_BTN)
             return
         }
         if (sceneKind == TouchTable.SCENE_CALIB_DIALOG) return
 
         if (touchLayout == "classic") {
-            buildClassicLayout(w, h, u)
+            buildClassicLayout(w, h, u)      // has START and SELECT already
             return
         }
 
         if (sceneKind == TouchTable.SCENE_GAMEPLAY_ACTIVE) {
             buildAdaptiveGameplay(w, h, u)
+            if (calibTest) addRoundRect(B_SELECT, w - u * 0.240f, u * 0.078f, u * 0.170f, u * 0.090f, u * 0.022f, GlyphKind.SELECT_MODE)
         } else {
             buildAdaptiveMenu(w, h, u)
         }

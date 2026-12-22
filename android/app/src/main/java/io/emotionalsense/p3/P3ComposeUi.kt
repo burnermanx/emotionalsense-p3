@@ -133,6 +133,7 @@ data class P3UiState(
     val minDelay: Boolean,
     // Dialogs
     val showTexInvite: Boolean,
+    val showCalibInvite: Boolean,
     val appUpdateInfo: AppUpdate.Info?,
     val appUpdateDownloading: Boolean,
     val appUpdateProgress: Float,
@@ -174,6 +175,8 @@ fun P3LauncherScreen(
     onToggleLog: () -> Unit,
     onTexInviteAccept: () -> Unit,
     onTexInviteLater: () -> Unit,
+    onCalibInviteAccept: () -> Unit,
+    onCalibInviteLater: () -> Unit,
     onAppUpdateAccept: () -> Unit,
     onAppUpdateLater: () -> Unit,
     onAppUpdateSkip: () -> Unit,
@@ -363,6 +366,33 @@ fun P3LauncherScreen(
                     },
                     dismissButton = {
                         TextButton(onClick = onTexInviteLater) {
+                            Text(Txt.s(R.string.invite_later), color = P3Colors.TextSecondary)
+                        }
+                    },
+                )
+            }
+
+            // Calibration invitation dialog (once, after a preparation)
+            if (state.showCalibInvite) {
+                AlertDialog(
+                    onDismissRequest = onCalibInviteLater,
+                    containerColor = P3Colors.Surface,
+                    titleContentColor = P3Colors.TextPrimary,
+                    textContentColor = P3Colors.TextSecondary,
+                    shape = RoundedCornerShape(20.dp),
+                    title = { Text(Txt.s(R.string.calib_invite_title), fontWeight = FontWeight.Bold) },
+                    text = { Text(Txt.s(R.string.calib_invite_body), fontSize = 14.sp, lineHeight = 20.sp) },
+                    confirmButton = {
+                        Button(
+                            onClick = onCalibInviteAccept,
+                            colors = ButtonDefaults.buttonColors(containerColor = P3Colors.Magenta, contentColor = Color.White),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(Txt.s(R.string.calib_invite_now), fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = onCalibInviteLater) {
                             Text(Txt.s(R.string.invite_later), color = P3Colors.TextSecondary)
                         }
                     },
