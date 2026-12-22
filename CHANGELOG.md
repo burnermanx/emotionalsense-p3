@@ -13,7 +13,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
-- **Music is now in time with the notes by default.** It played about a tenth of a second late. If you had set the audio offset by hand to make up for it, lower it by about 90 ms or run the calibration.
+- **Music now starts where a PSP starts it**, up to about a tenth of a second earlier than before. If you had set the audio offset by hand to make up for it, lower it by about 90 ms or run the calibration.
 - **New: guided audio and video calibration.** "Calibrate audio and video" (Audio tab, in the game, in the launcher and on Android) has you tap to a sound, then to the notes, and try the result before saving it. The audio offset now goes up to 500 ms.
 - **New icon** on Windows, Linux and Android.
 - **Android: a new launcher and new touch controls.** The launcher was redrawn, and the on-screen controls now follow the key mode of the song. The classic pad is still there in the options.

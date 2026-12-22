@@ -36,8 +36,9 @@ normal renderer and present, with the player's video options; the tap goes throu
 A decoded ATRAC3+ stream does not start with the music: the first samples are the encoder's offset (second word of the RIFF
 `fact` chunk; in the 12-byte form, the third word minus 184) plus the codec's 368, and a PSP never delivers them. Since round 70
 the HLE (`game/atrac_skip.h`, `game/hle_djmax.c`) does the same: the first `sceAtracDecodeData` drops the whole frames and
-returns the short rest, and positions count from the music's first sample. In the game's files the value is 2884 to 4254
-samples (65 to 96 ms), different per song, and equals `total_frames * 2048 - total_samples` (no padding at the end).
+returns the short rest, and positions count from the music's first sample. The value differs per song: the four headers read in
+full give 3859 to 4254 samples (87 to 96 ms), all equal to `total_frames * 2048 - total_samples` (no padding at the end). By
+that formula, other logged songs go down to 2884 (65 ms).
 
 The source for "a PSP skips it" is PPSSPP's `sceAtrac` (read for behaviour, no code copied; 1.20.4 measured: the title music's
 first call returns a short block and the game advances its buffer by exactly that). Not measured on hardware. 2.0.2 has the
