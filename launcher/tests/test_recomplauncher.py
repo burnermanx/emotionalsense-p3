@@ -27,6 +27,13 @@ class Manifest(unittest.TestCase):
         self.m = json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))
         self.by_id = {s["id"]: s for s in self.m["settings"]}
 
+    def test_offset_sliders_match_the_launcher(self):
+        for key, (lo, hi) in es_main.OFFSET_RANGES.items():
+            s = self.by_id[key]
+            self.assertEqual((s["slider"]["key"], s["slider"]["min"], s["slider"]["max"]), (key, lo, hi))
+            self.assertEqual(json.loads(s["defaults"][key]), es_main.CONFIG_DEFAULTS[key])
+            self.assertEqual((es_main.offset_value(key, hi), es_main.offset_value(key, hi + 1), es_main.offset_value(key, "x")), (hi, 0, 0))
+
     def test_button_style_and_triggers_are_settings(self):
         for sid in ("button_style", "triggers_2t"):
             self.assertIn(sid, self.by_id)

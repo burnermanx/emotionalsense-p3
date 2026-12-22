@@ -91,6 +91,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         private val HIGH_FPS_VALUES = listOf("auto", "off", "on")
         private val HIGH_FPS_LABELS get() = listOf(Txt.s(R.string.high_fps_auto), Txt.s(R.string.opt_off), Txt.s(R.string.opt_on))
         private val HIGH_FPS_FX_VALUES = listOf("on", "off")
+        private val AUDIO_OFFSET_RANGE = -200..300
+        private val VIDEO_OFFSET_RANGE = -200..200
         private val HIGH_FPS_FX_LABELS get() = listOf(Txt.dflt(R.string.opt_on), Txt.s(R.string.opt_off))
 
         private val BGA_VALUES = listOf("0", "blend")
@@ -167,6 +169,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
     private lateinit var spBgaSmooth: Spinner
     private lateinit var cbSubpixel: CheckBox
     private lateinit var etLatency: EditText
+    private lateinit var etAudioOffset: EditText
+    private lateinit var etVideoOffset: EditText
 
     // Texturas de IA
     private lateinit var tvTexPack: TextView
@@ -418,6 +422,44 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
      * applied again. Only values the launcher itself offers are taken (the same list as the dialog's rows with android_n >= 0 in opt_text.c;
      * the AI pack, refresh rate, key trim and language are not options of the app).
      */
+    /* a number outside the range (or half typed, like "-") is not saved; launching then uses 0 */
+    private fun offsetOf(et: EditText, range: IntRange): Int = et.text.toString().toIntOrNull()?.takeIf { it in range } ?: 0
+
+    private fun addOffsetRow(card: LinearLayout, label: String, key: String, range: IntRange): EditText {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        val lbl = TextView(this).apply {
+            text = label
+            textSize = 13.5f
+            setTextColor(COLOR_TEXT_PRIMARY)
+        }
+        val et = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
+            setTextColor(COLOR_TEXT_PRIMARY)
+            setHintTextColor(COLOR_TEXT_SECONDARY)
+            hint = "0"
+            background = makeSpinnerBg()
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            textSize = 13.5f
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    if (suppressPrefCallbacks) return
+                    val v = s?.toString()?.toIntOrNull()
+                    if (v != null && v in range) savePref { putInt(key, v) }
+                }
+            })
+        }
+        row.addView(lbl, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.05f).apply { marginEnd = dp(8) })
+        row.addView(et, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(row)
+        return et
+    }
+
     private fun applyGameOptionChanges() {
         val f = File(filesDir, "launcher.json")
         if (!f.isFile) return
@@ -438,6 +480,9 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
                 for ((k, pv) in map) {
                     val v = j.optString(k, "")
                     if (v in pv.second) putString(pv.first, v)
+                }
+                for ((k, r) in listOf("audio_offset" to AUDIO_OFFSET_RANGE, "video_offset" to VIDEO_OFFSET_RANGE)) {
+                    j.optString(k, "").toIntOrNull()?.takeIf { it in r }?.let { putInt(k, it) }
                 }
                 // round 65: booleans (the launcher's unlock options) and the automatic upscale ("on"/"off" in launcher.json, a boolean here)
                 for (k in listOf("unlock", "unlock_items")) if (j.has(k) && j.opt(k) is Boolean) putBoolean(k, j.getBoolean(k))
@@ -1040,6 +1085,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
         latRow.addView(lblLat, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.05f).apply { marginEnd = dp(8) })
         latRow.addView(etLatency, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         audioCard.addView(latRow)
+        etAudioOffset = addOffsetRow(audioCard, Txt.s(R.string.lbl_audio_offset), "audio_offset", AUDIO_OFFSET_RANGE)
+        etVideoOffset = addOffsetRow(gfxCard, Txt.s(R.string.lbl_video_offset), "video_offset", VIDEO_OFFSET_RANGE)
 
         // 3b. Texturas de IA (round 41d): the pack is made on the phone from the player's own disc
         val texCard = addSectionCard(pages[1], Txt.s(R.string.sec_ai_textures), COLOR_MAGENTA)
@@ -1282,6 +1329,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             selectValue(spBgaSmooth, BGA_VALUES, prefs.getString("bga_smooth", "0") ?: "0")
             cbSubpixel.isChecked = prefs.getBoolean("subpixel", true)
             etLatency.setText(prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500).toString())
+            etAudioOffset.setText(prefs.getInt("audio_offset", 0).coerceIn(AUDIO_OFFSET_RANGE).toString())
+            etVideoOffset.setText(prefs.getInt("video_offset", 0).coerceIn(VIDEO_OFFSET_RANGE).toString())
 
             selectValue(spTouchMode, TOUCH_MODE_VALUES, prefs.getString("touch_mode", "auto") ?: "auto")
             selectValue(spTouchStyle, TOUCH_STYLE_VALUES, TouchStyle.read(this))
@@ -1325,6 +1374,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             .putString("bga_smooth", BGA_VALUES.getOrElse(spBgaSmooth.selectedItemPosition) { "0" })
             .putBoolean("subpixel", cbSubpixel.isChecked)
             .putInt("audio_latency_ms", latency)
+            .putInt("audio_offset", offsetOf(etAudioOffset, AUDIO_OFFSET_RANGE))
+            .putInt("video_offset", offsetOf(etVideoOffset, VIDEO_OFFSET_RANGE))
             .putString("touch_mode", TOUCH_MODE_VALUES.getOrElse(spTouchMode.selectedItemPosition) { "auto" })
             .putString("audio_driver", AUDIO_DRIVER_VALUES.getOrElse(spAudioDriver.selectedItemPosition) { "auto" })
             .putBoolean("auto_launch", cbAutoLaunch.isChecked)
@@ -1365,6 +1416,8 @@ class LauncherActivity : Activity(), PrepareJob.Listener {
             putExtra(GameActivity.EXTRA_UNLOCK, prefs.getBoolean("unlock", true))
             putExtra(GameActivity.EXTRA_UNLOCK_ITEMS, prefs.getBoolean("unlock_items", true))
             putExtra(GameActivity.EXTRA_AUDIO_LATENCY_MS, prefs.getInt("audio_latency_ms", 70).coerceIn(10, 500))
+            putExtra(GameActivity.EXTRA_AUDIO_OFFSET, prefs.getInt("audio_offset", 0))
+            putExtra(GameActivity.EXTRA_VIDEO_OFFSET, prefs.getInt("video_offset", 0))
             putExtra(GameActivity.EXTRA_TOUCH_MODE, prefs.getString("touch_mode", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_VERBOSE, prefs.getBoolean("verbose", false))
             putExtra(GameActivity.EXTRA_AUDIO_DRIVER, prefs.getString("audio_driver", "auto") ?: "auto")

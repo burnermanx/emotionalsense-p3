@@ -255,10 +255,22 @@ static int opt_find(int o, const char *v) {
     return -1;
 }
 
+/* a numeric row (ES_OPT_K_NUM) keeps the number itself in g_val; str[] is {min, max, step} */
+static int opt_num(const es_opt_def *d, const char *v) {
+    if (!v || !*v) return 0;
+    char *end;
+    long n = strtol(v, &end, 10);
+    return *end || n < d->str[0] || n > d->str[1] ? 0 : (int)n;
+}
+
 static void open_options(void) {
     char buf[64];
     for (int o = 0; o < ES_OPT_N; o++) {
         int i = -1;
+        if (es_opt_defs[o].kind == ES_OPT_K_NUM) {
+            g_val[o] = opt_num(&es_opt_defs[o], es_json_get(g_root, es_opt_defs[o].key, buf, sizeof buf) ? buf : g_seed[o]);
+            continue;
+        }
         if (es_json_get(g_root, es_opt_defs[o].key, buf, sizeof buf)) i = opt_find(o, buf);   /* what the player chose last */
         if (i < 0) i = opt_find(o, g_seed[o]);
         g_val[o] = i < 0 ? opt_default(o) : i;     /* not told: the launcher's default (the first value, gen_opt_text.py) */
@@ -306,6 +318,13 @@ static void opt_set(int o, int i) {
     const es_opt_def *d = &es_opt_defs[o];
     g_val[o] = i;
     int w = -1;
+    if (d->kind == ES_OPT_K_NUM) {
+        char num[16];
+        snprintf(num, sizeof num, "%d", i);
+        if (g_root[0]) w = es_json_set_raw(g_root, d->key, num);
+        psp_log("options: %s = %s (after a restart, %s)\n", d->key, num, w == 0 ? "saved" : "not saved");
+        return;
+    }
     if (g_root[0]) w = d->kind == ES_OPT_K_BOOL ? es_json_set_raw(g_root, d->key, d->val[i]) : es_json_set(g_root, d->key, d->val[i]);
     if (d->live == 1 && !strcmp(d->key, "button_style")) djmax_button_style = i;      /* index = BS_* */
     if (d->kind == ES_OPT_K_LANG) g_lang = i == 0 ? pick_lang_from(0) : i - 1;         /* "auto" is the system's; the others are in LANGS order */
@@ -328,6 +347,13 @@ static void opt_change(int row, int dir) {
     if (row >= g_nvis || g_vis[row] < 0) return;      /* the keyboard and launcher rows have no value */
     const int o = g_vis[row], n = opt_nvals(o);
     if (es_opt_defs[o].kind == ES_OPT_K_ACT) return;
+    if (es_opt_defs[o].kind == ES_OPT_K_NUM) {
+        const es_opt_def *d = &es_opt_defs[o];
+        int v = g_val[o] + dir * d->str[2];
+        v = v < d->str[0] ? d->str[0] : v > d->str[1] ? d->str[1] : v;
+        if (v != g_val[o]) opt_set(o, v);
+        return;
+    }
     if (es_opt_defs[o].kind == ES_OPT_K_PACK && !g_pack) {      /* nothing to turn on: the pack is built in the launcher */
         g_pack_msg = 150;
         psp_log("options: texpack: no pack built, it is built in the launcher\n");
@@ -343,11 +369,11 @@ static void opt_change(int row, int dir) {
 static void opt_restore(void) {
     for (int o = 0; o < ES_OPT_N; o++) {
         const es_opt_def *d = &es_opt_defs[o];
-        if (d->kind == ES_OPT_K_ACT || d->kind == ES_OPT_K_LANG || !d->nvals) continue;
+        if (d->kind == ES_OPT_K_ACT || d->kind == ES_OPT_K_LANG || (!d->nvals && d->kind != ES_OPT_K_NUM)) continue;
 #ifdef __ANDROID__
         if (d->android_n < 0) continue;
 #endif
-        opt_set(o, opt_default(o));
+        opt_set(o, d->kind == ES_OPT_K_NUM ? 0 : opt_default(o));
     }
     psp_window_keymap_reset();
     kb_save();
@@ -776,7 +802,12 @@ static void draw_options(uint32_t *px, int w, int h) {
         if (is_kb && on) draw_tri(px, w, h, left + pw - 30.0f * S, cy, 5.0f * S, 1, 0xFFFFFF);
         if (is_kb || is_launcher || d->kind == ES_OPT_K_ACT) continue;
         if (d->kind == ES_OPT_K_PACK && !g_pack) draw_text(px, w, h, opt_text(ES_OPT_NOT_BUILT), colv + 55.0f * S, cy, s, col, 1.0f);
-        else if (g_val[o] >= 0) draw_text(px, w, h, opt_text(d->str[g_val[o]]), colv + 55.0f * S, cy, s, col, 1.0f);
+        else if (d->kind == ES_OPT_K_NUM) {
+            char num[20];
+            snprintf(num, sizeof num, g_val[o] ? "%+d ms" : "%d ms", g_val[o]);
+            const float nw = draw_ascii(px, w, h, num, 0, cy, s, col, 1.0f, 0);
+            draw_ascii(px, w, h, num, colv + 55.0f * S - nw * 0.5f, cy, s, col, 1.0f, 1);
+        } else if (g_val[o] >= 0) draw_text(px, w, h, opt_text(d->str[g_val[o]]), colv + 55.0f * S, cy, s, col, 1.0f);
         if (on) {
             draw_tri(px, w, h, colv - 4.0f * S, cy, 5.0f * S, -1, 0xFFFFFF);
             draw_tri(px, w, h, colv + 114.0f * S, cy, 5.0f * S, 1, 0xFFFFFF);

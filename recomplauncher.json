@@ -260,6 +260,18 @@
       "defaults": { "high_fps": "\"auto\"" }
     },
     {
+      "id": "audio_offset", "label": "Audio offset (ms)", "group": "Audio",
+      "help": "Positive when the sound arrives late: notes and judgment wait for it.",
+      "slider": { "key": "audio_offset", "min": -200, "max": 300, "step": 1, "format": "%d" },
+      "defaults": { "audio_offset": "0" }
+    },
+    {
+      "id": "video_offset", "label": "Video offset (ms)", "group": "Video",
+      "help": "Positive draws the notes earlier, to make up for a slow display. Judgment does not change.",
+      "slider": { "key": "video_offset", "min": -200, "max": 200, "step": 1, "format": "%d" },
+      "defaults": { "video_offset": "0" }
+    },
+    {
       "id": "high_fps_effects", "label": "High frame rate: effects", "group": "Video",
       "help": "With High frame rate on: judgment, combo and other effects that grow, move or fade are drawn smoothly between frames too, about one frame (17 ms) late. The notes are not delayed.",
       "choices": [
