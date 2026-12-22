@@ -422,13 +422,19 @@ int es_exit_on_title(void) { return atomic_load(&g_on_title); }
 void es_exit_request_options(void) { atomic_store(&g_open_opt_req, 1); }
 
 void es_exit_touch(float x, float y) {
-    if (es_calib_active()) {             /* draw_calib's screens: the intro's two hints, the result's two buttons */
+    if (es_calib_active()) {             /* draw_calib's screens: the intro's two hints, the menu's and the result's rows */
         es_calib_view v;
         es_calib_get_view(&v);
         if (v.state == ES_CAL_INTRO) synth(y > 165.0f && x > 240.0f ? PAD_CANCEL : PAD_CONFIRM);
-        else if (v.state == ES_CAL_RESULT && y > 178.0f && y < 210.0f && (x < 240.0f ? x > 125.0f : x < 355.0f)) {
-            es_calib_select(x > 240.0f);
-            synth(PAD_CONFIRM);
+        else if (v.state == ES_CAL_HUB || v.state == ES_CAL_RESULT) {
+            const int row = (int)floorf((y - ES_CAL_ROW_Y(0)) / ES_CAL_ROW_H + 0.5f);
+            if (row < 0 || row >= ES_CAL_ROWS || x < 40.0f || x > 444.0f) return;
+            es_calib_select(row);
+            if (v.state == ES_CAL_HUB || row > ES_CAL_RES_VIDEO) synth(PAD_CONFIRM);
+            else if (fabsf(x - ES_CAL_X_M5) <= ES_CAL_X_HALF) synth(PAD_LEFT);
+            else if (fabsf(x - ES_CAL_X_M1) <= ES_CAL_X_HALF) synth(PAD_LT);
+            else if (fabsf(x - ES_CAL_X_P1) <= ES_CAL_X_HALF) synth(PAD_RT);
+            else if (fabsf(x - ES_CAL_X_P5) <= ES_CAL_X_HALF) synth(PAD_RIGHT);
         }
         return;
     }
@@ -999,9 +1005,52 @@ static void draw_centred(uint32_t *px, int w, int h, int id, float cx, float cy,
     draw_text(px, w, h, t, cx, cy, fit < 1.0f ? s * fit : s, rgb, 1.0f);
 }
 
-static void draw_value(uint32_t *px, int w, int h, int label, const char *value, float cy, float s, unsigned rgb) {
-    draw_text_left(px, w, h, opt_text(label), (float)w * 0.5f - 170.0f * s, cy, s, 0xFFFFFF, 1.0f);
-    draw_ascii(px, w, h, value, (float)w * 0.5f + 80.0f * s, cy, s, rgb, 1.0f, 1);
+/* text `id` from `x`, shrunk to fit `room` units */
+static void draw_fit_left(uint32_t *px, int w, int h, int id, float x, float cy, float s, float room, unsigned rgb) {
+    const es_exit_text *t = opt_text(id);
+    if (!t) return;
+    const float fit = room * s * 2.0f / (float)t->w;
+    draw_text_left(px, w, h, t, x, cy, fit < s ? fit : s, rgb, 1.0f);
+}
+
+/* the menu and the result screen, rows at ES_CAL_ROW_Y (es_exit_touch hits the same places) */
+static void draw_calib_screen(uint32_t *px, int w, int h, const es_calib_view *v, float s) {
+    static const int hub[ES_CAL_ROWS] = { ES_OPT_CAL_FULL, ES_OPT_CAL_ONLY_AUDIO, ES_OPT_CAL_ONLY_VIDEO, ES_OPT_CAL_TRY, ES_OPT_CAL_ZERO, ES_OPT_CAL_EXIT };
+    static const int res[ES_CAL_ROWS] = { ES_OPT_CAL_AUDIO, ES_OPT_CAL_VIDEO, ES_OPT_CAL_AGAIN, ES_OPT_CAL_MENU, ES_OPT_CAL_SAVE, ES_OPT_CAL_DISCARD };
+    const int result = v->state == ES_CAL_RESULT;
+    const float u = (float)w / 480.0f, uy = (float)h / 272.0f, cx = (float)w * 0.5f;
+    char num[32];
+    fill_rrect(px, w, h, cx, 138.0f * uy, 212.0f * u, 124.0f * uy, 6.0f * s, 0xE08A00, 1.0f);
+    fill_rrect(px, w, h, cx, 138.0f * uy, 210.0f * u, 122.0f * uy, 5.0f * s, 0x000000, 1.0f);
+    draw_centred(px, w, h, result ? ES_OPT_CAL_RESULT : ES_OPT_CAL_TITLE, cx, 30.0f * uy, s, 0xE08A00);
+    if (!result) {
+        snprintf(num, sizeof num, "%+d ms", v->audio_ms);
+        draw_fit_left(px, w, h, ES_OPT_CAL_AUDIO, 80.0f * u, 54.0f * uy, s, 70.0f, 0xB0B0B0);
+        draw_ascii(px, w, h, num, 160.0f * u, 54.0f * uy, s, 0xFFFFFF, 1.0f, 1);
+        snprintf(num, sizeof num, "%+d ms", v->video_ms);
+        draw_fit_left(px, w, h, ES_OPT_CAL_VIDEO, 260.0f * u, 54.0f * uy, s, 70.0f, 0xB0B0B0);
+        draw_ascii(px, w, h, num, 340.0f * u, 54.0f * uy, s, 0xFFFFFF, 1.0f, 1);
+    }
+    for (int i = 0; i < ES_CAL_ROWS; i++) {
+        const float y = ES_CAL_ROW_Y(i) * uy;
+        if (v->row == i) fill_rrect(px, w, h, cx, y, 196.0f * u, 10.0f * uy, 4.0f * s, 0x6A4200, 1.0f);
+        draw_fit_left(px, w, h, result ? res[i] : hub[i], 56.0f * u, y, s, result && i <= ES_CAL_RES_VIDEO ? 180.0f : 370.0f, 0xFFFFFF);
+        if (!result || i > ES_CAL_RES_VIDEO) continue;
+        const int measured = (i == ES_CAL_RES_AUDIO ? v->has_audio : v->has_video) == ES_CAL_MEASURED;
+        static const struct { const char *s; float x; } step[4] = { { "-5", ES_CAL_X_M5 }, { "-1", ES_CAL_X_M1 }, { "+1", ES_CAL_X_P1 }, { "+5", ES_CAL_X_P5 } };
+        for (int k = 0; k < 4; k++)
+            draw_ascii(px, w, h, step[k].s, step[k].x * u - draw_ascii(px, w, h, step[k].s, 0, 0, s, 0, 0, 0) * 0.5f, y, s, 0xB0B0B0, 1.0f, 1);
+        snprintf(num, sizeof num, "%+d ms", i == ES_CAL_RES_AUDIO ? v->audio_ms : v->video_ms);
+        draw_ascii(px, w, h, num, ES_CAL_X_VALUE * u - draw_ascii(px, w, h, num, 0, 0, s, 0, 0, 0) * 0.5f, y, s,
+                   measured ? 0xFFFFFF : 0x808080, 1.0f, 1);
+    }
+    if (!result) return;
+    if (v->test_taps) snprintf(num, sizeof num, "%+d ms (%d)", v->test_err, v->test_taps);
+    else snprintf(num, sizeof num, "-");
+    draw_fit_left(px, w, h, ES_OPT_CAL_ERROR, 56.0f * u, 214.0f * uy, s, 250.0f, 0xB0B0B0);
+    draw_ascii(px, w, h, num, 320.0f * u, 214.0f * uy, s, 0xFFFFFF, 1.0f, 1);
+    if (v->has_audio == ES_CAL_TOO_FEW || v->has_video == ES_CAL_TOO_FEW) draw_centred(px, w, h, ES_OPT_CAL_FEW, cx, 232.0f * uy, s, 0xB0B0B0);
+    draw_centred(px, w, h, ES_OPT_CAL_ADJUST, cx, 250.0f * uy, s, 0x909090);
 }
 
 static void draw_calib(uint32_t *px, int w, int h) {
@@ -1012,42 +1061,26 @@ static void draw_calib(uint32_t *px, int w, int h) {
     const float cx = (float)w * 0.5f, cy = (float)h * 0.5f;
     const int title = v.stage == ES_CAL_AUDIO ? ES_OPT_CAL_AUDIO : v.stage == ES_CAL_VIDEO ? ES_OPT_CAL_VIDEO : ES_OPT_CAL_TEST;
     char num[32];
+    if (v.state == ES_CAL_HUB || v.state == ES_CAL_RESULT) { draw_calib_screen(px, w, h, &v, s); return; }
     if (v.state == ES_CAL_LOADING || v.state == ES_CAL_RUNNING) {     /* a small box in the top left: the lanes stay clear */
-        const float x = 8.0f * s, y = 8.0f * s, bw = 150.0f * s, bh = 52.0f * s;
+        const float x = 8.0f * s, y = 8.0f * s, bw = 150.0f * s, bh = 66.0f * s;
         fill_rrect(px, w, h, x + bw * 0.5f, y + bh * 0.5f, bw * 0.5f, bh * 0.5f, 5.0f * s, 0x101010, 0.9f);
-        const es_exit_text *t = opt_text(title);
-        if (t) { const float fit = (bw - 12.0f * s) * 2.0f / (float)t->w; draw_text_left(px, w, h, t, x + 6.0f * s, y + 11.0f * s, fit < s ? fit : s, 0xFFFFFF, 1.0f); }
+        draw_fit_left(px, w, h, title, x + 6.0f * s, y + 11.0f * s, s, 138.0f, 0xFFFFFF);
         if (v.stage != ES_CAL_TEST) {
             snprintf(num, sizeof num, "%d/%d", v.done, v.total);
             draw_ascii(px, w, h, num, x + 6.0f * s, y + 27.0f * s, s, 0xE08A00, 1.0f, 1);
         }
-        draw_text_left(px, w, h, opt_text(ES_OPT_CAL_STOP), x + 6.0f * s, y + 42.0f * s, s, 0xB0B0B0, 1.0f);
+        draw_fit_left(px, w, h, ES_OPT_CAL_STOP, x + 6.0f * s, y + 42.0f * s, s, 138.0f, 0xB0B0B0);
+        draw_fit_left(px, w, h, ES_OPT_CAL_DROP, x + 6.0f * s, y + 55.0f * s, s, 138.0f, 0xB0B0B0);
         return;
     }
     fill_rrect(px, w, h, cx, cy, 232.0f * s, 82.0f * s, 6.0f * s, 0xE08A00, 1.0f);
     fill_rrect(px, w, h, cx, cy, 230.0f * s, 80.0f * s, 5.0f * s, 0x000000, 1.0f);
     if (v.state == ES_CAL_LEAVING) { draw_centred(px, w, h, title, cx, cy, s, 0xFFFFFF); return; }
-    if (v.state == ES_CAL_INTRO) {
-        draw_centred(px, w, h, title, cx, cy - 48.0f * s, s, 0xE08A00);
-        draw_centred(px, w, h, v.stage == ES_CAL_AUDIO ? ES_OPT_CAL_HOW_AUDIO : v.stage == ES_CAL_VIDEO ? ES_OPT_CAL_HOW_VIDEO : ES_OPT_CAL_HOW_TEST,
-                     cx, cy - 8.0f * s, s, 0xFFFFFF);
-        draw_centred(px, w, h, ES_OPT_CAL_GO, cx, cy + 48.0f * s, s, 0xB0B0B0);
-        return;
-    }
-    draw_centred(px, w, h, ES_OPT_CAL_RESULT, cx, cy - 60.0f * s, s, 0xE08A00);
-    snprintf(num, sizeof num, "%+d ms", v.audio_ms);
-    draw_value(px, w, h, ES_OPT_CAL_AUDIO, num, cy - 32.0f * s, s, v.has_audio ? 0xFFFFFF : 0x808080);
-    snprintf(num, sizeof num, "%+d ms", v.video_ms);
-    draw_value(px, w, h, ES_OPT_CAL_VIDEO, num, cy - 10.0f * s, s, v.has_video ? 0xFFFFFF : 0x808080);
-    if (v.test_taps) snprintf(num, sizeof num, "%+d ms (%d)", v.test_err, v.test_taps);
-    else snprintf(num, sizeof num, "-");
-    draw_value(px, w, h, ES_OPT_CAL_ERROR, num, cy + 12.0f * s, s, 0xFFFFFF);
-    if (!v.has_audio || !v.has_video) draw_centred(px, w, h, ES_OPT_CAL_FEW, cx, cy + 34.0f * s, s, 0xB0B0B0);
-    for (int k = 0; k < 2; k++) {
-        const float bx = cx + (k ? 60.0f : -60.0f) * s, by = cy + 58.0f * s;
-        if (v.sel == k) fill_rrect(px, w, h, bx, by, 50.0f * s, 11.0f * s, 4.0f * s, 0xE08A00, 1.0f);
-        draw_centred(px, w, h, k ? ES_OPT_BTN_CANCEL : ES_OPT_CAL_SAVE, bx, by, s, v.sel == k ? 0xFFFFFF : 0x808080);
-    }
+    draw_centred(px, w, h, title, cx, cy - 48.0f * s, s, 0xE08A00);
+    draw_centred(px, w, h, v.stage == ES_CAL_AUDIO ? ES_OPT_CAL_HOW_AUDIO : v.stage == ES_CAL_VIDEO ? ES_OPT_CAL_HOW_VIDEO : ES_OPT_CAL_HOW_TEST,
+                 cx, cy - 8.0f * s, s, 0xFFFFFF);
+    draw_centred(px, w, h, ES_OPT_CAL_GO, cx, cy + 48.0f * s, s, 0xB0B0B0);
 }
 
 /* ---- the texture upscaler (round 64): the scene out to the launcher, its progress in as a toast ------------------------------
@@ -1161,6 +1194,12 @@ uint64_t es_exit_overlay_gen(void) {
     uint64_t h = 14695981039346656037ull;
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
     h = gen_mix(h, (uint64_t)opt | (uint64_t)open << 1 | (uint64_t)title << 2 | (uint64_t)g_lang << 4);
+    if (es_calib_active()) {             /* draw_calib reads nothing but the view */
+        es_calib_view v;
+        memset(&v, 0, sizeof v);
+        es_calib_get_view(&v);
+        for (size_t i = 0; i < sizeof v; i++) h = gen_mix(h, ((const unsigned char *)&v)[i]);
+    }
     if (opt) {
         h = gen_mix(h, (uint64_t)g_kb | (uint64_t)g_kb_cap << 1 | (uint64_t)(g_kb_msg > 0) << 2 | (uint64_t)g_restart << 3 | (uint64_t)g_pack << 5 | (uint64_t)(g_pack_msg > 0) << 6);
         h = gen_mix(h, (uint64_t)(unsigned)g_opt_row | (uint64_t)(unsigned)g_opt_top << 16 | (uint64_t)(unsigned)g_tab << 32 | (uint64_t)(unsigned)g_kb_row << 40 | (uint64_t)(unsigned)g_kb_top << 52);

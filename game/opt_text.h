@@ -4,7 +4,7 @@
 
 #define ES_OPT_LANGS 5
 #define ES_OPT_N 31
-#define ES_OPT_NSTR 149
+#define ES_OPT_NSTR 161
 #define ES_OPT_MAXV 10
 #define ES_OPT_TITLE 0       /* string ids */
 #define ES_OPT_NOTE 1
@@ -41,6 +41,18 @@
 #define ES_OPT_CAL_ERROR 38
 #define ES_OPT_CAL_FEW 39
 #define ES_OPT_CAL_SAVE 40
+#define ES_OPT_CAL_DROP 41
+#define ES_OPT_CAL_TITLE 42
+#define ES_OPT_CAL_FULL 43
+#define ES_OPT_CAL_ONLY_AUDIO 44
+#define ES_OPT_CAL_ONLY_VIDEO 45
+#define ES_OPT_CAL_TRY 46
+#define ES_OPT_CAL_ZERO 47
+#define ES_OPT_CAL_EXIT 48
+#define ES_OPT_CAL_AGAIN 49
+#define ES_OPT_CAL_MENU 50
+#define ES_OPT_CAL_DISCARD 51
+#define ES_OPT_CAL_ADJUST 52
 #define ES_OPT_K_VAL 0          /* es_opt_def.kind */
 #define ES_OPT_K_BOOL 1         /* a JSON boolean in launcher.json (values "true" and "false") */
 #define ES_OPT_K_LANG 2         /* the language: also changes the dialog's own */

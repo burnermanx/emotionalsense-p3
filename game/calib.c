@@ -1,10 +1,11 @@
-/* calib.c -- audio/video calibration (round 69, docs/calibration.md). Three stages in a real 4T stage of the game, entered and
- * left by the host: (1) tap on the metronome: the audio offset; (2) tap when a note reaches the line, in silence: the video
- * offset; (3) play a test song with both, then save or cancel.
+/* calib.c -- audio/video calibration (round 69, docs/calibration.md). A menu, three stages in a real 4T stage of the game,
+ * entered and left by the host: (1) tap on the metronome: the audio offset; (2) tap when a note reaches the line, in silence:
+ * the video offset; (3) play a test song with both; and a result screen: adjust, test again, save or discard.
  *
  * Nothing of the game is replaced on disk. In memory, while a stage is on: the parsed chart's notes are rewritten before the
  * game builds its note list, the decoded frames of the song's music are overwritten with calib_song.c (so the metronome takes
- * exactly the path the music takes), life is held full and every scene change the stage asks for goes back to the title, so the
+ * exactly the path the music takes), life is held full and every scene change the stage asks for goes back where the calibration
+ * was opened (the title, or the profile creation of a first boot), so the
  * result screen (and with it any save) is never reached. */
 #include "edition.h"
 #include "calib.h"
@@ -17,6 +18,7 @@
 #include <psprecomp/log.h>
 #include <psprecomp/mem.h>
 
+#include <dirent.h>
 #include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -26,9 +28,10 @@
 int es_opt_applied(const char *key, int value);   /* exit_dialog.c */
 
 static atomic_int g_state, g_stage, g_request;
-static char g_root[1100];
+static char g_root[1100], g_ms[1100];
 
 void es_calib_set_root(const char *root) { snprintf(g_root, sizeof g_root, "%s", root); }
+void es_calib_set_ms(const char *ms) { snprintf(g_ms, sizeof g_ms, "%s", ms); }
 void es_calib_request(void) { atomic_store(&g_request, 1); }
 int es_calib_active(void) { return atomic_load(&g_state) != ES_CAL_OFF; }
 
@@ -36,26 +39,35 @@ int es_calib_active(void) { return atomic_load(&g_state) != ES_CAL_OFF; }
 
 #define PAD_SELECT  0x0001u
 #define PAD_START   0x0008u
+#define PAD_UP      0x0010u
 #define PAD_RIGHT   0x0020u
+#define PAD_DOWN    0x0040u
 #define PAD_LEFT    0x0080u
+#define PAD_LT      0x0100u
+#define PAD_RT      0x0200u
 #define PAD_TAP     0xF3F0u   /* arrows, L, R, triangle, circle, cross, square */
 #define PAD_CONFIRM (ES_NATIVE_CONFIRM_CROSS ? 0x4000u : 0x2000u)
 #define PAD_CANCEL  (ES_NATIVE_CONFIRM_CROSS ? 0x2000u : 0x4000u)
 
+#define SCENE_BOOT  0u
 #define SCENE_TITLE 1u
+#define BOOT_PROFILE 2u       /* the boot scene object's +0xC while it asks a new player's name (no save yet) */
 #define SCENE_PLAY  3u
 #define SCENE_NONE  11u       /* app+8: no scene change asked for */
 #define CALIB_SONG  0x12u     /* any song every edition has: its chart and music are replaced */
 
 #define WARMUP      4         /* beats before the first counted tap */
 #define MEASURE     16        /* counted taps */
-#define AUDIO_BEATS 64        /* the audio stage gives up after these */
+#define RESTART_MS  100000    /* the music ends at ~114 s: the audio stage starts over before that, keeping its taps */
 #define VIDEO_BEATS (WARMUP + MEASURE + 4)
 
 static int g_old_audio, g_old_video, g_audio, g_video, g_has_audio, g_has_video;
 static int g_samples[MEASURE], g_n, g_last_beat;
-static int g_test_taps, g_test_sum, g_sel;
-static int g_chart_done, g_leave_to, g_leave_vb;
+static int g_test_taps, g_test_sum;
+static atomic_int g_row;
+static int g_full, g_back;               /* the full run goes stage to stage; where the intro's cancel returns */
+static uint32_t g_home;                  /* the scene the calibration was opened on, where every stage returns */
+static int g_chart_done, g_leave_to, g_leave_vb, g_wait_play;
 static uint64_t g_sound_t0;            /* when sample 0 of the stage's stream was decoded; only the test aid reads it */
 static uint32_t g_prev;
 static struct { int valid; uint8_t mode, style; uint32_t entry; uint16_t index; } g_saved;
@@ -150,14 +162,46 @@ void ES_WRAP(ES_FN_CHART_PARSED)(void)
     ES_REAL(ES_FN_CHART_PARSED)();
 }
 
-/* every scene change goes through here: a stage only ever goes back to the title (no result screen, no save) */
+/* any <ms>/PSP/SAVEDATA/<game>/SD.BIN */
+static int has_save(void)
+{
+    char dir[1200], file[1600];
+    snprintf(dir, sizeof dir, "%s/PSP/SAVEDATA", g_ms);
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    int found = 0;
+    for (struct dirent *e; !found && (e = readdir(d));) {
+        snprintf(file, sizeof file, "%s/%s/SD.BIN", dir, e->d_name);
+        FILE *f = fopen(file, "rb");
+        if (f) { found = 1; fclose(f); }
+    }
+    closedir(d);
+    return found;
+}
+
+/* the screen that asks a first boot's player name (the boot object passes the same state for an instant with a save) */
+static int at_profile(void)
+{
+    if (!app() || scene() != SCENE_BOOT || has_save()) return 0;
+    const uint32_t o = psp_read32(app());
+    return psp_mem_ptr(o, 16) && psp_read32(o + 0xCu) == BOOT_PROFILE;
+}
+
+/* back where the calibration was opened, with nothing pending */
+static int at_home(void)
+{
+    if (!app() || psp_read32(app() + 8) != SCENE_NONE) return 0;
+    return g_home == SCENE_BOOT ? at_profile() : scene() == SCENE_TITLE;
+}
+
+/* every scene change goes through here: a stage only ever goes back home (no result screen, no save) */
 void ES_REAL(ES_FN_SCENE_REQUEST)(void);
 void ES_WRAP(ES_FN_SCENE_REQUEST)(void)
 {
     const int st = atomic_load(&g_state);
     if ((st == ES_CAL_LOADING || st == ES_CAL_RUNNING || st == ES_CAL_LEAVING) && scene() == SCENE_PLAY) {
-        psp_log("calib: scene %u asked for, going to the title\n", psp_cpu.r[PSP_REG_A1]);
-        psp_cpu.r[PSP_REG_A1] = SCENE_TITLE;
+        psp_log("calib: scene %u asked for, going to %u\n", psp_cpu.r[PSP_REG_A1], g_home);
+        psp_cpu.r[PSP_REG_A1] = g_home;
     }
     ES_REAL(ES_FN_SCENE_REQUEST)();
 }
@@ -204,27 +248,37 @@ static void session_restore(void)
     g_saved.valid = 0;
 }
 
-static void start_stage(void)
+static void start_stage(int keep_taps)
 {
-    if (scene() != SCENE_TITLE || psp_read32(app() + 8) != SCENE_NONE) return;   /* the title is in a transition: press again */
+    if (!at_home()) return;                                  /* the title is in a transition: press again */
     session_set();
     const int test = atomic_load(&g_stage) == ES_CAL_TEST;
     es_av_offset_apply(test ? g_audio : 0, test ? g_video : 0);
-    g_n = 0; g_last_beat = -1; g_chart_done = 0; g_test_taps = 0; g_test_sum = 0;
+    if (!keep_taps) { g_n = 0; g_test_taps = 0; g_test_sum = 0; }
+    g_last_beat = -1; g_chart_done = 0; g_sound_t0 = 0;
     atomic_store(&g_state, ES_CAL_LOADING);
     psp_write32(app() + 8, SCENE_PLAY);
     psp_log("calib: stage %d\n", atomic_load(&g_stage));
 }
 
-/* Out of the stage, then to `to` (ES_CAL_OFF, INTRO or RESULT). The player's offsets are back at once. */
+/* Out of the stage, then to `to` (a screen; ES_CAL_OFF; ES_CAL_LOADING: the stage again). The player's offsets are back at once. */
 static void leave(int to)
 {
     es_av_offset_apply(g_old_audio, g_old_video);
     g_leave_to = to;
     g_leave_vb = 0;
-    atomic_store(&g_state, ES_CAL_LEAVING);
-    if (scene() != SCENE_PLAY && psp_read32(app() + 8) == SCENE_PLAY) psp_write32(app() + 8, SCENE_NONE);   /* not taken yet */
-    else if (scene() == SCENE_PLAY) psp_write32(app() + 8, SCENE_TITLE);
+    g_wait_play = 0;
+    const int was = atomic_exchange(&g_state, ES_CAL_LEAVING);
+    if (scene() == SCENE_PLAY) psp_write32(app() + 8, g_home);
+    else if (psp_read32(app() + 8) == SCENE_PLAY) psp_write32(app() + 8, SCENE_NONE);   /* not taken yet */
+    else if (was == ES_CAL_LOADING) g_wait_play = 1;         /* taken and still arriving: leave once it is there */
+}
+
+static void show(int screen, int row)
+{
+    atomic_store(&g_row, row);
+    g_prev = 0xFFFFFFFFu;
+    atomic_store(&g_state, screen);
 }
 
 static void close_calib(void)
@@ -234,12 +288,14 @@ static void close_calib(void)
     psp_log("calib: closed\n");
 }
 
+/* SELECT or Esc: a stage is dropped (to the result, nothing measured by it), an intro goes back, a screen closes. */
 static void cancel(void)
 {
     psp_log("calib: cancelled\n");
     const int st = atomic_load(&g_state);
-    if (st == ES_CAL_LOADING || st == ES_CAL_RUNNING) leave(ES_CAL_OFF);
-    else if (st == ES_CAL_LEAVING) g_leave_to = ES_CAL_OFF;
+    if (st == ES_CAL_LOADING || st == ES_CAL_RUNNING) leave(ES_CAL_RESULT);
+    else if (st == ES_CAL_LEAVING) g_leave_to = ES_CAL_RESULT;
+    else if (st == ES_CAL_INTRO) show(g_back, g_back == ES_CAL_RESULT ? ES_CAL_RES_SAVE : ES_CAL_HUB_FULL);
     else close_calib();
 }
 
@@ -248,10 +304,11 @@ void es_calib_open(void)
     if (es_calib_active()) return;
     es_av_offset_get(&g_old_audio, &g_old_video);
     g_audio = g_old_audio; g_video = g_old_video;
-    g_has_audio = g_has_video = 0; g_sel = 0; g_prev = 0xFFFFFFFFu;
-    atomic_store(&g_stage, ES_CAL_AUDIO);
-    atomic_store(&g_state, ES_CAL_INTRO);
-    psp_log("calib: opened (audio %d ms, video %d ms)\n", g_audio, g_video);
+    g_has_audio = g_has_video = ES_CAL_NOT_MEASURED;
+    g_full = 0; g_test_taps = 0; g_test_sum = 0; g_n = 0;
+    g_home = scene() == SCENE_BOOT ? SCENE_BOOT : SCENE_TITLE;
+    show(ES_CAL_HUB, ES_CAL_HUB_FULL);
+    psp_log("calib: opened on scene %u (audio %d ms, video %d ms)\n", g_home, g_audio, g_video);
 }
 
 static void save(void)
@@ -270,22 +327,61 @@ static void save(void)
     psp_log("calib: %s audio_offset=%d video_offset=%d\n", failed ? "NOT saved (used until the game closes)" : "saved", g_audio, g_video);
 }
 
+static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
 static void finish_stage(void)
 {
     const int stage = atomic_load(&g_stage);
     int med = 0;
-    if (stage == ES_CAL_AUDIO && es_calib_median(g_samples, g_n, &med)) {
-        g_audio = med < ES_AUDIO_OFFSET_MIN ? ES_AUDIO_OFFSET_MIN : med > ES_AUDIO_OFFSET_MAX ? ES_AUDIO_OFFSET_MAX : med;
-        g_has_audio = 1;
+    const int ok = stage != ES_CAL_TEST && es_calib_median(g_samples, g_n, &med);
+    if (stage == ES_CAL_AUDIO) {
+        if (ok) g_audio = clamp(med, ES_AUDIO_OFFSET_MIN, ES_AUDIO_OFFSET_MAX);
+        g_has_audio = ok ? ES_CAL_MEASURED : ES_CAL_TOO_FEW;
     }
-    if (stage == ES_CAL_VIDEO && es_calib_median(g_samples, g_n, &med)) {
-        g_video = med < ES_VIDEO_OFFSET_MIN ? ES_VIDEO_OFFSET_MIN : med > ES_VIDEO_OFFSET_MAX ? ES_VIDEO_OFFSET_MAX : med;
-        g_has_video = 1;
+    if (stage == ES_CAL_VIDEO) {
+        if (ok) g_video = clamp(med, ES_VIDEO_OFFSET_MIN, ES_VIDEO_OFFSET_MAX);
+        g_has_video = ok ? ES_CAL_MEASURED : ES_CAL_TOO_FEW;
     }
     psp_log("calib: stage %d done: taps %d audio_ms %d video_ms %d test %d/%d ms\n", stage, g_n, g_audio, g_video, g_test_taps,
             g_test_taps ? g_test_sum / g_test_taps : 0);
-    if (stage == ES_CAL_TEST) leave(ES_CAL_RESULT);
-    else { atomic_store(&g_stage, stage + 1); leave(ES_CAL_INTRO); }
+    if (g_full && stage != ES_CAL_TEST) { g_back = ES_CAL_RESULT; atomic_store(&g_stage, stage + 1); leave(ES_CAL_INTRO); }
+    else leave(ES_CAL_RESULT);
+}
+
+/* a stage chosen on a screen: its instructions first */
+static void intro(int stage, int full, int back)
+{
+    g_full = full; g_back = back;
+    if (stage == ES_CAL_TEST) { g_test_taps = 0; g_test_sum = 0; }
+    atomic_store(&g_stage, stage);
+    show(ES_CAL_INTRO, 0);
+}
+
+static void hub_pick(int row)
+{
+    switch (row) {
+    case ES_CAL_HUB_FULL:  g_has_audio = g_has_video = ES_CAL_NOT_MEASURED; g_test_taps = 0; intro(ES_CAL_AUDIO, 1, ES_CAL_HUB); break;
+    case ES_CAL_HUB_AUDIO: intro(ES_CAL_AUDIO, 0, ES_CAL_HUB); break;
+    case ES_CAL_HUB_VIDEO: intro(ES_CAL_VIDEO, 0, ES_CAL_HUB); break;
+    case ES_CAL_HUB_TEST:  intro(ES_CAL_TEST, 0, ES_CAL_HUB); break;
+    case ES_CAL_HUB_ZERO:                                /* only written by the result screen's save */
+        g_audio = g_video = 0; g_has_audio = g_has_video = ES_CAL_NOT_MEASURED; g_test_taps = 0;
+        show(ES_CAL_RESULT, ES_CAL_RES_SAVE); break;
+    default: close_calib(); break;
+    }
+}
+
+static void result_input(uint32_t rising)
+{
+    const int row = atomic_load(&g_row);
+    const int step = (rising & PAD_LEFT) ? -5 : (rising & PAD_RIGHT) ? 5 : (rising & PAD_LT) ? -1 : (rising & PAD_RT) ? 1 : 0;
+    if (step && row == ES_CAL_RES_AUDIO) { g_audio = clamp(g_audio + step, ES_AUDIO_OFFSET_MIN, ES_AUDIO_OFFSET_MAX); g_has_audio = ES_CAL_MEASURED; }
+    if (step && row == ES_CAL_RES_VIDEO) { g_video = clamp(g_video + step, ES_VIDEO_OFFSET_MIN, ES_VIDEO_OFFSET_MAX); g_has_video = ES_CAL_MEASURED; }
+    if (!(rising & PAD_CONFIRM)) return;
+    if (row == ES_CAL_RES_TEST) intro(ES_CAL_TEST, 0, ES_CAL_RESULT);
+    else if (row == ES_CAL_RES_MENU) show(ES_CAL_HUB, ES_CAL_HUB_FULL);
+    else if (row == ES_CAL_RES_SAVE) { save(); close_calib(); }
+    else if (row == ES_CAL_RES_DISCARD) close_calib();
 }
 
 /* one tap at `ms` on the judgment clock */
@@ -311,19 +407,20 @@ static void tap(double ms)
     g_n++;
 }
 
-/* Test aid: ES_CALIB_AUTOTAP=<audio ms>[,<video ms>] is a player that reacts that late. It presses a button, through the same
- * path as a real one, by the clock of the sound being decoded (not the judgment's): the audio stage <audio ms> after each
- * click is heard, the video stage <video ms> after each note is due, the test stage <audio ms> after each note of the song is
- * heard. A right measurement therefore reads back <audio ms>, <video ms>, and about 0 of test error. */
+/* Test aid: ES_CALIB_AUTOTAP=<audio ms>[,<video ms>[,<skip>[,<max>]]] is a player that reacts that late. It presses a button,
+ * through the same path as a real one, by the clock of the sound being decoded (not the judgment's): the audio stage <audio ms>
+ * after each click is heard, the video stage <video ms> after each note is due, the test stage <audio ms> after each note of
+ * the song is heard. A right measurement therefore reads back <audio ms>, <video ms>, and about 0 of test error. It lets the
+ * first <skip> clicks of the audio stage go by (a player who waits) and stops after <max> counted taps (0: no limit). */
 static int autotap(void)
 {
-    static int on = -1, late_a, late_v, next, last_stage = -1;
+    static int on = -1, late_a, late_v, skip, max, next, last_stage = -1;
     static uint64_t last_t0;
     if (on < 0) {
         const char *e = getenv("ES_CALIB_AUTOTAP");
-        on = e && sscanf(e, "%d,%d", &late_a, &late_v) >= 1;
+        on = e && sscanf(e, "%d,%d,%d,%d", &late_a, &late_v, &skip, &max) >= 1;
     }
-    if (!on) return 0;
+    if (!on || !g_sound_t0) return 0;
     const int stage = atomic_load(&g_stage);
     if (stage != last_stage || g_sound_t0 != last_t0) { next = 0; last_stage = stage; last_t0 = g_sound_t0; }
     int n = 1 << 20;
@@ -332,30 +429,36 @@ static int autotap(void)
     const double late = stage == ES_CAL_VIDEO ? late_v : late_a;
     if ((psp_clock_us() - g_sound_t0) / 1000.0 < (c ? c[next].time_ms : next * ES_CALIB_BEAT_MS) + late) return 0;
     next++;
-    return 1;
+    if (stage == ES_CAL_AUDIO && skip > 0) { skip--; return 0; }
+    return !(max && stage != ES_CAL_TEST && g_n >= max);
 }
 
 uint32_t es_calib_filter(uint32_t btns, int esc, int on_title)
 {
     if (atomic_load(&g_state) == ES_CAL_OFF) {
-        if (on_title && atomic_exchange(&g_request, 0)) es_calib_open();
+        if ((on_title || at_profile()) && atomic_exchange(&g_request, 0)) es_calib_open();
         return btns;
     }
     if (atomic_load(&g_state) == ES_CAL_RUNNING && autotap()) btns |= 0x4000u;
     const uint32_t rising = btns & ~g_prev;
     g_prev = btns;
     const int st = atomic_load(&g_state), stage = atomic_load(&g_stage);
-    if (st == ES_CAL_INTRO) {
-        if (esc || (rising & PAD_CANCEL)) cancel();
-        else if (rising & PAD_CONFIRM) start_stage();
-    } else if (st == ES_CAL_RESULT) {
-        if (rising & (PAD_LEFT | PAD_RIGHT)) g_sel ^= 1;
-        if (esc || (rising & PAD_CANCEL)) cancel();
-        else if (rising & PAD_CONFIRM) { if (!g_sel) save(); close_calib(); }
-    } else if (esc || (rising & (PAD_START | PAD_SELECT))) {
-        cancel();
+    const int out = esc || (rising & (st == ES_CAL_LOADING || st == ES_CAL_RUNNING || st == ES_CAL_LEAVING ? PAD_SELECT : PAD_CANCEL));
+    if (out) { cancel(); return 0; }
+    if (st == ES_CAL_HUB || st == ES_CAL_RESULT) {
+        if (rising & (PAD_UP | PAD_DOWN))
+            atomic_store(&g_row, (atomic_load(&g_row) + (rising & PAD_UP ? ES_CAL_ROWS - 1 : 1)) % ES_CAL_ROWS);
+        if (st == ES_CAL_RESULT) result_input(rising);
+        else if (rising & PAD_CONFIRM) hub_pick(atomic_load(&g_row));
+    } else if (st == ES_CAL_INTRO) {
+        if (rising & PAD_CONFIRM) start_stage(0);
     } else if (st == ES_CAL_RUNNING) {
         const uint32_t j = judge();
+        if (rising & PAD_START) {                            /* finish early: the test always, a measure once it has a median */
+            int med;
+            if (stage == ES_CAL_TEST || es_calib_median(g_samples, g_n, &med)) finish_stage();
+            return 0;
+        }
         if (j && (rising & PAD_TAP)) tap(judge_ms(j));
         if (stage == ES_CAL_TEST) return btns & ~(PAD_START | PAD_SELECT);   /* played for real */
     }
@@ -375,22 +478,29 @@ void es_calib_tick(void)
         const double ms = judge_ms(j);
         const int stage = atomic_load(&g_stage);
         if (atomic_load(&g_state) != ES_CAL_RUNNING) return;
-        if ((stage != ES_CAL_TEST && g_n >= MEASURE) ||
-            ms >= (stage == ES_CAL_AUDIO ? AUDIO_BEATS * ES_CALIB_BEAT_MS
-                   : stage == ES_CAL_VIDEO ? VIDEO_BEATS * ES_CALIB_BEAT_MS : ES_CALIB_SONG_MS))
+        if ((stage != ES_CAL_TEST && g_n >= MEASURE) || (stage != ES_CAL_AUDIO &&
+            ms >= (stage == ES_CAL_VIDEO ? VIDEO_BEATS * ES_CALIB_BEAT_MS : ES_CALIB_SONG_MS)))
             finish_stage();
+        else if (stage == ES_CAL_AUDIO && ms >= RESTART_MS)
+            leave(ES_CAL_LOADING);
     } else if (st == ES_CAL_LEAVING) {
-        if (scene() == SCENE_TITLE && psp_read32(app() + 8) == SCENE_NONE) {
+        if (g_wait_play && (scene() == SCENE_PLAY || ++g_leave_vb > 600)) {
+            g_wait_play = 0;
+            if (scene() == SCENE_PLAY) psp_write32(app() + 8, g_home);
+        }
+        if (!g_wait_play && at_home()) {
             session_restore();
             if (g_leave_to == ES_CAL_OFF) close_calib();
-            else { g_prev = 0xFFFFFFFFu; atomic_store(&g_state, g_leave_to); }
+            else if (g_leave_to == ES_CAL_LOADING) start_stage(1);
+            else if (g_leave_to == ES_CAL_INTRO) show(ES_CAL_INTRO, 0);
+            else show(g_leave_to, ES_CAL_RES_SAVE);
         } else if (scene() == SCENE_PLAY && ++g_leave_vb % 60 == 0 && psp_read32(app() + 8) == SCENE_NONE) {
-            psp_write32(app() + 8, SCENE_TITLE);                  /* asked for while the stage was being built */
+            psp_write32(app() + 8, g_home);                       /* asked for while the stage was being built */
         }
     }
 }
 
-void es_calib_select(int sel) { g_sel = sel; }
+void es_calib_select(int row) { atomic_store(&g_row, row); }
 
 void es_calib_get_view(es_calib_view *v)
 {
@@ -400,7 +510,7 @@ void es_calib_get_view(es_calib_view *v)
     v->audio_ms = g_audio; v->video_ms = g_video;
     v->has_audio = g_has_audio; v->has_video = g_has_video;
     v->test_taps = g_test_taps; v->test_err = g_test_taps ? g_test_sum / g_test_taps : 0;
-    v->sel = g_sel;
+    v->row = atomic_load(&g_row);
 }
 
 #else   /* an edition without the addresses: no calibration (the options row is not there) */
@@ -411,6 +521,6 @@ uint32_t es_calib_filter(uint32_t btns, int esc, int on_title) { (void)esc; (voi
 void es_calib_tick(void) {}
 void es_calib_atrac(uint32_t at, int frames, int channels, int16_t *dst) { (void)at; (void)frames; (void)channels; (void)dst; }
 void es_calib_get_view(es_calib_view *v) { memset(v, 0, sizeof *v); }
-void es_calib_select(int sel) { (void)sel; }
+void es_calib_select(int row) { (void)row; }
 
 #endif

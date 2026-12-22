@@ -81,8 +81,10 @@ Java_io_emotionalsense_p3_GameActivity_nativeGetTouchContext(JNIEnv *env, jclass
     const int dlg = es_exit_dialog_kind();
     es_calib_view cal;
     es_calib_get_view(&cal);
-    if (cal.state == ES_CAL_INTRO || cal.state == ES_CAL_RESULT) scene_kind = 11u;       /* its screens: taps go to the host */
-    else if (cal.state != ES_CAL_OFF && cal.stage != ES_CAL_TEST) scene_kind = 10u;      /* a measuring stage: any tap is a press */
+    const int in_stage = cal.state == ES_CAL_LOADING || cal.state == ES_CAL_RUNNING;
+    if (cal.state != ES_CAL_OFF && !in_stage) scene_kind = 11u;                  /* its screens: taps go to the host */
+    else if (in_stage && cal.stage == ES_CAL_TEST) scene_kind = 12u;             /* played for real, plus a cancel button */
+    else if (in_stage) scene_kind = cal.state == ES_CAL_RUNNING ? 10u : 13u;     /* 10: any tap is a press; 13: loading */
     else if (dlg == 2) scene_kind = 6u;
     else if (dlg == 1) scene_kind = 5u;
     else if (djmax_playing()) scene_kind = 3u;
@@ -868,6 +870,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     psp_out("data: %s\n", data);
     snprintf(ms, sizeof ms, "%s/ms", data);
     host_mkdir(ms);
+    es_calib_set_ms(ms);
     {   /* EMOTIONALSENSE_PERF=1 (or --verbose): one line per second to stderr/logcat and <data>/logs/perf.log */
         char pd[1100], pp[1200];
         snprintf(pd, sizeof pd, "%s/logs", data);

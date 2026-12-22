@@ -1,0 +1,7 @@
+# Calibration menu: "Reset to zero", then "Save" on the result (game/calib.c). Used by scripts/check_scripts.sh.
+@1+60:0040:5
+@1+80:0040:5
+@1+100:0040:5
+@1+120:0040:5
+@1+160:2000:5
+@1+220:2000:5
