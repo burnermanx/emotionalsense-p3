@@ -31,16 +31,25 @@ A real CLASSIC 4T stage of song 0x12, entered and left by the host:
 The video stage measures the real draw and present path because the notes are drawn by the game's own stage and go through the
 normal renderer and present, with the player's video options; the tap goes through the same pad path as in a song.
 
-## The ATRAC3+ encoder delay
+## Where the music starts (ATRAC3+)
 
-A PSP skips the encoder delay at the start of an ATRAC3+ stream. This port's decoder HLE does not (`game/hle_djmax.c`), so the
-music is heard `total_frames * 2048 - total_samples` samples late: 3759 to 4254 (85 to 96 ms) in the files measured. The
-calibration's sound is written that much later too, so the delay is part of the measured `audio_offset` (a device with 280 ms
-of latency reads about 376 ms, hence the -200..500 range). If the HLE ever skips the delay, saved audio offsets will be that
-much too high.
+A decoded ATRAC3+ stream does not start with the music: the first samples are the encoder's offset (second word of the RIFF
+`fact` chunk; in the 12-byte form, the third word minus 184) plus the codec's 368, and a PSP never delivers them. Since round 70
+the HLE (`game/atrac_skip.h`, `game/hle_djmax.c`) does the same: the first `sceAtracDecodeData` drops the whole frames and
+returns the short rest, and positions count from the music's first sample. In the game's files the value is 2884 to 4254
+samples (65 to 96 ms), different per song, and equals `total_frames * 2048 - total_samples` (no padding at the end).
 
-Not explained: the beat onsets of the two songs measured fall about 30 to 40 ms after that delay (the same estimator reads the
-calibration's click 5 to 7 ms early, already counted). No constant is applied for it.
+The source for "a PSP skips it" is PPSSPP's `sceAtrac` (read for behaviour, no code copied; 1.20.4 measured: the title music's
+first call returns a short block and the game advances its buffer by exactly that). Not measured on hardware. 2.0.2 has the
+same arithmetic and fixes which part of the half frame is copied; this HLE copies the right part.
+
+Video (PSMF) audio shares the decoder but not this path, and was not changed.
+
+The calibration's sound is written over the music from its first sample, so the measured `audio_offset` is the device's own
+latency. The range stays -200..500: Bluetooth and some phones are past 300.
+
+Not explained: the beat onsets of the two songs measured (114 and 140 BPM) fall about 25 to 40 ms after the beat grid counted
+from the music's first sample (the same estimator reads the calibration's click 5 to 7 ms early). No constant is applied.
 
 ## Known limits
 
@@ -51,5 +60,5 @@ calibration's click 5 to 7 ms early, already counted). No constant is applied fo
 ## Test aid
 
 `ES_CALIB_AUTOTAP=<audio ms>[,<video ms>]`: a synthetic player that presses, through the pad path, that late after what it
-"hears" (the clock of the decoded sound) or sees. The measured values should be delay + `<audio ms>` and `<video ms>`, and the
+"hears" (the clock of the decoded sound) or sees. The measured values should be `<audio ms>` and `<video ms>`, and the
 test stage's error about 0, within a frame. Use the real clock (not `EMOTIONALSENSE_CLOCK=virtual`).

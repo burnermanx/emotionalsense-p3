@@ -13,6 +13,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Music is now in time with the notes by default.** It played about a tenth of a second late. If you had set the audio offset by hand to make up for it, lower it by about 90 ms or run the calibration.
 - **New: guided audio and video calibration.** "Calibrate audio and video" (Audio tab, in the game, in the launcher and on Android) has you tap to a sound, then to the notes, and try the result before saving it. The audio offset now goes up to 500 ms.
 - **New icon** on Windows, Linux and Android.
 - **Android: a new launcher and new touch controls.** The launcher was redrawn, and the on-screen controls now follow the key mode of the song. The classic pad is still there in the options.
@@ -30,7 +31,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Added
 
-- Guided calibration in a real stage (`docs/calibration.md`): `--calibrate`, `EMOTIONALSENSE_CALIBRATE`, `ES_CALIB_AUTOTAP` (test aid). `audio_offset` range is now -200..500. Found while measuring, not changed: the port plays the ATRAC3+ encoder delay (85 to 96 ms) as part of the music.
+- Guided calibration in a real stage (`docs/calibration.md`): `--calibrate`, `EMOTIONALSENSE_CALIBRATE`, `ES_CALIB_AUTOTAP` (test aid). `audio_offset` range is now -200..500. 
+- ATRAC3+ streams start where the music starts, as on a PSP (`game/atrac_skip.h`, `ctest` `atrac_skip`): `sceAtracDecodeData` drops the encoder delay (65 to 96 ms, per file, from the `fact` chunk) and returns a short first block; `GetNextSample`, `GetNextDecodePosition` and `ResetPlayPosition` follow. Before, the port played it as part of the music. See `docs/calibration.md`.
 
 - psprecomp `75353f8` (15 commits), and `psp_audio_mono` (the final mix as (L+R)/2, off by default).
 - `__sceSasSetVolume`: a negative volume keeps its magnitude (no phase inversion), registered by NID over the toolkit's handler.

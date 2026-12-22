@@ -56,7 +56,6 @@ static int g_old_audio, g_old_video, g_audio, g_video, g_has_audio, g_has_video;
 static int g_samples[MEASURE], g_n, g_last_beat;
 static int g_test_taps, g_test_sum, g_sel;
 static int g_chart_done, g_leave_to, g_leave_vb;
-static double g_delay_ms;              /* where the music's content sits in its stream (es_calib_atrac) */
 static uint64_t g_sound_t0;            /* when sample 0 of the stage's stream was decoded; only the test aid reads it */
 static uint32_t g_prev;
 static struct { int valid; uint8_t mode, style; uint32_t entry; uint16_t index; } g_saved;
@@ -163,22 +162,14 @@ void ES_WRAP(ES_FN_SCENE_REQUEST)(void)
     ES_REAL(ES_FN_SCENE_REQUEST)();
 }
 
-void es_calib_atrac(uint32_t pos, int frames, int channels, uint32_t delay, int16_t *dst)
+void es_calib_atrac(uint32_t at, int frames, int channels, int16_t *dst)
 {
     const int st = atomic_load(&g_state);
     if ((st != ES_CAL_LOADING && st != ES_CAL_RUNNING && st != ES_CAL_LEAVING) || !g_chart_done || channels != 2) return;
-    if (delay > 8192) delay = 0;                                      /* not the padding of a whole stream */
-    g_delay_ms = delay * 1000.0 / ES_CALIB_SR;
-    if (pos == 0) g_sound_t0 = psp_clock_us();
-    uint64_t at = (uint64_t)pos * (uint64_t)frames;
+    if (at == 0) g_sound_t0 = psp_clock_us();
     memset(dst, 0, (size_t)frames * 4);
     const int stage = atomic_load(&g_stage);
     if (st == ES_CAL_LEAVING || stage == ES_CAL_VIDEO) return;
-    if (at < delay) {                                                 /* silence until the music's own first sample */
-        const uint64_t quiet = delay - at;
-        if (quiet >= (uint64_t)frames) return;
-        dst += quiet * 2; frames -= (int)quiet; at = 0;
-    } else at -= delay;
     if (stage == ES_CAL_AUDIO) es_calib_click(dst, frames, at);
     else es_calib_song(dst, frames, at);
 }
@@ -311,9 +302,8 @@ static void tap(double ms)
         if (abs(best) <= 140) { g_test_taps++; g_test_sum += best; }
         return;
     }
-    /* a tap on sound comes the music's own delay plus the latency after the beat: the window starts there (150 ms early to
-     * 350 late); the video one is +-250 */
-    const int beat = stage == ES_CAL_AUDIO ? es_calib_beat(ms - g_delay_ms, 150) : es_calib_beat(ms, 250);
+    /* a tap on sound comes the output latency after the beat: 150 ms early to 350 late; the video one is +-250 */
+    const int beat = stage == ES_CAL_AUDIO ? es_calib_beat(ms, 150) : es_calib_beat(ms, 250);
     if (beat < WARMUP || beat == g_last_beat || g_n >= MEASURE || (stage == ES_CAL_VIDEO && beat >= VIDEO_BEATS)) return;
     g_last_beat = beat;
     g_samples[g_n] = (int)lround(ms - beat * ES_CALIB_BEAT_MS);
@@ -324,7 +314,7 @@ static void tap(double ms)
 /* Test aid: ES_CALIB_AUTOTAP=<audio ms>[,<video ms>] is a player that reacts that late. It presses a button, through the same
  * path as a real one, by the clock of the sound being decoded (not the judgment's): the audio stage <audio ms> after each
  * click is heard, the video stage <video ms> after each note is due, the test stage <audio ms> after each note of the song is
- * heard. A right measurement therefore reads back delay + <audio ms>, <video ms>, and about 0 of test error. */
+ * heard. A right measurement therefore reads back <audio ms>, <video ms>, and about 0 of test error. */
 static int autotap(void)
 {
     static int on = -1, late_a, late_v, next, last_stage = -1;
@@ -339,7 +329,7 @@ static int autotap(void)
     int n = 1 << 20;
     const es_calib_note *c = stage == ES_CAL_TEST ? es_calib_chart(&n) : NULL;
     if (next >= n) return 0;
-    const double late = stage == ES_CAL_VIDEO ? late_v : g_delay_ms + late_a;
+    const double late = stage == ES_CAL_VIDEO ? late_v : late_a;
     if ((psp_clock_us() - g_sound_t0) / 1000.0 < (c ? c[next].time_ms : next * ES_CALIB_BEAT_MS) + late) return 0;
     next++;
     return 1;
@@ -419,7 +409,7 @@ int es_calib_available(void) { return 0; }
 void es_calib_open(void) {}
 uint32_t es_calib_filter(uint32_t btns, int esc, int on_title) { (void)esc; (void)on_title; return btns; }
 void es_calib_tick(void) {}
-void es_calib_atrac(uint32_t pos, int frames, int channels, uint32_t delay, int16_t *dst) { (void)pos; (void)frames; (void)channels; (void)delay; (void)dst; }
+void es_calib_atrac(uint32_t at, int frames, int channels, int16_t *dst) { (void)at; (void)frames; (void)channels; (void)dst; }
 void es_calib_get_view(es_calib_view *v) { memset(v, 0, sizeof *v); }
 void es_calib_select(int sel) { (void)sel; }
 
