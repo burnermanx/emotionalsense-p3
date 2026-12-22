@@ -19,6 +19,9 @@
 #define ES_FN_UMD_CHECK_LOG  00061270   /* the anti-copy check's log formatter */
 #define ES_FN_PLAYER_LEVEL   000547F0   /* the unlock lock: the player level query */
 #define ES_FN_SOUND_START_A  00077124   /* the sound player starts: Respect sets the speed */
+#define ES_FN_CHART_PARSED   00077C8C   /* the chart is parsed, the judge list not yet built (calibration) */
+#define ES_FN_SCENE_REQUEST  00016398   /* requestScene(app, id, ...): every scene change goes through it (calibration redirects it) */
+#define ES_SONG_LIST         0x00134B88u  /* the song list: 12-byte entries, {u16 song, u8 difficulty, u8 0}; its index (u16) at +1214 */
 #define ES_FN_SOUND_START_B  0007718C
 #define ES_FN_MESSAGE        0000163C   /* window message: the unlock notices */
 #define ES_FN_PLAY_MARK      00054EF4   /* "this chart has a play mark" */

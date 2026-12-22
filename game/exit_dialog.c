@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "calib.h"
 #include "exit_text.h"
 #include "opt_json.h"
 #include "opt_text.h"
@@ -202,6 +203,13 @@ void es_opt_seed(const char *key, const char *val) {
         if (!strcmp(es_opt_defs[o].key, key)) g_seed[o] = (val && *val) ? val : NULL;
 }
 
+/* a value written outside the dialog and already in use (the calibration): nothing to restart for */
+void es_opt_applied(const char *key, int value)
+{
+    for (int o = 0; o < ES_OPT_N; o++)
+        if (!strcmp(es_opt_defs[o].key, key)) g_val[o] = g_run[o] = value;
+}
+
 /* the launcher's default: the first value the build offers (the generator keeps it first); on Android the automatic upscale of new textures is off (the app's own default) */
 static int opt_hidden(int o, int i);
 static int opt_default(int o) {
@@ -225,6 +233,7 @@ static int opt_hidden(int o, int i) {
 static int opt_tab_rows(int t, int *out) {
     int n = 0, pos[ES_OPT_N + 1];
     for (int o = -1; o < ES_OPT_N; o++) {
+        if (o >= 0 && !strcmp(es_opt_defs[o].key, "calibrate") && !es_calib_available()) continue;
         const int tab = o < 0 ? ES_OPT_KB_TAB : es_opt_defs[o].tab, p = o < 0 ? ES_OPT_KB_POS : es_opt_defs[o].pos;
         if (tab != t) continue;
 #ifdef __ANDROID__
@@ -459,6 +468,13 @@ uint32_t es_exit_filter(uint32_t btns) {
     int esc = psp_window_take_escape() > 0;
     uint32_t cancel = btns & PAD_CANCEL;
 
+    if (es_calib_active()) {             /* the calibration takes the pad; what stays held when it closes is hidden below */
+        hold_mask = (int)btns;
+        title_reads = 0;
+        atomic_store(&g_on_title, 0);
+        return es_calib_filter(btns, esc, 0);
+    }
+
     if (atomic_load(&g_opt_open) && g_kb) {   /* the keyboard list */
         /* while a key is awaited the window reports no buttons (keyboard()); a scripted pad does not, so the test stands in for it */
         static int test_cap = -1;
@@ -520,6 +536,12 @@ uint32_t es_exit_filter(uint32_t btns) {
             prev_confirm = 1; prev_dir = dir; prev_select = sel;
             return 0;
         }
+        if (cf && g_opt_row < g_nvis && g_vis[g_opt_row] >= 0 && !strcmp(es_opt_defs[g_vis[g_opt_row]].key, "calibrate")) {
+            atomic_store(&g_opt_open, 0);
+            es_calib_open();
+            prev_dir = dir; prev_select = sel; prev_confirm = 1;
+            return 0;
+        }
         if (cf && g_opt_row < g_nvis && g_vis[g_opt_row] >= 0 && es_opt_defs[g_vis[g_opt_row]].kind == ES_OPT_K_ACT) {   /* "Restore defaults": the same yes/no box */
             g_restart = 2;
             atomic_store(&g_opt_open, 0);
@@ -558,6 +580,7 @@ uint32_t es_exit_filter(uint32_t btns) {
         }
         const int title = on_title();
         if (title != atomic_load(&g_on_title)) psp_log("title: %s at vblank %llu\n", title ? "shown" : "left", (unsigned long long)psp_display_vblanks());
+        es_calib_filter(btns, 0, title);      /* --calibrate: opens on the first title */
         atomic_store(&g_on_title, title);
 #ifdef __ANDROID__
         if (atomic_exchange(&g_open_opt_req, 0) && g_enabled) {
@@ -958,6 +981,73 @@ static void draw_version(uint32_t *px, int w, int h) {
     }
 }
 
+/* ---- the calibration (round 69, game/calib.c) ------------------------------------------------------------------------------- */
+static void draw_centred(uint32_t *px, int w, int h, int id, float cx, float cy, float s, unsigned rgb) {
+    const es_exit_text *t = opt_text(id);
+    if (!t) return;
+    const float fit = 440.0f * 2.0f / (float)t->w;
+    draw_text(px, w, h, t, cx, cy, fit < 1.0f ? s * fit : s, rgb, 1.0f);
+}
+
+static void draw_value(uint32_t *px, int w, int h, int label, const char *value, float cy, float s, unsigned rgb) {
+    draw_text_left(px, w, h, opt_text(label), (float)w * 0.5f - 170.0f * s, cy, s, 0xFFFFFF, 1.0f);
+    draw_ascii(px, w, h, value, (float)w * 0.5f + 80.0f * s, cy, s, rgb, 1.0f, 1);
+}
+
+static void draw_calib(uint32_t *px, int w, int h) {
+    es_calib_view v;
+    es_calib_get_view(&v);
+    float s = (float)w / 480.0f;
+    if (s < 1.0f) s = 1.0f;
+    const float cx = (float)w * 0.5f, cy = (float)h * 0.5f;
+    const int title = v.stage == ES_CAL_AUDIO ? ES_OPT_CAL_AUDIO : v.stage == ES_CAL_VIDEO ? ES_OPT_CAL_VIDEO : ES_OPT_CAL_TEST;
+    char num[32];
+    if (v.state == ES_CAL_LOADING || v.state == ES_CAL_RUNNING) {     /* a small box in the top left: the lanes stay clear */
+        const float x = 8.0f * s, y = 8.0f * s, bw = 150.0f * s, bh = 52.0f * s;
+        fill_rrect(px, w, h, x + bw * 0.5f, y + bh * 0.5f, bw * 0.5f, bh * 0.5f, 5.0f * s, 0x101010, 0.9f);
+        const es_exit_text *t = opt_text(title);
+        if (t) { const float fit = (bw - 12.0f * s) * 2.0f / (float)t->w; draw_text_left(px, w, h, t, x + 6.0f * s, y + 11.0f * s, fit < s ? fit : s, 0xFFFFFF, 1.0f); }
+        if (v.stage != ES_CAL_TEST) {
+            snprintf(num, sizeof num, "%d/%d", v.done, v.total);
+            draw_ascii(px, w, h, num, x + 6.0f * s, y + 27.0f * s, s, 0xE08A00, 1.0f, 1);
+        }
+        draw_text_left(px, w, h, opt_text(ES_OPT_CAL_STOP), x + 6.0f * s, y + 42.0f * s, s, 0xB0B0B0, 1.0f);
+        return;
+    }
+    fill_rrect(px, w, h, cx, cy, 232.0f * s, 82.0f * s, 6.0f * s, 0xE08A00, 1.0f);
+    fill_rrect(px, w, h, cx, cy, 230.0f * s, 80.0f * s, 5.0f * s, 0x000000, 1.0f);
+    if (v.state == ES_CAL_LEAVING) { draw_centred(px, w, h, title, cx, cy, s, 0xFFFFFF); return; }
+    if (v.state == ES_CAL_INTRO) {
+        draw_centred(px, w, h, title, cx, cy - 48.0f * s, s, 0xE08A00);
+        draw_centred(px, w, h, v.stage == ES_CAL_AUDIO ? ES_OPT_CAL_HOW_AUDIO : v.stage == ES_CAL_VIDEO ? ES_OPT_CAL_HOW_VIDEO : ES_OPT_CAL_HOW_TEST,
+                     cx, cy - 8.0f * s, s, 0xFFFFFF);
+        draw_centred(px, w, h, ES_OPT_CAL_GO, cx, cy + 48.0f * s, s, 0xB0B0B0);
+        return;
+    }
+    draw_centred(px, w, h, ES_OPT_CAL_RESULT, cx, cy - 60.0f * s, s, 0xE08A00);
+    snprintf(num, sizeof num, "%+d ms", v.audio_ms);
+    draw_value(px, w, h, ES_OPT_CAL_AUDIO, num, cy - 32.0f * s, s, v.has_audio ? 0xFFFFFF : 0x808080);
+    snprintf(num, sizeof num, "%+d ms", v.video_ms);
+    draw_value(px, w, h, ES_OPT_CAL_VIDEO, num, cy - 10.0f * s, s, v.has_video ? 0xFFFFFF : 0x808080);
+    if (v.test_taps) snprintf(num, sizeof num, "%+d ms (%d)", v.test_err, v.test_taps);
+    else snprintf(num, sizeof num, "-");
+    draw_value(px, w, h, ES_OPT_CAL_ERROR, num, cy + 12.0f * s, s, 0xFFFFFF);
+    if (!v.has_audio || !v.has_video) draw_centred(px, w, h, ES_OPT_CAL_FEW, cx, cy + 34.0f * s, s, 0xB0B0B0);
+    for (int k = 0; k < 2; k++) {
+        const float bx = cx + (k ? 60.0f : -60.0f) * s, by = cy + 58.0f * s;
+        if (v.sel == k) fill_rrect(px, w, h, bx, by, 50.0f * s, 11.0f * s, 4.0f * s, 0xE08A00, 1.0f);
+        draw_centred(px, w, h, k ? ES_OPT_BTN_CANCEL : ES_OPT_CAL_SAVE, bx, by, s, v.sel == k ? 0xFFFFFF : 0x808080);
+    }
+}
+
+#ifdef __ANDROID__
+int es_calib_touch_state(void) {
+    es_calib_view v;
+    es_calib_get_view(&v);
+    return v.state;
+}
+#endif
+
 /* ---- the texture upscaler (round 64): the scene out to the launcher, its progress in as a toast ------------------------------
  * <EMOTIONALSENSE_TEX_QUEUE>/.scene says "play" while a match is on (scene 3) and "out" otherwise, written only when that
  * changes (temp file + rename): the launcher upscales only outside a match. <queue>/.status ("run <n> <seq>", "done <n> <seq>",
@@ -1091,6 +1181,7 @@ uint64_t es_exit_overlay_gen(void) {
 }
 
 int es_exit_overlay(uint32_t *px, int w, int h) {
+    if (es_calib_active()) { draw_calib(px, w, h); return 1; }
     if (atomic_load(&g_opt_open)) { draw_options(px, w, h); return 1; }
     if (!atomic_load(&g_open)) {
         int drew = 0;

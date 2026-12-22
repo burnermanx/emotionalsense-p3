@@ -10,6 +10,9 @@
 
 /* Whole milliseconds in range; NULL or "" is 0, anything else logs and is 0. */
 void es_av_offset_set(const char *audio, const char *video);
+/* The offsets in use, and new ones at once (the calibration). */
+void es_av_offset_get(int *audio_ms, int *video_ms);
+void es_av_offset_apply(int audio_ms, int video_ms);
 
 /* Around the sound player's start (guest_patches.c): es_av_start_before reads the registers and the accumulator before the
  * original runs, es_av_start_after writes the offset (new song) or keeps the pending delay (resume). */

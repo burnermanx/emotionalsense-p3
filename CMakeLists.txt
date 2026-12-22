@@ -68,6 +68,10 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(test_raster PRIVATE psprecomp)
     add_test(NAME raster COMMAND test_raster)
 
+    add_executable(test_calib ${CMAKE_CURRENT_SOURCE_DIR}/game/tests/test_calib.c ${CMAKE_CURRENT_SOURCE_DIR}/game/calib_song.c)
+    target_link_libraries(test_calib PRIVATE m)
+    add_test(NAME calib COMMAND test_calib)
+
     add_executable(test_hfps ${PSPRECOMP_DIR}/tests/test_hfps.c)
     target_link_libraries(test_hfps PRIVATE psprecomp m)
     add_test(NAME hfps COMMAND test_hfps)

@@ -14,6 +14,7 @@
 #include <psprecomp/mem.h>
 #include <psprecomp/render.h>
 #include "edition.h"
+#include "calib.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -602,6 +603,7 @@ static void hle_AtracDecodeData(void) {
     }
     if (dst && n < AT3_FRAME_SAMPLES)
         memset(dst + (size_t)n * a->channels, 0, (size_t)(AT3_FRAME_SAMPLES - n) * a->channels * 2);
+    if (dst && n > 0) es_calib_atrac(a->pos - 1, AT3_FRAME_SAMPLES, a->channels, dst);
     if (dst) psp_mem_note_write(out_samples, AT3_FRAME_SAMPLES * 2u * (uint32_t)a->channels);
     if (av_trace()) {
         static int cnt;

@@ -112,7 +112,7 @@ def draw_psp_symbol(d, act: str, x: int, y: int, s: int, col) -> None:
 OPTION_TABS = (
     ("video", ("scale", "present_filter", "aa", "start_mode", "refresh", "vrr", "high_fps", "high_fps_effects",
                "bga_smooth", "renderer")),
-    ("audio", ("audio_output", "audio_buf", "audio_offset", "video_offset")),
+    ("audio", ("audio_output", "audio_buf", "audio_offset", "video_offset", "calibrate")),
     ("textures", ("texpack", "texpack_model", "texpack_auto", "tex_upscale")),
     ("controls", ("confirm", "button_style", "triggers_2t", "keymap", "key_trim")),
     ("rules", ("speed", "score", "fever", "unlock", "unlock_items")),

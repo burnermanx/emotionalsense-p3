@@ -36,6 +36,9 @@ void es_av_offset_set(const char *audio, const char *video)
     if (g_audio_ms || g_video_ms) psp_log("av_offset: audio %d ms, video %d ms\n", g_audio_ms, g_video_ms);
 }
 
+void es_av_offset_get(int *audio_ms, int *video_ms) { *audio_ms = g_audio_ms; *video_ms = g_video_ms; }
+void es_av_offset_apply(int audio_ms, int video_ms) { g_audio_ms = audio_ms; g_video_ms = video_ms; }
+
 #ifdef ES_FN_SCORE_DRAW
 static uint64_t read64(uint32_t a) { return psp_read32(a) | (uint64_t)psp_read32(a + 4) << 32; }
 static void write64(uint32_t a, uint64_t v) { psp_write32(a, (uint32_t)v); psp_write32(a + 4, (uint32_t)(v >> 32)); }

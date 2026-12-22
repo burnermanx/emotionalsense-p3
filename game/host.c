@@ -18,6 +18,7 @@
  * screen, F11 full screen at the chosen rate. */
 
 #include "av_offset.h"
+#include "calib.h"
 #include "edition.h"
 #include <psprecomp/cpu.h>
 #include "psprecomp/log.h"
@@ -669,6 +670,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     /* EMOTIONALSENSE_KEYMAP / --keymap "cross=z,circle=x": the keyboard keys that differ from the default (docs/buttons.md). */
     const char *keymap = getenv("EMOTIONALSENSE_KEYMAP");
     const char *confirm = getenv("EMOTIONALSENSE_CONFIRM");   /* NULL/""/"auto" -> follow the system language */
+    int calibrate = 0;               /* --calibrate: open the calibration on the first title (docs/calibration.md) */
     /* EMOTIONALSENSE_AUDIO_OFFSET / --audio-offset and _VIDEO_OFFSET / --video-offset, in ms (docs/av-offset.md). */
     const char *audio_offset = getenv("EMOTIONALSENSE_AUDIO_OFFSET");
     const char *video_offset = getenv("EMOTIONALSENSE_VIDEO_OFFSET");
@@ -710,6 +712,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         else if (!strcmp(argv[i], "--triggers-2t") && i + 1 < argc) trig_mode = argv[++i];
         else if (!strcmp(argv[i], "--keymap") && i + 1 < argc) keymap = argv[++i];
         else if (!strcmp(argv[i], "--audio-offset") && i + 1 < argc) audio_offset = argv[++i];
+        else if (!strcmp(argv[i], "--calibrate")) calibrate = 1;
         else if (!strcmp(argv[i], "--video-offset") && i + 1 < argc) video_offset = argv[++i];
         else if (!strcmp(argv[i], "--audio-output") && i + 1 < argc) audio_output = argv[++i];
         else if (!strcmp(argv[i], "--audio-buf") && i + 1 < argc) audio_buf = argv[++i];
@@ -720,7 +723,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--audio-offset -200..300] [--video-offset -200..200] [--audio-output stereo|mono] [--audio-buf auto|low|normal|high|ms] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--audio-offset -200..300] [--video-offset -200..200] [--calibrate] [--audio-output stereo|mono] [--audio-buf auto|low|normal|high|ms] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
@@ -793,6 +796,8 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         return 1;
     }
     es_opt_set_root(data);           /* launcher.json lives in the root, whatever the edition folder is */
+    es_calib_set_root(data);
+    { const char *e = getenv("EMOTIONALSENSE_CALIBRATE"); if (calibrate || (e && !strcmp(e, "1"))) es_calib_request(); }
     {   /* what the options dialog (SELECT on the title) shows first; the player's launcher.json wins when it has the key */
         const char *fs = fullscreen;
         es_opt_seed("fever", fever); es_opt_seed("score", score_mode); es_opt_seed("speed", speed_mode);
@@ -1246,6 +1251,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         es_crash_tick();
         es_tex_tick();
         djmax_mode_tick();
+        es_calib_tick();
         fever_respect_tick();
         djmax_speed_tick();
         djmax_buttons_tick();
