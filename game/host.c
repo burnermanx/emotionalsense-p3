@@ -746,7 +746,11 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     if (audio_output && *audio_output && strcmp(audio_output, "stereo") && strcmp(audio_output, "mono"))
         psp_log("emotionalsense: unknown audio output '%s', using stereo\n", audio_output);
     psp_audio_mono(audio_output && !strcmp(audio_output, "mono"));
+#ifdef _WIN32
+    if (audio_buf && *audio_buf) _putenv_s("EMOTIONALSENSE_AUDIO_BUF_MS", audio_buf);
+#else
     if (audio_buf && *audio_buf) setenv("EMOTIONALSENSE_AUDIO_BUF_MS", audio_buf, 1);
+#endif
     psp_out("audio: output %s, buffer %s\n", audio_output && !strcmp(audio_output, "mono") ? "mono" : "stereo",
             audio_buf && *audio_buf ? audio_buf : "auto");
     djmax_fever_respect = 1;                      /* the default */
