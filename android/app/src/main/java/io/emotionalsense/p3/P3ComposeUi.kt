@@ -169,6 +169,7 @@ fun P3LauncherScreen(
     onKeymapDismiss: () -> Unit,
     onKeymapCancelCapture: () -> Unit,
     onRestoreDefaults: () -> Unit,
+    onCalibrate: () -> Unit,
     onExportPerf: () -> Unit,
     onToggleLog: () -> Unit,
     onTexInviteAccept: () -> Unit,
@@ -327,6 +328,7 @@ fun P3LauncherScreen(
                             onTexRemove = onTexRemove,
                             onOpenKeymap = onOpenKeymap,
                             onRestoreDefaults = onRestoreDefaults,
+                            onCalibrate = onCalibrate,
                             onExportPerf = onExportPerf,
                             onToggleLog = onToggleLog,
                         )
@@ -852,6 +854,7 @@ private fun OptionsScreen(
     onTexRemove: () -> Unit,
     onOpenKeymap: () -> Unit,
     onRestoreDefaults: () -> Unit,
+    onCalibrate: () -> Unit,
     onExportPerf: () -> Unit,
     onToggleLog: () -> Unit,
 ) {
@@ -988,6 +991,9 @@ private fun OptionsScreen(
                     }
                     item {
                         MsStepperCard(Txt.s(R.string.lbl_video_offset), state.videoOffsetMs) { onStepMs("video_offset", it) }
+                    }
+                    item {
+                        ActionCard(Txt.s(R.string.hint_calibrate), Txt.s(R.string.btn_calibrate), P3Colors.Cyan, onCalibrate)
                     }
                 }
                 2 -> { // Textures + AI Pack

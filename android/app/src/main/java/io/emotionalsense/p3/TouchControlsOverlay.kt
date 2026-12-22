@@ -477,6 +477,12 @@ class TouchControlsOverlay(
             buildResultButton(w, h, u)
             return
         }
+        // The calibration: the whole screen is one button (onTouchEvent) but for the pause icon, which cancels.
+        if (sceneKind == TouchTable.SCENE_CALIB_TAP) {
+            addRoundRect(B_START, w - u * 0.072f, u * 0.078f, u * 0.090f, u * 0.090f, u * 0.022f, GlyphKind.PAUSE_ICON)
+            return
+        }
+        if (sceneKind == TouchTable.SCENE_CALIB_DIALOG) return
 
         if (touchLayout == "classic") {
             buildClassicLayout(w, h, u)
@@ -914,7 +920,8 @@ class TouchControlsOverlay(
                     if (updateTurntableDown(tt, px)) hapticNow = true
                 } else {
                     val hit = hitTestControl(px, py)
-                    if (hit == 0 && (sceneKind == TouchTable.SCENE_HOST_DIALOG_CONFIRM || sceneKind == TouchTable.SCENE_HOST_DIALOG_OPTIONS)) {
+                    if (hit == 0 && (sceneKind == TouchTable.SCENE_HOST_DIALOG_CONFIRM || sceneKind == TouchTable.SCENE_HOST_DIALOG_OPTIONS ||
+                            sceneKind == TouchTable.SCENE_CALIB_DIALOG)) {
                         forwardHostDialogTap(px, py)
                     }
                 }
@@ -950,7 +957,8 @@ class TouchControlsOverlay(
                     val tt = ttControl
                     if (tt != null && updateTurntableMove(tt, px)) hapticNow = true
                 } else {
-                    newMask = newMask or hitTestControl(px, py)
+                    val hit = hitTestControl(px, py)
+                    newMask = newMask or if (hit == 0 && sceneKind == TouchTable.SCENE_CALIB_TAP) B_CROSS else hit
                 }
             }
         }

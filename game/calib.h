@@ -28,3 +28,4 @@ void es_calib_tick(void);                  /* once a vblank */
  * just as late as the song's own, or the difference goes into the measured offset. */
 void es_calib_atrac(uint32_t pos, int frames, int channels, uint32_t delay, int16_t *dst);
 void es_calib_get_view(es_calib_view *v);
+void es_calib_select(int sel);               /* result screen, by touch: 0 save, 1 cancel */

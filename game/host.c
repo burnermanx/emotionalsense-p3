@@ -79,7 +79,11 @@ Java_io_emotionalsense_p3_GameActivity_nativeGetTouchContext(JNIEnv *env, jclass
     (void)cls;
     uint32_t scene_kind = 0u;
     const int dlg = es_exit_dialog_kind();
-    if (dlg == 2) scene_kind = 6u;
+    es_calib_view cal;
+    es_calib_get_view(&cal);
+    if (cal.state == ES_CAL_INTRO || cal.state == ES_CAL_RESULT) scene_kind = 11u;       /* its screens: taps go to the host */
+    else if (cal.state != ES_CAL_OFF && cal.stage != ES_CAL_TEST) scene_kind = 10u;      /* a measuring stage: any tap is a press */
+    else if (dlg == 2) scene_kind = 6u;
     else if (dlg == 1) scene_kind = 5u;
     else if (djmax_playing()) scene_kind = 3u;
     else if (djmax_song_paused()) scene_kind = 4u;
@@ -729,6 +733,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     }
 #ifdef ES_SHELL_LIB
     if (shell && shell->restarted)
+        calibrate = 0,               /* the same argv again: the calibration already had its turn */
         restart_options(data, &fever, &score_mode, &speed_mode, &buttons_mode, &trig_mode, &keymap, &confirm, &fullscreen, &renderer, &scale_str,
                         &internal_scale, &native, &present_filter, &aa_opt, &high_fps, &hf_effects, &vrr_opt, &tex_upscale, &unlock, &audio_offset, &video_offset,
                         &audio_output, &audio_buf);

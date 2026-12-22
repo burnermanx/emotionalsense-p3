@@ -19,6 +19,9 @@
 #define ES_FN_UMD_CHECK_LOG  00062220  /* the anti-copy check's log formatter [US101: match from us200: unique] */
 #define ES_FN_PLAYER_LEVEL   000550E0  /* the unlock lock: the player level query [US101: match from us200: unique] */
 #define ES_FN_SOUND_START_A  000780E0  /* the sound player starts: Respect sets the speed [US101: match from us200: unique] */
+#define ES_FN_CHART_PARSED   00078C48
+#define ES_FN_SCENE_REQUEST  0001648C
+#define ES_SONG_LIST         0x00136210u
 #define ES_FN_SOUND_START_B  00078148  /* US101: the jal target of 0x1FCA8, the counterpart of PSN 0x1F738 (jal 0x77C78); the match's order pick 0x78140 is the first of the three stubs (caller 0x171B4). Only traces */
 #define ES_FN_MESSAGE        00001674  /* window message: the unlock notices [US101: match from us200: unique] */
 #define ES_FN_PLAY_MARK      000557E4  /* "this chart has a play mark" [US101: match from us200: context, 1.0] */

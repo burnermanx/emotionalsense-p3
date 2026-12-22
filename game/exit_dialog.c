@@ -422,6 +422,16 @@ int es_exit_on_title(void) { return atomic_load(&g_on_title); }
 void es_exit_request_options(void) { atomic_store(&g_open_opt_req, 1); }
 
 void es_exit_touch(float x, float y) {
+    if (es_calib_active()) {             /* draw_calib's screens: the intro's two hints, the result's two buttons */
+        es_calib_view v;
+        es_calib_get_view(&v);
+        if (v.state == ES_CAL_INTRO) synth(y > 165.0f && x > 240.0f ? PAD_CANCEL : PAD_CONFIRM);
+        else if (v.state == ES_CAL_RESULT && y > 178.0f && y < 210.0f && (x < 240.0f ? x > 125.0f : x < 355.0f)) {
+            es_calib_select(x > 240.0f);
+            synth(PAD_CONFIRM);
+        }
+        return;
+    }
     if (atomic_load(&g_opt_open)) {
         const float pw = 452.0f, ph = 218.0f, left = 240.0f - pw * 0.5f, top = 136.0f - ph * 0.5f;
         if (x < left || x > left + pw || y < top || y > top + ph) return;
@@ -1039,14 +1049,6 @@ static void draw_calib(uint32_t *px, int w, int h) {
         draw_centred(px, w, h, k ? ES_OPT_BTN_CANCEL : ES_OPT_CAL_SAVE, bx, by, s, v.sel == k ? 0xFFFFFF : 0x808080);
     }
 }
-
-#ifdef __ANDROID__
-int es_calib_touch_state(void) {
-    es_calib_view v;
-    es_calib_get_view(&v);
-    return v.state;
-}
-#endif
 
 /* ---- the texture upscaler (round 64): the scene out to the launcher, its progress in as a toast ------------------------------
  * <EMOTIONALSENSE_TEX_QUEUE>/.scene says "play" while a match is on (scene 3) and "out" otherwise, written only when that

@@ -13,6 +13,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **New: guided audio and video calibration.** "Calibrate audio and video" (Audio tab, in the game, in the launcher and on Android) has you tap to a sound, then to the notes, and try the result before saving it. The audio offset now goes up to 500 ms.
 - **Android: a new launcher and new touch controls.** The launcher was redrawn, and the on-screen controls now follow the key mode of the song. The classic pad is still there in the options.
 - **Android: the OK button on the result screen no longer covers your score.**
 - **New: audio and video offsets.** If the sound reaches you late, raise the audio offset and the notes wait for it; if your screen shows the picture late, raise the video offset and the notes are drawn earlier. Both are in the options menu (Audio tab), in the launcher and on Android, start at zero and also apply in Mission mode. The music itself never moves.
@@ -27,6 +28,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 - **New: audio buffer option (PC), and "Auto" in the Android audio latency.** On Android the audio options now have their own tab.
 
 ### Added
+
+- Guided calibration in a real stage (`docs/calibration.md`): `--calibrate`, `EMOTIONALSENSE_CALIBRATE`, `ES_CALIB_AUTOTAP` (test aid). `audio_offset` range is now -200..500. Found while measuring, not changed: the port plays the ATRAC3+ encoder delay (85 to 96 ms) as part of the music.
 
 - psprecomp `75353f8` (15 commits), and `psp_audio_mono` (the final mix as (L+R)/2, off by default).
 - `__sceSasSetVolume`: a negative volume keeps its magnitude (no phase inversion), registered by NID over the toolkit's handler.

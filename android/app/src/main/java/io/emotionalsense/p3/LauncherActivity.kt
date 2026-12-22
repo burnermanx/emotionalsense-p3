@@ -168,6 +168,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                     syncUiState()
                 },
                 onPlay = { launchGame() },
+                onCalibrate = { launchGame(calibrate = true) },
                 onInstall = { startInstallModule() },
                 onPrepare = { startPrepare() },
                 onPickIso = { pickIso() },
@@ -971,7 +972,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         }
     }
 
-    private fun launchGame() {
+    private fun launchGame(calibrate: Boolean = false) {
         val status = ModuleState.evaluate(this, edition)
         if (status.readiness != ReadinessState.READY) {
             appendLog(Txt.s(R.string.log_module_not_ready, status.readiness.toString()))
@@ -980,7 +981,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         }
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         gameLaunched = true
-        startActivity(buildGameIntent(prefs))
+        startActivity(buildGameIntent(prefs).putExtra(GameActivity.EXTRA_CALIBRATE, calibrate))
     }
 
     private fun appendLog(line: String) = PrepareJob.log(line)

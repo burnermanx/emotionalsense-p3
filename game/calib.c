@@ -400,6 +400,8 @@ void es_calib_tick(void)
     }
 }
 
+void es_calib_select(int sel) { g_sel = sel; }
+
 void es_calib_get_view(es_calib_view *v)
 {
     v->state = atomic_load(&g_state);
@@ -419,5 +421,6 @@ uint32_t es_calib_filter(uint32_t btns, int esc, int on_title) { (void)esc; (voi
 void es_calib_tick(void) {}
 void es_calib_atrac(uint32_t pos, int frames, int channels, uint32_t delay, int16_t *dst) { (void)pos; (void)frames; (void)channels; (void)delay; (void)dst; }
 void es_calib_get_view(es_calib_view *v) { memset(v, 0, sizeof *v); }
+void es_calib_select(int sel) { (void)sel; }
 
 #endif

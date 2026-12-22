@@ -160,6 +160,7 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.4.1-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_RENDERER` | initial renderer, like `--renderer` | |
 | `EMOTIONALSENSE_DATA` | data folder, like `--data` | |
 | `EMOTIONALSENSE_AUDIO_OFFSET`, `EMOTIONALSENSE_VIDEO_OFFSET` | like `--audio-offset` / `--video-offset` (ms) | see `docs/av-offset.md` |
+| `EMOTIONALSENSE_CALIBRATE=1`, `ES_CALIB_AUTOTAP=<ms>[,<ms>]` | like `--calibrate`; the synthetic player | see `docs/calibration.md` |
 | `EMOTIONALSENSE_PACK_ORIGINAL` | uses the original `0x7F438` (no wrapper) | A/B escape hatch; breaks on leaving the pause |
 | `EMOTIONALSENSE_AUDIO_OUTPUT` | `stereo` (default) or `mono`, like `--audio-output` | mono is the final mix as (L+R)/2 on both channels, speaker and headphones alike |
 | `EMOTIONALSENSE_AUDIO_BUF_MS` | `auto` (default), `low`, `normal`, `high` or ms, like `--audio-buf` | device period and, without the next variable, the prefill floor; auto = 32 ms desktop, 40 ms Android |

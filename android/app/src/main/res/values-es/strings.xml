@@ -56,6 +56,8 @@
     <string name="row_high_fps_fx">Tasa de cuadros alta: efectos (juicio y combo, 1 cuadro de retraso)</string>
     <string name="row_bga">Suavizado del BGA</string>
     <string name="cb_subpixel">Subpíxel de los carriles</string>
+    <string name="btn_calibrate">Calibrar audio y vídeo</string>
+    <string name="hint_calibrate">Pulsa con el sonido y con las notas y prueba el resultado</string>
     <string name="lbl_audio_offset">Ajuste de audio (ms): positivo si el sonido llega tarde</string>
     <string name="lbl_video_offset">Ajuste de vídeo (ms): positivo dibuja las notas antes</string>
     <string name="row_audio_output">Salida de audio</string>

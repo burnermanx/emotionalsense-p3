@@ -17,6 +17,9 @@
 #define ES_FN_UMD_CHECK_LOG  000611D4  /* the anti-copy check's log formatter */
 #define ES_FN_PLAYER_LEVEL   000547B0  /* the unlock lock: the player level query */
 #define ES_FN_SOUND_START_A  00077088  /* the sound player starts: Respect sets the speed */
+#define ES_FN_CHART_PARSED   00077BF0
+#define ES_FN_SCENE_REQUEST  00016388
+#define ES_SONG_LIST         0x00134A48u
 #define ES_FN_SOUND_START_B  000770F0  /* KR 0x7718C is the 2-instruction stub right before the thunk that calls the sound start (KR 0x77194 jal 0x77124); same position here (thunk 0x770F8 calls 0x77088). The match picked 0x770E8, the stub before it (KR's other stub, called from KR 0x170A4 = US 0x17094). Call sites: KR 0x1FB14 = US 0x1FB48. Only traces, no behaviour */
 #define ES_FN_MESSAGE        0000163C  /* window message: the unlock notices */
 #define ES_FN_PLAY_MARK      00054EB4  /* "this chart has a play mark" -- several identical routines, told apart by their callees */

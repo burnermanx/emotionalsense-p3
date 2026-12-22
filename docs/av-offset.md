@@ -26,6 +26,8 @@ into ticks, `+24` (double) ms of one tick, `+40` (double) tick with its fraction
   (`[judge+0x55C]+0x1920`, which places the bar lines) are shifted by `offset / [+24]` ticks and then restored. `+40` places the
   notes, `+48` only decides which notes are in sight. All other readers run in the update, on the same thread.
 
+`docs/calibration.md` measures both by tapping.
+
 ## Editions
 
 All six have the addresses (`game/editions/<key>.h`); the draw, the resume return address and the functions that write and read the
