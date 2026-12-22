@@ -159,6 +159,7 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.4.1-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_VK_PRESENT_FAIL=1` | direct present: pretend its setup failed | a test of the fallback to the copy path |
 | `EMOTIONALSENSE_RENDERER` | initial renderer, like `--renderer` | |
 | `EMOTIONALSENSE_DATA` | data folder, like `--data` | |
+| `EMOTIONALSENSE_AUDIO_OFFSET`, `EMOTIONALSENSE_VIDEO_OFFSET` | like `--audio-offset` / `--video-offset` (ms) | see `docs/av-offset.md` |
 | `EMOTIONALSENSE_PACK_ORIGINAL` | uses the original `0x7F438` (no wrapper) | A/B escape hatch; breaks on leaving the pause |
 | `EMOTIONALSENSE_AUDIO_LATENCY_MS` | floor of the prefill target | default 40 ms |
 | `EMOTIONALSENSE_PERF=1` (or `--verbose`) | the performance log: one line per second to stderr (logcat, tag `EmotionalSense`, on Android) and to `<data>/logs/perf.log` | see "Performance log" below |
