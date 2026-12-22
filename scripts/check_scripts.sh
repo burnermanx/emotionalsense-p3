@@ -697,9 +697,7 @@ check_first_play_notice
 # --- the calibration (docs/calibration.md). With no save it opens over the name screen, a stage can be left and dropped, and no
 # save is made; "Reset to zero" writes launcher.json only when saved.
 check_calib() {
-    d=$(mktemp -d); log=$(mktemp)
-    e=$(edir "$d"); mkdir -p "$e"; ln -s "$src/disc" "$e/disc"; ln -s "$src/module" "$e/module"
-    if [ -f "$src/disc_lba.txt" ]; then cp "$src/disc_lba.txt" "$e/disc_lba.txt"; fi
+    d=$(fresh_data); log=$(mktemp); e=$(edir "$d"); rm -rf "$e/ms"
     EMOTIONALSENSE_CALIBRATE=1 EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_CLOCK=virtual EMOTIONALSENSE_SCRIPT="@$root/scripts/calib_nosave.script" \
         SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy "$game" --data "$d" --frames 2500 --renderer null >/dev/null 2>"$log" || true
     if grep -q 'calib: opened on scene 0' "$log" && grep -q 'calib: stage 0' "$log" && grep -q 'calib: cancelled' "$log" &&
@@ -710,10 +708,10 @@ check_calib() {
     d=$(fresh_data)
     printf '{\n "audio_offset": 50,\n "video_offset": -20\n}\n' > "$d/launcher.json"
     EMOTIONALSENSE_CALIBRATE=1 EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_CLOCK=virtual EMOTIONALSENSE_SCRIPT="@$root/scripts/calib_zero.script" \
-        EMOTIONALSENSE_POLL=scene SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy "$game" --data "$d" --frames 1200 --renderer null >/dev/null 2>"$log" || true
-    if grep -q 'calib: saved audio_offset=0 video_offset=0' "$log" && grep -q '"audio_offset": 0' "$d/launcher.json"; then
-        echo "OK: calibration reset to zero, saved"
-    else echo "FAIL: calibration reset to zero" >&2; grep 'calib:' "$log" >&2; cat "$d/launcher.json" >&2; rm -rf "$d" "$log"; return 1; fi
+        EMOTIONALSENSE_POLL=scene SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy "$game" --data "$d" --frames 1600 --renderer null >/dev/null 2>"$log" || true
+    if grep -q 'calib: saved audio_offset=11 video_offset=-6' "$log" && grep -q '"audio_offset": 11' "$d/launcher.json"; then
+        echo "OK: calibration zero, back to the menu, fine adjustment, saved"
+    else echo "FAIL: calibration fine adjustment" >&2; grep 'calib:' "$log" >&2; cat "$d/launcher.json" >&2; rm -rf "$d" "$log"; return 1; fi
     rm -rf "$d" "$log"
 }
 check_calib

@@ -182,9 +182,9 @@ static int has_save(void)
 /* the screen that asks a first boot's player name (the boot object passes the same state for an instant with a save) */
 static int at_profile(void)
 {
-    if (!app() || scene() != SCENE_BOOT || has_save()) return 0;
+    if (!app() || scene() != SCENE_BOOT) return 0;
     const uint32_t o = psp_read32(app());
-    return psp_mem_ptr(o, 16) && psp_read32(o + 0xCu) == BOOT_PROFILE;
+    return psp_mem_ptr(o, 16) && psp_read32(o + 0xCu) == BOOT_PROFILE && !has_save();
 }
 
 /* back where the calibration was opened, with nothing pending */
@@ -436,7 +436,7 @@ static int autotap(void)
 uint32_t es_calib_filter(uint32_t btns, int esc, int on_title)
 {
     if (atomic_load(&g_state) == ES_CAL_OFF) {
-        if ((on_title || at_profile()) && atomic_exchange(&g_request, 0)) es_calib_open();
+        if (atomic_load(&g_request) && (on_title || at_profile()) && atomic_exchange(&g_request, 0)) es_calib_open();
         return btns;
     }
     if (atomic_load(&g_state) == ES_CAL_RUNNING && autotap()) btns |= 0x4000u;

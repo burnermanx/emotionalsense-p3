@@ -82,8 +82,8 @@ from the music's first sample (the same estimator reads the calibration's click 
 
 ## Known limits
 
-- The stage takes a fraction of a second to load and the game does not read the pad meanwhile: a START tapped exactly then is
-  not seen (Esc is).
+- The stage takes a fraction of a second to load and the game does not read the pad meanwhile: a button tapped and released
+  within that time is not seen, so a SELECT there does not stop the stage (Esc is latched and does; a press still held is seen).
 - Android's Back button is not routed to the game; leaving the app that way saves nothing.
 - With no save, each return from a stage replays the boot warnings.
 
