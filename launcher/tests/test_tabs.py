@@ -47,6 +47,27 @@ class Tabs(unittest.TestCase):
         ui.key("tab_prev", h)
         self.assertEqual(ui.tab, len(es_gui.OPTION_TABS) - 1)
 
+    def test_calibrate_row_runs_the_game_only_on_ok(self):
+        ui, ran = self.ui(), []
+        h = Host()
+        h.launch = ran.append
+        ui.screen, ui.tab = "options", [n for n, _ in es_gui.OPTION_TABS].index("audio")
+        ui.sel["options"] = [r[0] for r in ui.options_rows()].index("calibrate")
+        ui.key("left", h)
+        ui.key("right", h)
+        self.assertEqual(ran, [])
+        ui.key("ok", h)
+        self.assertEqual(ran, [("--calibrate",)])
+
+    def test_a_calibrated_offset_reaches_the_game(self):
+        import es_main
+        data = Path(tempfile.mkdtemp())
+        (data / "launcher.json").write_text('{"audio_offset": 372, "video_offset": -44}')   # what game/calib.c writes
+        argv, _ = es_main.game_command(Path("/x/game"), data, es_main.load_config(data), ("--calibrate",))
+        self.assertEqual(argv[argv.index("--audio-offset") + 1], "372")
+        self.assertEqual(argv[argv.index("--video-offset") + 1], "-44")
+        self.assertEqual(argv[-1], "--calibrate")
+
     def test_tab_pills_follow_the_style(self):
         self.assertEqual(es_buttons.tab_pills("xbox"), (("LB", "LT"), ("RB", "RT")))
         self.assertEqual(es_buttons.tab_pills("playstation"), (("L1", "L2"), ("R1", "R2")))
