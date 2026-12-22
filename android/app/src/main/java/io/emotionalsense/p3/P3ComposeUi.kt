@@ -103,6 +103,7 @@ data class P3UiState(
     val audioLatencyMs: Int,
     val audioOffsetMs: Int,
     val videoOffsetMs: Int,
+    val audioOutput: String,
     // Textures
     val texPackAvail: Boolean,
     val texPackBuilt: Boolean,
@@ -856,6 +857,7 @@ private fun OptionsScreen(
 ) {
     val tabNames = listOf(
         Txt.s(R.string.tab_video),
+        Txt.s(R.string.sec_audio),
         Txt.s(R.string.tab_textures),
         Txt.s(R.string.tab_controls),
         Txt.s(R.string.tab_rules),
@@ -905,7 +907,7 @@ private fun OptionsScreen(
             contentPadding = PaddingValues(bottom = bottomInset + 20.dp),
         ) {
             when (activeTab) {
-                0 -> { // Video + Audio
+                0 -> { // Video
                     item {
                         OptionChipsCard(
                             Txt.s(R.string.row_renderer),
@@ -959,6 +961,18 @@ private fun OptionsScreen(
                     item {
                         OptionSwitchCard(Txt.s(R.string.cb_subpixel), state.subpixel) { onSetBool("subpixel", it) }
                     }
+                }
+                1 -> { // Audio
+                    item {
+                        OptionChipsCard(
+                            Txt.s(R.string.row_audio_output),
+                            listOf("stereo" to Txt.s(R.string.opt_stereo), "mono" to Txt.s(R.string.opt_mono)),
+                            state.audioOutput,
+                        ) { onSetString("audio_output", it) }
+                    }
+                    item {
+                        Text(Txt.s(R.string.hint_audio_output), color = P3Colors.TextPrimary, fontSize = 13.sp)
+                    }
                     item {
                         OptionChipsCard(
                             Txt.s(R.string.row_audio_driver),
@@ -967,7 +981,7 @@ private fun OptionsScreen(
                         ) { onSetString("audio_driver", it) }
                     }
                     item {
-                        MsStepperCard(Txt.s(R.string.lbl_latency), state.audioLatencyMs) { onStepMs("audio_latency_ms", it) }
+                        MsStepperCard(Txt.s(R.string.lbl_latency), state.audioLatencyMs, zeroLabel = Txt.s(R.string.opt_automatic)) { onStepMs("audio_latency_ms", it) }
                     }
                     item {
                         MsStepperCard(Txt.s(R.string.lbl_audio_offset), state.audioOffsetMs) { onStepMs("audio_offset", it) }
@@ -976,7 +990,7 @@ private fun OptionsScreen(
                         MsStepperCard(Txt.s(R.string.lbl_video_offset), state.videoOffsetMs) { onStepMs("video_offset", it) }
                     }
                 }
-                1 -> { // Textures + AI Pack
+                2 -> { // Textures + AI Pack
                     item {
                         OptionChipsCard(
                             Txt.s(R.string.row_tex_filter),
@@ -998,7 +1012,7 @@ private fun OptionsScreen(
                         TexPackCard(state, onTexBuild, onTexRemove)
                     }
                 }
-                2 -> { // Controls
+                3 -> { // Controls
                     item {
                         OptionChipsCard(
                             Txt.s(R.string.row_touch_mode),
@@ -1049,7 +1063,7 @@ private fun OptionsScreen(
                         ActionCard(Txt.s(R.string.km_title), Txt.s(R.string.btn_keyboard), P3Colors.Cyan, onOpenKeymap)
                     }
                 }
-                3 -> { // Rules
+                4 -> { // Rules
                     item {
                         OptionChipsCard(
                             Txt.s(R.string.row_fever),
@@ -1078,7 +1092,7 @@ private fun OptionsScreen(
                         OptionSwitchCard(Txt.s(R.string.cb_unlock_items), state.unlockItems) { onSetBool("unlock_items", it) }
                     }
                 }
-                4 -> { // General & Diagnostics
+                5 -> { // General & Diagnostics
                     item {
                         OptionChipsCard(
                             Txt.s(R.string.row_app_update),
@@ -1251,7 +1265,7 @@ private fun OptionStepperCard(
 }
 
 @Composable
-private fun MsStepperCard(title: String, ms: Int, onStep: (Int) -> Unit) {
+private fun MsStepperCard(title: String, ms: Int, zeroLabel: String? = null, onStep: (Int) -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = P3Colors.SurfaceFrosted,
@@ -1269,7 +1283,7 @@ private fun MsStepperCard(title: String, ms: Int, onStep: (Int) -> Unit) {
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                 ) {
                     Text(
-                        text = "$ms ms", // i18n-ok
+                        text = if (ms == 0 && zeroLabel != null) zeroLabel else "$ms ms", // i18n-ok
                         color = P3Colors.TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,

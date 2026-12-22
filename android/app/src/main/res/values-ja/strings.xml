@@ -58,6 +58,10 @@
     <string name="cb_subpixel">レーンのサブピクセル</string>
     <string name="lbl_audio_offset">音声オフセット（ms）：音が遅い場合はプラス</string>
     <string name="lbl_video_offset">映像オフセット（ms）：プラスでノーツを早く描画</string>
+    <string name="row_audio_output">音声出力</string>
+    <string name="opt_stereo">ステレオ</string>
+    <string name="opt_mono">モノラル</string>
+    <string name="hint_audio_output">モノラルは左右を混ぜます（スピーカーが1つの端末向け）。ヘッドホンにも適用されます。</string>
     <string name="lbl_latency">オーディオ遅延（ms）</string>
     <string name="btn_tex_build">パックを作成</string>
     <string name="btn_tex_remove">パックを削除</string>

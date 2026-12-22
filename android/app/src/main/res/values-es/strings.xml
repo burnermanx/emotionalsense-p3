@@ -58,6 +58,10 @@
     <string name="cb_subpixel">Subpíxel de los carriles</string>
     <string name="lbl_audio_offset">Ajuste de audio (ms): positivo si el sonido llega tarde</string>
     <string name="lbl_video_offset">Ajuste de vídeo (ms): positivo dibuja las notas antes</string>
+    <string name="row_audio_output">Salida de audio</string>
+    <string name="opt_stereo">Estéreo</string>
+    <string name="opt_mono">Mono</string>
+    <string name="hint_audio_output">Mono mezcla los dos canales, para aparatos con un solo altavoz. También vale con auriculares.</string>
     <string name="lbl_latency">Latencia de audio (ms)</string>
     <string name="btn_tex_build">Crear paquete</string>
     <string name="btn_tex_remove">Quitar paquete</string>

@@ -49,6 +49,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_UNLOCK = "unlock"
         const val EXTRA_UNLOCK_ITEMS = "unlock_items"
         const val EXTRA_AUDIO_LATENCY_MS = "audio_latency_ms"
+        const val EXTRA_AUDIO_OUTPUT = "audio_output"
         const val EXTRA_AUDIO_OFFSET = "audio_offset"
         const val EXTRA_VIDEO_OFFSET = "video_offset"
         const val EXTRA_VERBOSE = "verbose"
@@ -326,8 +327,10 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val unlockItems = intent?.getBooleanExtra(EXTRA_UNLOCK_ITEMS, true) ?: true
         nativeSetenv("EMOTIONALSENSE_UNLOCK_ITEMS", if (unlockItems) "1" else "0")
 
-        val latencyMs = (intent?.getIntExtra(EXTRA_AUDIO_LATENCY_MS, 70) ?: 70).coerceIn(10, 500)
-        nativeSetenv("EMOTIONALSENSE_AUDIO_LATENCY_MS", latencyMs.toString())
+        val latencyMs = intent?.getIntExtra(EXTRA_AUDIO_LATENCY_MS, 70) ?: 70
+        if (latencyMs > 0) {   // 0 = Auto: the toolkit's own buffer
+            nativeSetenv("EMOTIONALSENSE_AUDIO_LATENCY_MS", latencyMs.coerceIn(10, 500).toString())
+        }
 
         if (intent?.getBooleanExtra(EXTRA_VERBOSE, false) == true) {
             nativeSetenv("EMOTIONALSENSE_LOG", "1")
@@ -568,7 +571,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "--speed", speed,
             "--score", score,
             "--buttons", buttons,
-            "--triggers-2t", triggers2t
+            "--triggers-2t", triggers2t,
+            "--audio-output", intent?.getStringExtra(EXTRA_AUDIO_OUTPUT) ?: "stereo"
         )
         for ((extra, arg) in listOf(EXTRA_AUDIO_OFFSET to "--audio-offset", EXTRA_VIDEO_OFFSET to "--video-offset")) {
             val ms = intent?.getIntExtra(extra, 0) ?: 0

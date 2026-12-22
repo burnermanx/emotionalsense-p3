@@ -77,13 +77,15 @@ of the three tabs and reads `launcher.json`.
 
 ## Parity with the launcher (round 65)
 
-Every key of `OPTION_TABS` has a row in the dialog, on its tab and in its place (the five tabs now all have rows on PC). Test:
+Every key of `OPTION_TABS` has a row in the dialog, on its tab and in its place (every tab has rows on PC). Test:
 `launcher/tests/test_options_parity.py`; route: `check_scripts.sh` `check_options_parity`. Words are the launcher's locale keys; the only new
 strings are in `gen_opt_text.py` (`not_built`, `texpack_hint`, `model_hint`, `restore_q`).
 
 | key | tab | kind | when it applies | Android |
 |---|---|---|---|---|
-| `audio_offset`, `video_offset` | Video | number (-200..300 and -200..200 ms, steps of 5 in the menu; launcher.json holds a JSON number) | after a restart | yes |
+| `audio_output` | Audio | stereo, mono | after a restart | yes |
+| `audio_buf` | Audio | auto, low, normal, high, 16..60 ms | after a restart | no (the launcher's "Audio latency") |
+| `audio_offset`, `video_offset` | Audio | number (-200..300 and -200..200 ms, steps of 5 in the menu; launcher.json holds a JSON number) | after a restart | yes |
 | `refresh`, `texpack_auto`, `tex_upscale`, `key_trim`, `unlock`, `unlock_items` | Video, Textures, Controls, Rules | value (`unlock*`: JSON boolean) | after a restart (the host reads them at start) | `tex_upscale`, `texpack_auto`, `unlock*`; no `refresh`, `key_trim` |
 | `texpack` | Textures | on/off, only with `<root>/textures/.es-complete`; otherwise "Not built" and the note "The pack is built in the launcher" | after a restart | not there |
 | `texpack_model` | Textures | value; the footer says the pack is rebuilt in the launcher (nothing is built in the game) | the launcher | not there |

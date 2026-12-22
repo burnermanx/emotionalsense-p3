@@ -3,8 +3,8 @@
 #define ES_OPT_TEXT_H
 
 #define ES_OPT_LANGS 5
-#define ES_OPT_N 28
-#define ES_OPT_NSTR 122
+#define ES_OPT_N 30
+#define ES_OPT_NSTR 136
 #define ES_OPT_MAXV 10
 #define ES_OPT_TITLE 0       /* string ids */
 #define ES_OPT_NOTE 1
@@ -22,21 +22,21 @@
 #define ES_OPT_KB_RESERVED 15
 #define ES_OPT_TOAST_RUN 5     /* the texture upscaler's toast: "Upgrading new textures" and "New textures ready" (the count is drawn after it) */
 #define ES_OPT_TOAST_DONE 6
-#define ES_OPT_NOT_BUILT 21     /* "Not built" (the AI pack row with no pack), the two notes under the pack rows, "Restore the default options?" */
-#define ES_OPT_TEXPACK_HINT 22
-#define ES_OPT_MODEL_HINT 23
-#define ES_OPT_RESTORE_Q 24
-#define ES_OPT_APPLY_Q 25       /* "Restart to apply the changes?" and its two buttons */
-#define ES_OPT_BTN_RESTART 26
-#define ES_OPT_BTN_CANCEL 27
+#define ES_OPT_NOT_BUILT 22     /* "Not built" (the AI pack row with no pack), the two notes under the pack rows, "Restore the default options?" */
+#define ES_OPT_TEXPACK_HINT 23
+#define ES_OPT_MODEL_HINT 24
+#define ES_OPT_RESTORE_Q 25
+#define ES_OPT_APPLY_Q 26       /* "Restart to apply the changes?" and its two buttons */
+#define ES_OPT_BTN_RESTART 27
+#define ES_OPT_BTN_CANCEL 28
 #define ES_OPT_K_VAL 0          /* es_opt_def.kind */
 #define ES_OPT_K_BOOL 1         /* a JSON boolean in launcher.json (values "true" and "false") */
 #define ES_OPT_K_LANG 2         /* the language: also changes the dialog's own */
 #define ES_OPT_K_PACK 3         /* the AI pack on/off: only with a built pack */
 #define ES_OPT_K_ACT 4          /* an action row (restore defaults), no value */
 #define ES_OPT_K_NUM 5          /* a number: str[] is {min, max, step}, no value list; the default is 0 */
-#define ES_OPT_NTABS 5         /* the launcher's OPTION_TABS: names in es_opt_tab_str; each option has its tab and its place in it */
-#define ES_OPT_KB_TAB 2        /* the tab and the place of the "Keyboard" row (the launcher's "keymap") */
+#define ES_OPT_NTABS 6         /* the launcher's OPTION_TABS: names in es_opt_tab_str; each option has its tab and its place in it */
+#define ES_OPT_KB_TAB 3        /* the tab and the place of the "Keyboard" row (the launcher's "keymap") */
 #define ES_OPT_KB_POS 3
 
 typedef struct { int w, h; const unsigned char *a; } es_opt_mask;     /* w x h pixels, 4 bits each, packed */

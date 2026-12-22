@@ -147,7 +147,7 @@ check_exit
 check_options() {
     log=$(mktemp)
     rm -f "$tmp/launcher.json"
-    printf '400:2000:5\n600:0001:6\n680:0020:5\n700:0200:5\n712:0200:5\n728:0040:5\n742:0020:5\n756:0020:5\n772:0200:5\n792:0020:5\n812:0100:5\n850:0001:6\n' > "$wrap/options.script"
+    printf '400:2000:5\n600:0001:6\n680:0020:5\n700:0200:5\n712:0200:5\n720:0200:5\n728:0040:5\n742:0020:5\n756:0020:5\n772:0200:5\n792:0020:5\n812:0100:5\n850:0001:6\n' > "$wrap/options.script"
     rc=0
     EMOTIONALSENSE_BUTTONS=auto EMOTIONALSENSE_SCRIPT="@$wrap/options.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$tmp" --frames 900 --renderer null >"$log" 2>&1 || rc=$?
@@ -162,8 +162,8 @@ check_options() {
     grep -q 'options: speed = original' "$log" || ok=0
     grep -q '"scale": "native"' "$tmp/launcher.json" || ok=0
     grep -q '"speed": "original"' "$tmp/launcher.json" || ok=0
-    [ "$(grep -c 'options: tab 2' "$log")" = 2 ] || ok=0
-    [ "$(grep -c 'options: tab 3' "$log")" = 1 ] || ok=0
+    [ "$(grep -c 'options: tab 3' "$log")" = 2 ] || ok=0
+    [ "$(grep -c 'options: tab 4' "$log")" = 1 ] || ok=0
     grep -q 'exit: confirmation opened' "$log" && ok=0
     grep -q 'title: left' "$log" && ok=0
     want=$(sed -n 's/^project(emotionalsense VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt" | sed 's/\.0$//')
@@ -187,6 +187,7 @@ check_options_parity() {
         st() { printf '%s:%s:5\n' "$t" "$1" >> "$scr"; t=$((t+15)); }
         st 0001                                                      # SELECT opens
         st 0040; st 0040; st 0040; st 0040; st 0020                  # Video: refresh native -> auto
+        st 0200; st 0020; st 0040; st 0020                           # Audio: output -> mono, buffer -> low
         st 0200; st 0020                                             # Textures: the pack row (the marker makes it on)
         st 0040; st 0020; st 0040; st 0020; st 0040; st 0020         # model -> dat2, auto upscale -> off, texture upscale -> lanczos
         st 0200; st 0040; st 0040; st 0040; st 0040; st 0020         # Controls: key trim default -> 0
@@ -198,7 +199,7 @@ check_options_parity() {
         EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$scr" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
             "$game" --data "$tmp" --frames $((t+60)) --renderer null >"$log" 2>&1 || rc=$?
         ok=1; [ "$rc" = 0 ] || ok=0
-        for kv in "refresh = auto" "texpack = on" "texpack_model = dat2" "texpack_auto = off" "tex_upscale = lanczos" "key_trim = 0" \
+        for kv in "refresh = auto" "audio_output = mono" "audio_buf = low" "texpack = on" "texpack_model = dat2" "texpack_auto = off" "tex_upscale = lanczos" "key_trim = 0" \
                   "unlock = false" "unlock_items = false" "language = ja" "app_update_check = off"; do
             grep -q "options: $kv (" "$log" || { ok=0; echo "missing: $kv" >&2; }
         done
@@ -209,10 +210,10 @@ sys.path.insert(0, os.environ["ES_LAUNCHER_DIR"])
 import es_main
 from pathlib import Path
 c = es_main.load_config(Path(sys.argv[1]))
-keys = ("refresh", "texpack", "texpack_model", "texpack_auto", "tex_upscale", "key_trim", "unlock", "unlock_items", "app_update_check", "keymap")
+keys = ("audio_output", "audio_buf", "refresh", "texpack", "texpack_model", "texpack_auto", "tex_upscale", "key_trim", "unlock", "unlock_items", "app_update_check", "keymap")
 got = {k: c[k] for k in keys}
 if sys.argv[2] == "change":
-    want = {"refresh": "auto", "texpack": "on", "texpack_model": "dat2", "texpack_auto": "off", "tex_upscale": "lanczos", "key_trim": "0",
+    want = {"audio_output": "mono", "audio_buf": "low", "refresh": "auto", "texpack": "on", "texpack_model": "dat2", "texpack_auto": "off", "tex_upscale": "lanczos", "key_trim": "0",
             "unlock": False, "unlock_items": False, "app_update_check": "off", "keymap": ""}
     want = {k: v for k, v in want.items() if k != "keymap"}
     got = {k: v for k, v in got.items() if k != "keymap"}
@@ -231,14 +232,14 @@ PY
 }
 check_options_parity
 
-# --- The keyboard map in the options dialog (round 53): on the Controls tab (two R) UP on the first row wraps to key trim (round 65), UP again to "Keyboard", confirm opens the list, confirm on "Up"
+# --- The keyboard map in the options dialog (round 53): on the Controls tab (three R) UP on the first row wraps to key trim (round 65), UP again to "Keyboard", confirm opens the list, confirm on "Up"
 # waits for a key; EMOTIONALSENSE_TEST_CAPTURE_KEY presses K then (the window hands it over, nothing reaches the game); the map is applied and
 # written to launcher.json as "keymap". Then confirm on "Restore default" (DOWN 16 times is too many frames: UP once wraps to it) writes it empty.
 check_keymap() {
     if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
     log=$(mktemp)
     rm -f "$tmp/launcher.json"
-    printf '400:%s:5\n600:0001:6\n640:0200:5\n655:0200:5\n680:0010:5\n695:0010:5\n720:%s:5\n780:%s:50\n900:0010:5\n940:%s:5\n' "$k" "$k" "$k" "$k" > "$wrap/keymap.script"
+    printf '400:%s:5\n600:0001:6\n640:0200:5\n655:0200:5\n668:0200:5\n680:0010:5\n695:0010:5\n720:%s:5\n780:%s:50\n900:0010:5\n940:%s:5\n' "$k" "$k" "$k" "$k" > "$wrap/keymap.script"
     rc=0
     EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_TEST_CAPTURE_KEY=k EMOTIONALSENSE_SCRIPT="@$wrap/keymap.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$tmp" --frames 1100 --renderer null >"$log" 2>&1 || rc=$?

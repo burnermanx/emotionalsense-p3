@@ -111,7 +111,8 @@ def draw_psp_symbol(d, act: str, x: int, y: int, s: int, col) -> None:
 # The option tabs (round 41e): name, rows. LB/RB and LT/RT (pad), Q/E or Ctrl+Tab (keyboard) switch.
 OPTION_TABS = (
     ("video", ("scale", "present_filter", "aa", "start_mode", "refresh", "vrr", "high_fps", "high_fps_effects",
-               "bga_smooth", "renderer", "audio_offset", "video_offset")),
+               "bga_smooth", "renderer")),
+    ("audio", ("audio_output", "audio_buf", "audio_offset", "video_offset")),
     ("textures", ("texpack", "texpack_model", "texpack_auto", "tex_upscale")),
     ("controls", ("confirm", "button_style", "triggers_2t", "keymap", "key_trim")),
     ("rules", ("speed", "score", "fever", "unlock", "unlock_items")),
@@ -506,6 +507,8 @@ class Ui:
             ("audio_offset", t("options.audio_offset"), self.offset_label("audio_offset")),
             ("video_offset", t("options.video_offset"), self.offset_label("video_offset")),
             ("vrr", t("options.vrr"), t("options." + str(c.get("vrr", "auto")))),
+            ("audio_output", t("options.audio_output"), t("options.audio_output." + str(c.get("audio_output", "stereo")))),
+            ("audio_buf", t("options.audio_buf"), self.audio_buf_label()),
             ("unlock", t("options.unlock"), on(c["unlock"])),
             ("unlock_items", t("options.items"), on(c["unlock_items"])),
             ("key_trim", t("options.key_trim"), t("options.auto") if c["key_trim"] == "default" else str(c["key_trim"])),
@@ -529,6 +532,10 @@ class Ui:
         return rows
 
     # -- keyboard map (round 53) ------------------------------------------------
+
+    def audio_buf_label(self) -> str:
+        v = str(self.cfg.get("audio_buf", "auto"))
+        return v + " ms" if v.isdigit() else t("options.audio_buf." + v)
 
     def keymap_summary(self) -> str:
         n = len(es_keymap.serialize(es_keymap.parse(str(self.cfg.get("keymap", "")))).split(",")) if self.cfg.get("keymap") else 0
@@ -621,17 +628,22 @@ class Ui:
             d.rounded_rectangle([x, y + 2, x + im.width + 14, y + 26], radius=6, fill=(16, 16, 16), outline=(90, 90, 90))
             img.alpha_composite(im, (x + 7, y + 14 - im.height // 2))
             x += im.width + 14 + 18
+        keys = self.text("Q / E   Ctrl+Tab", 14, th.DIM)
+        rp = pill(*right)
+        room = W - 24 - keys.width - 8 - (x + rp.width + 6)   # for the names and their gaps
+        for size, gap in ((20, 26), (19, 18), (17, 14), (15, 12)):
+            if sum(self.text(t("options.tab." + n), size, th.WHITE).width + gap for n, _ in OPTION_TABS) <= room:
+                break
         for i, (name, _) in enumerate(OPTION_TABS):
             cur = i == self.tab
-            im = self.text(t("options.tab." + name), 20, th.WHITE if cur else th.DIM)
+            im = self.text(t("options.tab." + name), size, th.WHITE if cur else th.DIM)
             img.alpha_composite(im, (x, y + 2))
             if cur:
                 d.rectangle([x, y + 28, x + im.width, y + 30], fill=th.LIME)
-            x += im.width + 26
-        im = pill(*right)
+            x += im.width + gap
+        im = rp
         d.rounded_rectangle([x - 8, y + 2, x + im.width + 6, y + 26], radius=6, fill=(16, 16, 16), outline=(90, 90, 90))
         img.alpha_composite(im, (x - 1, y + 14 - im.height // 2))
-        keys = self.text("Q / E   Ctrl+Tab", 14, th.DIM)
         img.alpha_composite(keys, (W - 24 - keys.width, y + 8))
 
     def draw_options(self, img):
@@ -665,6 +677,8 @@ class Ui:
                 else t("options.hint_fever", fever_btn=self.button_name("cross")) if key == "fever"
                 else t("options.hint_buttons") if key == "button_style"
                 else t("options.hint_triggers") if key == "triggers_2t"
+                else t("options.hint_audio_output") if key == "audio_output"
+                else t("options.hint_audio_buf") if key == "audio_buf"
                 else t("options.hint_score") if key == "score"
                 else t("options.hint_speed") if key == "speed"
                 else t("options.hint_startmode") if key == "start_mode"
@@ -985,6 +999,10 @@ class Ui:
             host.set_confirm(self.confirm_mode())
         elif key in ("app_update_check", "texpack_auto"):
             c[key] = cyc(list(self.es_main.APP_UPDATE_VALUES), str(c.get(key, "on")))
+        elif key == "audio_output":
+            c[key] = cyc(list(self.es_main.AUDIO_OUTPUT_VALUES), str(c.get(key, "stereo")))
+        elif key == "audio_buf":
+            c[key] = cyc(list(self.es_main.AUDIO_BUF_VALUES), str(c.get(key, "auto")))
         elif key == "triggers_2t":
             c["triggers_2t"] = cyc(list(self.es_main.TRIGGERS_2T_VALUES), str(c.get("triggers_2t", "stick")))
         elif key == "start_mode":

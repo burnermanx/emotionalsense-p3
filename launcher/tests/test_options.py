@@ -37,6 +37,16 @@ class GameOptions(unittest.TestCase):
         self.assertEqual(env_for(score="original")["EMOTIONALSENSE_SCORE"], "original")
         self.assertEqual(env_for(score="nonsense")["EMOTIONALSENSE_SCORE"], "respect")
 
+    def test_audio_output_and_buffer_arguments(self):
+        def argv(**over):
+            return es_main.game_command(Path("/x/game"), Path("/d"), dict(es_main.CONFIG_DEFAULTS, **over))[0]
+        for over in ({}, {"audio_output": "nonsense", "audio_buf": "nonsense"}):
+            self.assertNotIn("--audio-output", argv(**over))
+            self.assertNotIn("--audio-buf", argv(**over))
+        a = argv(audio_output="mono", audio_buf="low")
+        self.assertEqual(a[a.index("--audio-output") + 1], "mono")
+        self.assertEqual(a[a.index("--audio-buf") + 1], "low")
+
     def test_speed_default_and_original(self):
         self.assertEqual(env_for()["EMOTIONALSENSE_SPEED"], "respect")
         self.assertEqual(env_for(speed="original")["EMOTIONALSENSE_SPEED"], "original")

@@ -59,6 +59,10 @@
     <string name="cb_subpixel">Lane subpixel</string>
     <string name="lbl_audio_offset">Audio offset (ms): positive if sound arrives late</string>
     <string name="lbl_video_offset">Video offset (ms): positive draws notes earlier</string>
+    <string name="row_audio_output">Audio output</string>
+    <string name="opt_stereo">Stereo</string>
+    <string name="opt_mono">Mono</string>
+    <string name="hint_audio_output">Mono mixes both channels, for devices with a single speaker. It also applies to headphones.</string>
     <string name="lbl_latency">Audio latency (ms)</string>
     <string name="btn_tex_build">Build pack</string>
     <string name="btn_tex_remove">Remove pack</string>

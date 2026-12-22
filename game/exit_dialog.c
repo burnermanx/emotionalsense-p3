@@ -748,7 +748,9 @@ static void draw_tabs(uint32_t *px, int w, int h, float left, float pw, float cy
         const float cx = left + 28.0f * S + ((float)i + 0.5f) * cw;
         const int on = i == g_tab;
         if (on) fill_rrect(px, w, h, cx, cy, cw * 0.5f - 2.0f * S, 7.5f * S, 5.0f * S, 0xE08A00, 1.0f);
-        draw_text(px, w, h, opt_text(es_opt_tab_str[g_tabs[i]]), cx, cy, S, on ? 0xFFFFFF : 0xB0B0B0, 1.0f);
+        const es_exit_text *name = opt_text(es_opt_tab_str[g_tabs[i]]);
+        const float fit = (cw - 4.0f * S) * 2.0f / (float)name->w;          /* a long name shrinks into its slot */
+        draw_text(px, w, h, name, cx, cy, fit < S ? fit : S, on ? 0xFFFFFF : 0xB0B0B0, 1.0f);
     }
     if (g_ntabs > 1) {
         const char *lr[2] = { "L", "R" };

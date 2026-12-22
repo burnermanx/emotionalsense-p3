@@ -42,7 +42,7 @@ target = max(target, largest guest block + jitter + margin)
 |---|---|
 | measured jitter | 8 ms (`JITTER_SAMPLES`) |
 | margin | 10 ms (`MARGIN_SAMPLES`) |
-| configurable floor | `EMOTIONALSENSE_AUDIO_LATENCY_MS`, default 40 ms |
+| configurable floor | `EMOTIONALSENSE_AUDIO_LATENCY_MS`; unset, the buffer option (auto: 32 ms desktop, 40 ms Android) |
 | ceiling | half the ring (0.5 s) |
 | retiring a silent channel | 100 ms without blocks |
 
@@ -69,6 +69,16 @@ The cost is key-to-sound latency, now about 62 ms. What matters is the sync
 between keysound and music.
 
 `EMOTIONALSENSE_AUDIO_AHEAD_MS` still exists as an A/B override, default **0**.
+
+## Output, buffer and pan
+
+- **Stereo or mono** (`audio_output`): mono is `(L+R)/2` on both channels as the last step of the callback (`psp_audio_mono`). It
+  applies to speakers and headphones alike. It is not detected: a phone with one speaker may still report that it takes stereo.
+- **Buffer** (`audio_buf`, `--audio-buf`): `auto|low|normal|high|ms` sets the device period (256/512/1024 frames) and the prefill
+  floor. On Android the launcher's "Audio latency" (`EMOTIONALSENSE_AUDIO_LATENCY_MS`, default 70 ms) rules the prefill; its "Auto"
+  leaves the toolkit's own.
+- **Negative SAS volume:** the game pans some voices with a negative volume on one side, which cancels on a mono sum. The host keeps
+  the magnitude (`__sceSasSetVolume`, `game/hle_djmax.c`), with no option.
 
 ## Time grid and the 100 ms tolerance
 
