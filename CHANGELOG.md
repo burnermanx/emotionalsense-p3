@@ -13,6 +13,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Android: a new launcher and new touch controls.** The launcher was redrawn, and the on-screen controls now follow the key mode of the song. The classic pad is still there in the options.
+- **Android: the OK button on the result screen no longer covers your score.**
 - **New: audio and video offsets.** If the sound reaches you late, raise the audio offset and the notes wait for it; if your screen shows the picture late, raise the video offset and the notes are drawn earlier. Both are in the options menu (Video tab), in the launcher and on Android, start at zero and also apply in Mission mode. The music itself never moves.
 - **"Restart the game" no longer closes the window (Linux).** The menu's restart reloads the game in the same window, and the options you changed before it are the ones the new run uses. Closing the menu after changing an option that needs a restart now asks "Restart to apply the changes?": RESTART restarts at once, CANCEL (the default) puts the old values back.
 - **The launcher window is now titled just "EmotionalSense-P3"**, in every language.
@@ -23,6 +25,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Added
 
+- Android: Jetpack Compose launcher and adaptive touch overlay (`docs/android-touch.md`); the result screen uses one confirm button placed from the picture's rectangle; the release workflow generates the launcher assets before the APK.
 - `--audio-offset` (-200..300 ms) and `--video-offset` (-200..200 ms), `EMOTIONALSENSE_AUDIO_OFFSET`/`_VIDEO_OFFSET`, `audio_offset`/`video_offset` in `launcher.json`, sliders in `recomplauncher.json`, a numeric row type in the in-game menu; all six editions (`game/av_offset.c`, `docs/av-offset.md`).
 
 ### Changed

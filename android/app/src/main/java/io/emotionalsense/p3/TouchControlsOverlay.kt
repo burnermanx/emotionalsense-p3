@@ -1,7 +1,6 @@
 package io.emotionalsense.p3
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -9,44 +8,417 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.RectF
+import android.media.AudioAttributes
+import android.os.Build
 import android.os.SystemClock
-import android.util.AttributeSet
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import android.view.View
-import kotlin.math.abs
+import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.sin
 
-class TouchControlsOverlay @JvmOverloads constructor(
+/**
+ * Adaptive & Classic on-screen touch controller overlay for EmotionalSense-P3 (Android).
+ *
+ * Keeps the CPU-drawn translucent SurfaceView media overlay from round 38d so the pad never
+ * blinks on Adreno 512 / Android 12, while adopting the Metro curved petal design:
+ * - Adaptive gameplay:
+ *   - Dome-shaped curved arc-sector petals (C3-A style) with 1-thumb chord bridges.
+ *   - No L/R FX arcs during gameplay.
+ *   - Right fan always shows 3 petals (□ △ ○) in all .2T modes (3.2T, 4.2T, 6.2T).
+ *   - Left-hand inner curved turntable rail (◄ ◎ ►) in .2T modes with ultra-sensitive 1D X axis.
+ *   - Light glass translucency (~25-30% fill) during gameplay so side tracks remain clearly visible.
+ *   - Conditional amber FEVER arc above the right fan when manual Fever is active.
+ *   - Auto-fading glyphs after 2.8s hold + 1.0s fade.
+ * - Adaptive menus:
+ *   - Sculpted D-pad + Confirm/Back + contextual buttons for Song Select, Mission, Lounge,
+ *     Pause/Game Over, Host Options, and Result.
+ *   - Passes taps outside buttons through to nativeHostDialogTap() when a host dialog is open.
+ * - Classic layout:
+ *   - Sculpted D-pad + face diamond + L/R/SELECT/START + 1D turntable rail on .2T.
+ * - Calibrated haptic ticks on rising-edge button presses and turntable direction changes.
+ */
+class TouchControlsOverlay(
     context: Context,
-    attrs: AttributeSet? = null
-) : SurfaceView(context, attrs), SurfaceHolder.Callback {
+    private val touchLayout: String,
+    initialHapticsLevel: Int,
+    private val initialStyle: Int,
+    private val initialConfirmSwap: Boolean,
+) : SurfaceView(context), SurfaceHolder.Callback {
 
-    // The controls live on their own surface above the game's (media overlay), drawn by the CPU, not
-    // in the activity window: on the Zenfone Max Pro M1 (Adreno 512, Android 12) every GPU-drawn
-    // buffer of this process's UI (the window, then a hardware canvas) came out one with the controls
-    // and one empty, so the pad blinked or vanished until a touch changed it. A software canvas does
-    // not. To keep its cost off the game, the surface is half the view's size (the compositor scales
-    // it) and is drawn again only when what it shows changes.
-    init {
-        setZOrderMediaOverlay(true)
-        holder.setFormat(PixelFormat.TRANSLUCENT)
-        holder.addCallback(this)
+    companion object {
+        const val B_SELECT = 0x0001
+        const val B_START = 0x0008
+        const val B_UP = 0x0010
+        const val B_RIGHT = 0x0020
+        const val B_DOWN = 0x0040
+        const val B_LEFT = 0x0080
+        const val B_L = 0x0100
+        const val B_R = 0x0200
+        const val B_TRI = 0x1000
+        const val B_CIR = 0x2000
+        const val B_CROSS = 0x4000
+        const val B_SQ = 0x8000
+
+        private const val ANALOG_CENTER = 128
+        private const val HINT_HOLD_MS = 2800L
+        private const val HINT_FADE_MS = 1000L
     }
+
+    private enum class NoteTone {
+        NONE,
+        BLUE_NOTE,
+        LEFT_RED_STRIPE,
+        RIGHT_BLUE_STRIPE,
+        FEVER_ARC,
+    }
+
+    private enum class ShapeKind {
+        ARC_SECTOR,
+        ROUND_RECT,
+        CIRCLE,
+        BRIDGE,
+        TURNTABLE_ARC,
+        TURNTABLE_RAIL,
+    }
+
+    private enum class GlyphKind {
+        NONE,
+        ARROW_L,
+        ARROW_U,
+        ARROW_R,
+        ARROW_D,
+        FACE_SQ,
+        FACE_TRI,
+        FACE_CIR,
+        FACE_CROSS,
+        SHOULDER_L,
+        SHOULDER_R,
+        FEVER,
+        SELECT_MODE,
+        START_BTN,
+        PAUSE_ICON,
+        CONFIRM_SUB,
+        BACK_SUB,
+        STUDIO_SUB,
+        EFFECT_SUB,
+        SP_MISSION_SUB,
+    }
+
+    private class Control(
+        val bit: Int,
+        val shape: ShapeKind,
+        val glyph: GlyphKind,
+        val subGlyph: GlyphKind = GlyphKind.NONE,
+        val tier: Int = 0, // 0=primary, 1=secondary, 2=accent
+        val noteTone: NoteTone = NoteTone.NONE,
+    ) {
+        val rect = RectF()
+        val path = Path()
+        var cx = 0f
+        var cy = 0f
+        var rIn = 0f
+        var rOut = 0f
+        var aStart = 0f
+        var aSweep = 0f
+        var radius = 0f
+        var corner = 0f
+        var hitPad = 0f
+    }
+
+    var onStateChanged: ((buttons: Int, lx: Int, ly: Int, triggers: Int) -> Unit)? = null
+    var onHostDialogTap: ((x: Float, y: Float) -> Unit)? = null
+
+    // P3 Dark Stage & Neon palette
+    private val gpFillDark = Color.argb(74, 20, 26, 36)
+    private val gpFillBlue = Color.argb(76, 24, 128, 240)
+    private val gpFillFever = Color.argb(68, 245, 158, 11)
+    private val gpFillPressed = Color.argb(158, 245, 158, 11)
+    private val gpEdgeDark = Color.argb(170, 198, 208, 222)
+    private val gpEdgeBlue = Color.argb(195, 112, 214, 255)
+    private val gpEdgeFever = Color.argb(205, 255, 206, 86)
+    private val gpEdgePressed = Color.argb(240, 255, 224, 130)
+
+    private val menuFillPrimary = Color.argb(148, 16, 21, 28)
+    private val menuFillSecondary = Color.argb(156, 24, 32, 44)
+    private val menuFillAccent = Color.argb(168, 42, 34, 16)
+    private val menuFillPressed = Color.argb(218, 245, 158, 11)
+    private val menuEdgeNormal = Color.argb(205, 170, 184, 200)
+    private val menuEdgeAccent = Color.argb(240, 245, 178, 36)
+    private val menuEdgePressed = Color.argb(255, 255, 232, 160)
+
+    private val bridgeFill = Color.argb(175, 245, 178, 36)
+    private val bridgeEdge = Color.argb(225, 255, 240, 185)
+    private val leftRedStripe = Color.rgb(255, 58, 98)
+    private val rightBlueStripe = Color.rgb(58, 162, 255)
+    private val inkWhite = Color.rgb(242, 246, 250)
+    private val inkBlue = Color.rgb(242, 250, 255)
+    private val inkAmber = Color.rgb(255, 214, 102)
+    private val shadowColor = Color.argb(60, 0, 0, 0)
+
+    // Turntable neon colors
+    private val ttFillIdle = Color.argb(60, 148, 52, 235)
+    private val ttEdgeIdle = Color.argb(200, 224, 92, 255)
+    private val ttRailLine = Color.argb(120, 235, 170, 255)
+    private val ttTickLine = Color.argb(110, 240, 185, 255)
+    private val ttFillLeft = Color.argb(120, 255, 54, 168)
+    private val ttEdgeLeft = Color.argb(240, 255, 128, 204)
+    private val ttFillRight = Color.argb(120, 40, 214, 255)
+    private val ttEdgeRight = Color.argb(240, 140, 236, 255)
+
+    private val density = resources.displayMetrics.density
+    private fun dp(v: Float): Float = v * density
+
+    // Haptics (matching Metro)
+    private val vibrator: Vibrator? = run {
+        if (Build.VERSION.SDK_INT >= 31) {
+            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+    }
+    private val hasAmpControl: Boolean = vibrator?.hasAmplitudeControl() == true
+    private val supportsPrimitiveTick: Boolean = if (Build.VERSION.SDK_INT >= 31) {
+        vibrator?.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK) == true
+    } else {
+        false
+    }
+    private val supportsEffectTick: Boolean = if (Build.VERSION.SDK_INT >= 30) {
+        vibrator?.areEffectsSupported(VibrationEffect.EFFECT_TICK)?.firstOrNull() ==
+            Vibrator.VIBRATION_EFFECT_SUPPORT_YES
+    } else {
+        false
+    }
+    private val levelEffects: Array<VibrationEffect?> = arrayOf(
+        null,
+        buildLevelEffect(1),
+        buildLevelEffect(2),
+        buildLevelEffect(3),
+    )
+
+    private fun buildLevelEffect(level: Int): VibrationEffect? {
+        if (Build.VERSION.SDK_INT >= 31 && supportsPrimitiveTick) {
+            val scale = when (level) {
+                1 -> 0.35f
+                3 -> 1.0f
+                else -> 0.65f
+            }
+            return VibrationEffect.startComposition()
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, scale)
+                .compose()
+        }
+        if (Build.VERSION.SDK_INT >= 29 && supportsEffectTick && hasAmpControl) {
+            return when (level) {
+                1 -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+                3 -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+                else -> VibrationEffect.createOneShot(14L, 130)
+            }
+        }
+        if (hasAmpControl) {
+            val ms = when (level) {
+                1 -> 12L
+                3 -> 22L
+                else -> 16L
+            }
+            val amp = when (level) {
+                1 -> 70
+                3 -> 200
+                else -> 125
+            }
+            return VibrationEffect.createOneShot(ms, amp)
+        }
+        val ms = when (level) {
+            1 -> 45L
+            3 -> 70L
+            else -> 55L
+        }
+        return VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)
+    }
+
+    @Suppress("DEPRECATION")
+    private val gameAudioAttrs: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_GAME)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
+    private val gameVibAttrs: VibrationAttributes? = if (Build.VERSION.SDK_INT >= 33) {
+        VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA)
+    } else {
+        null
+    }
+
+    private var lastHapticMs = 0L
+    private var hapticsLevel = initialHapticsLevel.coerceIn(0, 3)
+
+    private val controls = ArrayList<Control>(16)
+    private var ttControl: Control? = null
+    private val tmpRect = RectF()
+    private val tmpPath = Path()
+
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val glyphStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val glyphFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = true
+    }
+    private val subTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = true
+    }
+
+    private var viewW = 0
+    private var viewH = 0
+    private var sceneKind = TouchTable.SCENE_BOOT_OR_TITLE
+    private var keyMode = TouchTable.MODE_4T
+    private var showManualFever = false
+    private var btnStyle = initialStyle
+    private var confirmSwap = initialConfirmSwap
+    private var lastPackedCtx = Int.MIN_VALUE
+
+    private var padEnabled = true
+    private var mask = 0
+    private var stickLx = ANALOG_CENTER
+    private var ttPointerId = -1
+    private var ttOriginX = 0f
+    private var ttVisualNorm = 0f // -1..1 for sliding vinyl knob
+    private var lastButtons = -1
+    private var lastLx = -1
+    private var gameplayStartMs = 0L
 
     private var renderQueued = false
     private var renderForced = false
-    private var lastRendered = ""
+    private var lastRenderedKey = ""
+    private var fadeAnimScheduled = false
+
     private val renderTask = Runnable {
         renderQueued = false
         renderNow()
     }
 
-    /** Coalesced redraw on the UI thread; without [force] it is skipped when the picture would not change. */
+    private val fadeTick = Runnable {
+        fadeAnimScheduled = false
+        renderNow(force = true)
+    }
+
+    init {
+        setZOrderMediaOverlay(true)
+        holder.setFormat(PixelFormat.TRANSLUCENT)
+        holder.addCallback(this)
+        isHapticFeedbackEnabled = true
+    }
+
+    fun setHapticsLevel(level: Int) {
+        hapticsLevel = level.coerceIn(0, 3)
+    }
+
+    fun setPadEnabled(enabled: Boolean) {
+        if (padEnabled == enabled) return
+        padEnabled = enabled
+        if (!enabled) {
+            resetState()
+        }
+        requestRender(force = true)
+    }
+
+    fun resetState() {
+        mask = 0
+        stickLx = ANALOG_CENTER
+        ttPointerId = -1
+        ttVisualNorm = 0f
+        emitState(force = true)
+        requestRender(force = true)
+    }
+
+    fun redraw(why: String) {
+        Log.i("EmotionalSense", "overlay: $why (${viewW}x$viewH, pad $padEnabled, scene $sceneKind, mode $keyMode)")
+        post { requestRender(force = true) }
+    }
+
+    fun updateContext(raw: Int) {
+        if (raw == lastPackedCtx) return
+        lastPackedCtx = raw
+        val decoded = TouchTable.decodeContext(raw, initialStyle, initialConfirmSwap)
+        if (!decoded.valid) return
+
+        val layoutDirty = decoded.sceneKind != sceneKind ||
+            decoded.keyMode != keyMode ||
+            decoded.showManualFever != showManualFever ||
+            decoded.confirmSwap != confirmSwap
+
+        val enteringGameplay = decoded.sceneKind == TouchTable.SCENE_GAMEPLAY_ACTIVE &&
+            sceneKind != TouchTable.SCENE_GAMEPLAY_ACTIVE
+
+        sceneKind = decoded.sceneKind
+        keyMode = decoded.keyMode
+        showManualFever = decoded.showManualFever
+        btnStyle = decoded.btnStyle
+        confirmSwap = decoded.confirmSwap
+
+        if (enteringGameplay) {
+            gameplayStartMs = SystemClock.uptimeMillis()
+        }
+        if (layoutDirty && viewW > 0 && viewH > 0) {
+            if (sceneKind != TouchTable.SCENE_GAMEPLAY_ACTIVE && ttPointerId != -1) {
+                ttPointerId = -1
+                stickLx = ANALOG_CENTER
+                ttVisualNorm = 0f
+                emitState(force = true)
+            }
+            rebuildLayout()
+        }
+        requestRender(force = true)
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        requestRender(force = true)
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        requestRender(force = true)
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        removeCallbacks(renderTask)
+        removeCallbacks(fadeTick)
+        renderQueued = false
+        fadeAnimScheduled = false
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        viewW = w
+        viewH = h
+        if (w > 0 && h > 0) {
+            // Crisp buffer capped at 0.75x for very tall displays while staying CPU-fast
+            val scale = if (w > 1920 || h > 1080) 0.75f else 1.0f
+            holder.setFixedSize((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))
+            rebuildLayout()
+            requestRender(force = true)
+        }
+    }
+
     private fun requestRender(force: Boolean = false) {
         if (force) renderForced = true
         if (renderQueued) return
@@ -54,827 +426,1019 @@ class TouchControlsOverlay @JvmOverloads constructor(
         post(renderTask)
     }
 
-    private fun renderNow() {
+    private fun renderNow(force: Boolean = false) {
         val h = holder
-        if (!h.surface.isValid || width <= 0) return
-        val key = "$width x $height $padEnabled $style ${activePointers.values.toSortedSet()} ${(sliderPos * 16f).toInt()}" +
-            (if (style != TouchStyle.PAD) " $ctx $lastButtons ${(analogPos * 16f).toInt()}" else "")
-        if (!renderForced && key == lastRendered) return
+        if (!h.surface.isValid || viewW <= 0 || viewH <= 0) return
+        val hintAlpha = gameplayHintAlpha()
+        val key = "$viewW:$viewH:$padEnabled:$sceneKind:$keyMode:$showManualFever:$btnStyle:$confirmSwap:$mask:$stickLx:${(ttVisualNorm * 32).toInt()}:${(hintAlpha * 40).toInt()}"
+        if (!force && !renderForced && key == lastRenderedKey) return
+
         val canvas = try {
             h.lockCanvas()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         } ?: return
         try {
             canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-            val s = canvas.width.toFloat() / width.toFloat()
-            canvas.scale(s, s)
-            drawControls(canvas)
-            lastRendered = key
+            if (padEnabled) {
+                val sx = canvas.width.toFloat() / viewW.toFloat()
+                val sy = canvas.height.toFloat() / viewH.toFloat()
+                canvas.scale(sx, sy)
+                drawControls(canvas, hintAlpha)
+            }
+            lastRenderedKey = key
             renderForced = false
         } finally {
             h.unlockCanvasAndPost(canvas)
         }
-    }
 
-    override fun surfaceCreated(holder: SurfaceHolder) {
-        note("own surface created")
-        requestRender(true)
-    }
-
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        requestRender(true)
-    }
-
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
-        removeCallbacks(renderTask)
-        renderQueued = false
-    }
-
-    companion object {
-        const val PSP_CTRL_SELECT = 0x0001
-        const val PSP_CTRL_START = 0x0008
-        const val PSP_CTRL_UP = 0x0010
-        const val PSP_CTRL_RIGHT = 0x0020
-        const val PSP_CTRL_DOWN = 0x0040
-        const val PSP_CTRL_LEFT = 0x0080
-        const val PSP_CTRL_LTRIGGER = 0x0100
-        const val PSP_CTRL_RTRIGGER = 0x0200
-        const val PSP_CTRL_TRIANGLE = 0x1000
-        const val PSP_CTRL_CIRCLE = 0x2000
-        const val PSP_CTRL_CROSS = 0x4000
-        const val PSP_CTRL_SQUARE = 0x8000
-    }
-
-    private enum class Action {
-        BUTTON,
-        ANALOG_SLIDER,
-        TOGGLE_VISIBILITY,
-        OPEN_SETTINGS
-    }
-
-    private data class Control(
-        val id: String,
-        val label: String,
-        val action: Action,
-        val bit: Int,
-        val accentColor: Int,
-        val isRound: Boolean,
-        val rect: RectF = RectF(),
-        val hitRect: RectF = RectF()
-    )
-
-    var onStateChanged: ((buttons: Int, lx: Int, ly: Int, triggers: Int) -> Unit)? = null
-    var onSettingsClicked: (() -> Unit)? = null
-
-    private var padEnabled = true
-    // Gestures mode (round 62): swipes and taps drive the menus, a touch keyboard plays the song. PAD (false) is the
-    // layout from before, untouched. Kept between sessions: it is an overlay state, not a launcher option.
-    // Three styles, shared with the launcher's "Controle de toque" through TouchStyle: pad (the layout from before),
-    // mixed (the pad outside a song, the touch keyboard while it plays) and gestures.
-    private var style = TouchStyle.read(context)
-    private val gestures get() = style == TouchStyle.GESTURES
-    private val mixed get() = style == TouchStyle.MIXED
-    /** The touch keyboard is up: in a song, in mixed and gestures styles. */
-    private fun keyboardUp() = padEnabled && style != TouchStyle.PAD && TouchTable.playing(ctx)
-    /** The pad's buttons are live: always in pad, outside a song in mixed. */
-    private fun padLive() = style == TouchStyle.PAD || (mixed && !TouchTable.playing(ctx))
-    private val activePointers = HashMap<Int, String>()
-    private var lastButtons = -1
-    private var lastLx = -1
-    private var lastLy = -1
-    private var lastTriggers = -1
-
-    // The analog slider (PSP stick, left/right only): the pointer that grabbed it and its position,
-    // -1 (full left) .. 1 (full right). It follows that finger even outside the track.
-    private var sliderPointer = -1
-    private var sliderPos = 0f
-
-    private val controls = listOf(
-        Control("L", "L", Action.BUTTON, PSP_CTRL_LTRIGGER, Color.WHITE, isRound = false),
-        Control("R", "R", Action.BUTTON, PSP_CTRL_RTRIGGER, Color.WHITE, isRound = false),
-        Control("SELECT", "SELECT", Action.BUTTON, PSP_CTRL_SELECT, Color.LTGRAY, isRound = false),
-        Control("START", "START", Action.BUTTON, PSP_CTRL_START, Color.LTGRAY, isRound = false),
-        Control("UP", "▲", Action.BUTTON, PSP_CTRL_UP, Color.WHITE, isRound = false),
-        Control("DOWN", "▼", Action.BUTTON, PSP_CTRL_DOWN, Color.WHITE, isRound = false),
-        Control("LEFT", "◄", Action.BUTTON, PSP_CTRL_LEFT, Color.WHITE, isRound = false),
-        Control("RIGHT", "►", Action.BUTTON, PSP_CTRL_RIGHT, Color.WHITE, isRound = false),
-        Control("AX", "", Action.ANALOG_SLIDER, 0, Color.parseColor("#FF7A59"), isRound = false),
-        Control("TRI", "△", Action.BUTTON, PSP_CTRL_TRIANGLE, Color.parseColor("#4CD9A6"), isRound = true),
-        Control("CIR", "○", Action.BUTTON, PSP_CTRL_CIRCLE, Color.parseColor("#F06A6A"), isRound = true),
-        Control("CRO", "✕", Action.BUTTON, PSP_CTRL_CROSS, Color.parseColor("#6BA8FF"), isRound = true),
-        Control("SQU", "□", Action.BUTTON, PSP_CTRL_SQUARE, Color.parseColor("#D678E8"), isRound = true),
-        Control("TOGGLE", "PAD", Action.TOGGLE_VISIBILITY, 0, Color.LTGRAY, isRound = false),
-        Control("SETTINGS", "⚙", Action.OPEN_SETTINGS, 0, Color.LTGRAY, isRound = false),
-        Control("GSTART", "START", Action.BUTTON, PSP_CTRL_START, Color.LTGRAY, isRound = false)   // Gestures mode only
-    )
-
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val gearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        isFakeBoldText = true
-    }
-
-    fun setPadEnabled(enabled: Boolean) {
-        if (padEnabled == enabled) return
-        padEnabled = enabled
-        if (!enabled) {
-            activePointers.clear()
-            emitState()
+        // Schedule animation frames ONLY while glyphs are actively fading in gameplay
+        if (padEnabled && touchLayout != "classic" && sceneKind == TouchTable.SCENE_GAMEPLAY_ACTIVE && hintAlpha > 0f) {
+            if (!fadeAnimScheduled) {
+                fadeAnimScheduled = true
+                postOnAnimation(fadeTick)
+            }
+        } else if (fadeAnimScheduled) {
+            removeCallbacks(fadeTick)
+            fadeAnimScheduled = false
         }
-        layoutControls(width.toFloat(), height.toFloat())
-        requestRender()
-        startCtxPoll()
     }
 
-    // Lifecycle events log themselves (logcat tag EmotionalSense: "overlay: ...") and ask for a full render.
-    private fun note(what: String) {
-        Log.i("EmotionalSense", "overlay: $what (${width}x$height, visibility $visibility, pad $padEnabled, style $style, ctx $ctx)")
-    }
+    // ---- Layout ----
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        note("attached")
-        requestRender(true)
-        startCtxPoll()
-    }
+    private fun rebuildLayout() {
+        controls.clear()
+        ttControl = null
+        val w = viewW.toFloat()
+        val h = viewH.toFloat()
+        val u = min(w, h)
 
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-        if (changed) note("layout")
-        requestRender(true)
-    }
-
-    override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        note("visibility changed")
-        requestRender(true)
-    }
-
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        note("window visibility $visibility")
-        requestRender(true)
-    }
-
-    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
-        super.onWindowFocusChanged(hasWindowFocus)
-        note("window focus $hasWindowFocus")
-        requestRender(true)
-    }
-
-    override fun onWindowSystemUiVisibilityChanged(visible: Int) {
-        super.onWindowSystemUiVisibilityChanged(visible)
-        note("system ui visibility $visible")
-        requestRender(true)
-    }
-
-    /** Called by the activity for events the view cannot see itself (the surface below, memory trims). */
-    fun redraw(why: String) {
-        note(why)
-        post { requestRender(true) }
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        layoutControls(w.toFloat(), h.toFloat())
-        holder.setFixedSize((w / 2).coerceAtLeast(1), (h / 2).coerceAtLeast(1))
-        note("size changed from ${oldw}x$oldh")
-        requestRender(true)
-    }
-
-    private fun layoutControls(w: Float, h: Float) {
-        if (w <= 0f || h <= 0f) return
-        val unit = minOf(w / 16f, h / 9f)
-        val margin = unit * 0.55f
-        val hitPad = unit * 0.18f
-
-        fun setControl(id: String, cx: Float, cy: Float, bw: Float, bh: Float, pad: Float = hitPad) {
-            val c = controls.first { it.id == id }
-            c.rect.set(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f)
-            c.hitRect.set(c.rect.left - pad, c.rect.top - pad, c.rect.right + pad, c.rect.bottom + pad)
+        if (sceneKind == TouchTable.SCENE_RESULT) {
+            buildResultButton(w, h, u)
+            return
         }
 
-        // Top-center visibility toggle + settings gear
-        val topY = margin + unit * 0.35f
-        val topH = unit * 0.65f
-        if (padEnabled) {
-            setControl("TOGGLE", w / 2f - unit * (if (style != TouchStyle.PAD) 0.75f else 0.45f), topY, unit * (if (style != TouchStyle.PAD) 1.95f else 1.35f), topH, unit * 0.12f)
-            setControl("SETTINGS", w / 2f + unit * 0.66f, topY, unit * 0.72f, topH, unit * 0.12f)
-            setControl("GSTART", w / 2f + unit * 2.0f, topY, unit * 1.45f, topH, unit * 0.12f)
+        if (touchLayout == "classic") {
+            buildClassicLayout(w, h, u)
+            return
+        }
+
+        if (sceneKind == TouchTable.SCENE_GAMEPLAY_ACTIVE) {
+            buildAdaptiveGameplay(w, h, u)
         } else {
-            setControl("GSTART", -1000f, -1000f, 0f, 0f, 0f)
-            setControl("TOGGLE", -1000f, -1000f, 0f, 0f, 0f)
-            setControl("SETTINGS", w / 2f, topY, unit * 0.78f, topH, unit * 0.14f)
+            buildAdaptiveMenu(w, h, u)
+        }
+    }
+
+    private fun buildAdaptiveGameplay(w: Float, h: Float, u: Float) {
+        // Discreet pause icon in top-right bezel
+        addRoundRect(B_START, w - u * 0.072f, u * 0.078f, u * 0.090f, u * 0.090f, u * 0.022f, GlyphKind.PAUSE_ICON)
+
+        val hasTt = TouchTable.isTwoT(keyMode)
+        val leftCount = when (keyMode) {
+            TouchTable.MODE_4T, TouchTable.MODE_42T -> 2
+            else -> 3
+        }
+        // User spec: right side ALWAYS shows 3 petals (□ △ ○) in all .2T modes (3.2T, 4.2T, 6.2T)
+        val rightCount = if (keyMode == TouchTable.MODE_4T) 2 else 3
+
+        val cy = if (hasTt) h * 1.015f else h * 1.055f
+        val rIn = u * 0.220f
+        val rOut = u * 0.450f
+
+        // Left fan (dome arch ∩ pivoting from bottom-left: ◄ lower, ▲ apex, ► higher)
+        val lcx = w * (if (leftCount == 3) 0.195f else 0.205f)
+        if (leftCount == 2) {
+            addArcPetal(B_LEFT, lcx, cy, rIn, rOut, -150f, 40f, GlyphKind.ARROW_L, noteTone = NoteTone.LEFT_RED_STRIPE)
+            addArcPetal(B_UP, lcx, cy, rIn, rOut, -106f, 40f, GlyphKind.ARROW_U, tier = 1, noteTone = NoteTone.BLUE_NOTE)
+            addPolarBridge(B_LEFT or B_UP, lcx, cy, (rIn + rOut) * 0.5f, -108f, u * 0.036f)
+        } else {
+            addArcPetal(B_LEFT, lcx, cy, rIn, rOut, -146f, 32f, GlyphKind.ARROW_L, noteTone = NoteTone.LEFT_RED_STRIPE)
+            addArcPetal(B_UP, lcx, cy, rIn, rOut, -111f, 32f, GlyphKind.ARROW_U, tier = 1, noteTone = NoteTone.BLUE_NOTE)
+            addArcPetal(B_RIGHT, lcx, cy, rIn, rOut, -76f, 32f, GlyphKind.ARROW_R, noteTone = NoteTone.LEFT_RED_STRIPE)
+            addPolarBridge(B_LEFT or B_UP, lcx, cy, (rIn + rOut) * 0.5f, -112.5f, u * 0.033f)
+            addPolarBridge(B_UP or B_RIGHT, lcx, cy, (rIn + rOut) * 0.5f, -77.5f, u * 0.033f)
         }
 
-        // Shoulders + Select/Start
-        val shW = unit * 2.1f
-        val shH = unit * 0.85f
-        setControl("L", margin + shW / 2f, margin + shH / 2f, shW, shH)
-        setControl("R", w - margin - shW / 2f, margin + shH / 2f, shW, shH)
+        // Left-hand curved Turntable rail (Candidate 1 position + Candidate 3 vinyl rail look)
+        if (hasTt) {
+            val aStart = if (leftCount == 2) -152f else -144f
+            val aSweep = if (leftCount == 2) 92f else 98f
+            ttControl = addTurntableArc(lcx, cy, u * 0.082f, u * 0.196f, aStart, aSweep)
+        }
 
-        val sysW = unit * 1.45f
-        val sysH = unit * 0.58f
-        setControl("SELECT", margin + shW + unit * 0.35f + sysW / 2f, margin + shH / 2f, sysW, sysH)
-        setControl("START", w - margin - shW - unit * 0.35f - sysW / 2f, margin + shH / 2f, sysW, sysH)
+        // Right fan (mirrored dome arch ∩; ALWAYS 3 petals in 3.2T / 4.2T / 6.2T)
+        val rcx = w * (if (rightCount == 3) 0.805f else 0.795f)
+        if (rightCount == 2) {
+            addArcPetal(B_TRI, rcx, cy, rIn, rOut, -114f, 40f, GlyphKind.FACE_TRI, tier = 1, noteTone = NoteTone.BLUE_NOTE)
+            addArcPetal(B_CIR, rcx, cy, rIn, rOut, -70f, 40f, GlyphKind.FACE_CIR, noteTone = NoteTone.RIGHT_BLUE_STRIPE)
+            addPolarBridge(B_TRI or B_CIR, rcx, cy, (rIn + rOut) * 0.5f, -72f, u * 0.036f)
+        } else {
+            addArcPetal(B_SQ, rcx, cy, rIn, rOut, -136f, 32f, GlyphKind.FACE_SQ, noteTone = NoteTone.RIGHT_BLUE_STRIPE)
+            addArcPetal(B_TRI, rcx, cy, rIn, rOut, -101f, 32f, GlyphKind.FACE_TRI, tier = 1, noteTone = NoteTone.BLUE_NOTE)
+            addArcPetal(B_CIR, rcx, cy, rIn, rOut, -66f, 32f, GlyphKind.FACE_CIR, noteTone = NoteTone.RIGHT_BLUE_STRIPE)
+            addPolarBridge(B_SQ or B_TRI, rcx, cy, (rIn + rOut) * 0.5f, -102.5f, u * 0.033f)
+            addPolarBridge(B_TRI or B_CIR, rcx, cy, (rIn + rOut) * 0.5f, -67.5f, u * 0.033f)
+        }
 
-        // Left D-pad
-        val dCx = margin + unit * 2.0f
-        val dCy = h - margin - unit * 2.2f
-        val dStep = unit * 1.25f
-        val dSize = unit * 1.15f
-        setControl("UP", dCx, dCy - dStep, dSize, dSize)
-        setControl("DOWN", dCx, dCy + dStep, dSize, dSize)
-        setControl("LEFT", dCx - dStep, dCy, dSize, dSize)
-        setControl("RIGHT", dCx + dStep, dCy, dSize, dSize)
-
-        // Horizontal analog buttons for DJMAX analog notes
-        val aSize = unit * 1.05f
-        val aY = h - margin - aSize / 2f
-        setControl("AX", dCx + unit * 2.9f, aY, unit * 2.5f, aSize)
-
-        // Right face buttons (PlayStation diamond)
-        val fCx = w - margin - unit * 2.1f
-        val fCy = h - margin - unit * 2.15f
-        val fStep = unit * 1.32f
-        val fSize = unit * 1.32f
-        setControl("TRI", fCx, fCy - fStep, fSize, fSize)
-        setControl("CRO", fCx, fCy + fStep, fSize, fSize)
-        setControl("SQU", fCx - fStep, fCy, fSize, fSize)
-        setControl("CIR", fCx + fStep, fCy, fSize, fSize)
+        // Conditional manual FEVER arc above the right fan
+        if (showManualFever) {
+            addArcPetal(B_CROSS, rcx, cy, u * 0.482f, u * 0.566f, -106f, 48f, GlyphKind.FEVER, tier = 2, noteTone = NoteTone.FEVER_ARC)
+        }
     }
 
-    private fun isControlVisible(c: Control): Boolean {
-        if (!padEnabled) return c.action == Action.OPEN_SETTINGS
-        if (!padLive()) return c.action == Action.TOGGLE_VISIBILITY || c.action == Action.OPEN_SETTINGS || c.id == "GSTART"
-        return c.id != "GSTART"
+    /* The result screen draws the score bottom right, so its only button goes to the black bar beside the picture, or,
+     * where there is no room there, to the empty top right corner of the picture. */
+    private fun buildResultButton(w: Float, h: Float, u: Float) {
+        val s = min(w / TouchTable.PSP_W, h / TouchTable.PSP_H)
+        val barW = (w - TouchTable.PSP_W * s) / 2f
+        val barSize = min(u * 0.185f, barW * 0.92f)
+        val inBar = barSize >= u * 0.10f
+        val size = if (inBar) barSize else u * 0.12f
+        val x = if (inBar) w - barW / 2f else barW + 452f * s
+        val y = if (inBar) h * 0.705f else (h - TouchTable.PSP_H * s) / 2f + 50f * s
+        addRoundRect(
+            if (confirmSwap) B_CROSS else B_CIR, x, y, size, size, size * 0.28f,
+            if (confirmSwap) GlyphKind.FACE_CROSS else GlyphKind.FACE_CIR, sub = GlyphKind.CONFIRM_SUB, tier = 2,
+        )
     }
 
-    private fun drawControls(canvas: Canvas) {
-        val pressedIds = activePointers.values.toSet()
-        val unit = minOf(width / 16f, height / 9f).coerceAtLeast(1f)
-        strokePaint.strokeWidth = (unit * 0.045f).coerceAtLeast(2f)
+    private fun buildAdaptiveMenu(w: Float, h: Float, u: Float) {
+        val confirmBit = if (confirmSwap) B_CROSS else B_CIR
+        val confirmGlyph = if (confirmSwap) GlyphKind.FACE_CROSS else GlyphKind.FACE_CIR
 
-        for (c in controls) {
-            if (!isControlVisible(c)) continue
-            val pressed = c.id in pressedIds
-            val isTopBar = c.action == Action.TOGGLE_VISIBILITY || c.action == Action.OPEN_SETTINGS
-            val baseAlpha = when {
-                isTopBar && pressed -> 150
-                isTopBar && (!padEnabled || !padLive()) -> 55
-                isTopBar -> 90
-                pressed -> 135
-                else -> 42
+        // Sculpted D-pad (bottom-left)
+        val dx = w * 0.175f
+        val dy = h * 0.695f
+        val step = u * 0.145f
+        val armW = u * 0.132f
+        val armH = u * 0.128f
+        val rad = u * 0.028f
+        addRoundRect(B_UP, dx, dy - step, armW, armH, rad, GlyphKind.ARROW_U)
+        addRoundRect(B_DOWN, dx, dy + step, armW, armH, rad, GlyphKind.ARROW_D)
+        addRoundRect(B_LEFT, dx - step, dy, armH, armW, rad, GlyphKind.ARROW_L)
+        addRoundRect(B_RIGHT, dx + step, dy, armH, armW, rad, GlyphKind.ARROW_R)
+
+        // Confirm (primary) + Back (secondary) on bottom-right
+        val cancelBit = if (confirmSwap) B_CIR else B_CROSS
+        val cancelGlyph = if (confirmSwap) GlyphKind.FACE_CIR else GlyphKind.FACE_CROSS
+        addRoundRect(
+            confirmBit, w * 0.865f, h * 0.705f, u * 0.185f, u * 0.185f, u * 0.052f,
+            confirmGlyph, sub = GlyphKind.CONFIRM_SUB, tier = 2,
+        )
+        addRoundRect(
+            cancelBit, w * 0.768f, h * 0.785f, u * 0.155f, u * 0.155f, u * 0.044f,
+            cancelGlyph, sub = GlyphKind.BACK_SUB,
+        )
+
+        when (sceneKind) {
+            TouchTable.SCENE_SONG_SELECT -> {
+                addRoundRect(B_L, w * 0.155f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_L, tier = 1)
+                addRoundRect(B_R, w * 0.845f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_R, tier = 1)
+                addRoundRect(B_SELECT, w * 0.165f, h * 0.365f, u * 0.195f, u * 0.072f, u * 0.024f, GlyphKind.SELECT_MODE, tier = 1)
+                addRoundRect(
+                    B_SQ, w * 0.448f, u * 0.088f, u * 0.160f, u * 0.095f, u * 0.026f,
+                    GlyphKind.FACE_SQ, sub = GlyphKind.STUDIO_SUB, tier = 1,
+                )
+                addRoundRect(
+                    B_TRI, w * 0.552f, u * 0.088f, u * 0.160f, u * 0.095f, u * 0.026f,
+                    GlyphKind.FACE_TRI, sub = GlyphKind.EFFECT_SUB, tier = 1,
+                )
             }
-            fillPaint.color = Color.argb(
-                baseAlpha,
-                Color.red(c.accentColor),
-                Color.green(c.accentColor),
-                Color.blue(c.accentColor)
-            )
-            strokePaint.color = Color.argb(
-                if (pressed) 220 else if (isTopBar && (!padEnabled || !padLive())) 95 else 140,
-                Color.red(c.accentColor),
-                Color.green(c.accentColor),
-                Color.blue(c.accentColor)
-            )
-            val corner = minOf(c.rect.width(), c.rect.height()) * 0.24f
-            if (c.isRound) {
-                val r = minOf(c.rect.width(), c.rect.height()) / 2f
-                canvas.drawCircle(c.rect.centerX(), c.rect.centerY(), r, fillPaint)
-                canvas.drawCircle(c.rect.centerX(), c.rect.centerY(), r, strokePaint)
-            } else {
-                canvas.drawRoundRect(c.rect, corner, corner, fillPaint)
-                canvas.drawRoundRect(c.rect, corner, corner, strokePaint)
+            TouchTable.SCENE_MISSION -> {
+                addRoundRect(
+                    B_SQ, w * 0.448f, u * 0.088f, u * 0.155f, u * 0.095f, u * 0.026f,
+                    GlyphKind.FACE_SQ, tier = 1,
+                )
+                addRoundRect(
+                    B_TRI, w * 0.552f, u * 0.088f, u * 0.175f, u * 0.095f, u * 0.026f,
+                    GlyphKind.FACE_TRI, sub = GlyphKind.SP_MISSION_SUB, tier = 1,
+                )
             }
-
-            if (c.action == Action.ANALOG_SLIDER) {
-                drawSlider(canvas, c, pressed, unit)
-            } else if (c.action == Action.OPEN_SETTINGS) {
-                drawGearIcon(canvas, c.rect.centerX(), c.rect.centerY(), minOf(c.rect.width(), c.rect.height()) * 0.28f, pressed)
-            } else {
-                textPaint.color = Color.argb(if (pressed) 255 else 200, 255, 255, 255)
-                textPaint.textSize = minOf(c.rect.height() * 0.44f, unit * 0.48f)
-                val label = if (c.action != Action.TOGGLE_VISIBILITY) c.label else when (style) { TouchStyle.GESTURES -> Txt.s(R.string.ov_gestures); TouchStyle.MIXED -> Txt.s(R.string.ov_mixed); else -> c.label }
-                val baseline = c.rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                canvas.drawText(label, c.rect.centerX(), baseline, textPaint)
+            TouchTable.SCENE_LOUNGE -> {
+                addRoundRect(B_L, w * 0.155f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_L, tier = 1)
+                addRoundRect(B_R, w * 0.845f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_R, tier = 1)
+                addRoundRect(B_SQ, w * 0.448f, u * 0.088f, u * 0.145f, u * 0.090f, u * 0.026f, GlyphKind.FACE_SQ, tier = 1)
+                addRoundRect(B_TRI, w * 0.552f, u * 0.088f, u * 0.145f, u * 0.090f, u * 0.026f, GlyphKind.FACE_TRI, tier = 1)
             }
-        }
-        if (padEnabled && style != TouchStyle.PAD) {
-            if (TouchTable.playing(ctx)) drawKeyboard(canvas, unit) else if (gestures) drawBack(canvas)
-        }
-    }
-
-    private fun drawSlider(canvas: Canvas, c: Control, pressed: Boolean, unit: Float) {
-        val r = c.rect.height() * 0.42f
-        val travel = c.rect.width() / 2f - c.rect.height() / 2f
-        textPaint.color = Color.argb(if (pressed) 230 else 170, 255, 255, 255)
-        textPaint.textSize = minOf(c.rect.height() * 0.36f, unit * 0.4f)
-        val baseline = c.rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-        canvas.drawText("◄", c.rect.left + c.rect.height() * 0.32f, baseline, textPaint)
-        canvas.drawText("►", c.rect.right - c.rect.height() * 0.32f, baseline, textPaint)
-        val kx = c.rect.centerX() + sliderPos * travel
-        fillPaint.color = Color.argb(if (pressed) 200 else 120, Color.red(c.accentColor), Color.green(c.accentColor),
-                                     Color.blue(c.accentColor))
-        canvas.drawCircle(kx, c.rect.centerY(), r, fillPaint)
-        canvas.drawCircle(kx, c.rect.centerY(), r, strokePaint)
-    }
-
-    private fun sliderValue(c: Control, x: Float): Float {
-        val travel = (c.rect.width() / 2f - c.rect.height() / 2f).coerceAtLeast(1f)
-        return ((x - c.rect.centerX()) / travel).coerceIn(-1f, 1f)
-    }
-
-    private fun drawGearIcon(canvas: Canvas, cx: Float, cy: Float, radius: Float, pressed: Boolean) {
-        val alpha = if (pressed) 255 else if (!padEnabled || !padLive()) 170 else 210
-        gearPaint.color = Color.argb(alpha, 255, 255, 255)
-        gearPaint.strokeWidth = (radius * 0.28f).coerceAtLeast(2f)
-        gearPaint.strokeCap = Paint.Cap.ROUND
-        canvas.drawCircle(cx, cy, radius * 0.56f, gearPaint)
-        val inner = radius * 0.68f
-        val outer = radius * 1.05f
-        for (i in 0 until 8) {
-            val angle = i * (Math.PI / 4.0)
-            val cosA = cos(angle).toFloat()
-            val sinA = sin(angle).toFloat()
-            canvas.drawLine(cx + inner * cosA, cy + inner * sinA, cx + outer * cosA, cy + outer * sinA, gearPaint)
-        }
-    }
-
-    private fun hitTest(x: Float, y: Float): Control? {
-        var best: Control? = null
-        var bestDist = Float.MAX_VALUE
-        for (c in controls) {
-            if (!isControlVisible(c)) continue
-            if (c.hitRect.contains(x, y)) {
-                val dx = x - c.rect.centerX()
-                val dy = y - c.rect.centerY()
-                val d = dx * dx + dy * dy
-                if (d < bestDist) {
-                    bestDist = d
-                    best = c
-                }
+            TouchTable.SCENE_GAMEPLAY_PAUSED -> {
+                addRoundRect(B_L, w * 0.155f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_L, tier = 1)
+                addRoundRect(B_R, w * 0.845f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_R, tier = 1)
+                addRoundRect(B_START, w * 0.855f, h * 0.49f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.START_BTN)
+            }
+            TouchTable.SCENE_HOST_DIALOG_OPTIONS -> {
+                addRoundRect(B_L, w * 0.155f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_L, tier = 1)
+                addRoundRect(B_R, w * 0.845f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_R, tier = 1)
             }
         }
-        return best
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        val action = event.actionMasked
-        if (!padEnabled && action == MotionEvent.ACTION_DOWN) {
-            val hit = hitTest(event.getX(0), event.getY(0))
-            if (hit == null) return false
+    private fun buildClassicLayout(w: Float, h: Float, u: Float) {
+        addRoundRect(B_L, w * 0.16f, u * 0.10f, u * 0.22f, u * 0.082f, u * 0.028f, GlyphKind.SHOULDER_L, tier = 1)
+        addRoundRect(B_R, w * 0.84f, u * 0.10f, u * 0.22f, u * 0.082f, u * 0.028f, GlyphKind.SHOULDER_R, tier = 1)
+        addRoundRect(B_SELECT, w * 0.285f, u * 0.10f, u * 0.135f, u * 0.064f, u * 0.022f, GlyphKind.SELECT_MODE)
+        addRoundRect(B_START, w * 0.715f, u * 0.10f, u * 0.145f, u * 0.064f, u * 0.022f, GlyphKind.START_BTN)
+
+        val dx = w * 0.175f
+        val dy = h * 0.68f
+        val arm = u * 0.145f
+        val bw = u * 0.136f
+        val bh = u * 0.138f
+        val rr = u * 0.030f
+        addRoundRect(B_UP, dx, dy - arm, bw, bh, rr, GlyphKind.ARROW_U, tier = 1)
+        addRoundRect(B_DOWN, dx, dy + arm, bw, bh, rr, GlyphKind.ARROW_D)
+        addRoundRect(B_LEFT, dx - arm, dy, bh, bw, rr, GlyphKind.ARROW_L)
+        addRoundRect(B_RIGHT, dx + arm, dy, bh, bw, rr, GlyphKind.ARROW_R)
+
+        // Horizontal 1D turntable rail on bottom-left center side
+        val railW = u * 0.29f
+        val railH = u * 0.095f
+        ttControl = addTurntableRail(w * 0.36f, h - u * 0.09f, railW, railH, railH * 0.5f)
+
+        val fx = w * 0.825f
+        val fy = h * 0.68f
+        val fsp = u * 0.150f
+        val fr = u * 0.078f
+        addCircle(B_TRI, fx, fy - fsp, fr, GlyphKind.FACE_TRI, tier = 1)
+        addCircle(B_CIR, fx + fsp, fy, fr, GlyphKind.FACE_CIR)
+        addCircle(B_CROSS, fx, fy + fsp, fr, GlyphKind.FACE_CROSS)
+        addCircle(B_SQ, fx - fsp, fy, fr, GlyphKind.FACE_SQ)
+    }
+
+    private fun addRoundRect(
+        bit: Int,
+        cx: Float,
+        cy: Float,
+        bw: Float,
+        bh: Float,
+        corner: Float,
+        glyph: GlyphKind,
+        sub: GlyphKind = GlyphKind.NONE,
+        tier: Int = 0,
+    ) {
+        val c = Control(bit, ShapeKind.ROUND_RECT, glyph, sub, tier)
+        c.cx = cx
+        c.cy = cy
+        c.corner = corner
+        c.hitPad = min(bw, bh) * 0.12f
+        c.rect.set(cx - bw * 0.5f, cy - bh * 0.5f, cx + bw * 0.5f, cy + bh * 0.5f)
+        controls.add(c)
+    }
+
+    private fun addCircle(
+        bit: Int,
+        cx: Float,
+        cy: Float,
+        rad: Float,
+        glyph: GlyphKind,
+        tier: Int = 0,
+    ) {
+        val c = Control(bit, ShapeKind.CIRCLE, glyph, GlyphKind.NONE, tier)
+        c.cx = cx
+        c.cy = cy
+        c.radius = rad
+        c.hitPad = rad * 0.18f
+        c.rect.set(cx - rad, cy - rad, cx + rad, cy + rad)
+        controls.add(c)
+    }
+
+    private fun addArcPetal(
+        bit: Int,
+        cx: Float,
+        cy: Float,
+        rIn: Float,
+        rOut: Float,
+        aStart: Float,
+        aSweep: Float,
+        glyph: GlyphKind,
+        tier: Int = 0,
+        noteTone: NoteTone = NoteTone.NONE,
+    ) {
+        val c = Control(bit, ShapeKind.ARC_SECTOR, glyph, GlyphKind.NONE, tier, noteTone)
+        c.cx = cx
+        c.cy = cy
+        c.rIn = rIn
+        c.rOut = rOut
+        c.aStart = aStart
+        c.aSweep = aSweep
+        c.hitPad = (rOut - rIn) * 0.10f
+        buildArcPath(c, cx, cy, rIn, rOut, aStart, aSweep)
+        controls.add(c)
+    }
+
+    private fun addTurntableArc(
+        cx: Float,
+        cy: Float,
+        rIn: Float,
+        rOut: Float,
+        aStart: Float,
+        aSweep: Float,
+    ): Control {
+        val c = Control(0, ShapeKind.TURNTABLE_ARC, GlyphKind.NONE)
+        c.cx = cx
+        c.cy = cy
+        c.rIn = rIn
+        c.rOut = rOut
+        c.aStart = aStart
+        c.aSweep = aSweep
+        c.hitPad = (rOut - rIn) * 0.24f
+        buildArcPath(c, cx, cy, rIn, rOut, aStart, aSweep)
+        controls.add(c)
+        return c
+    }
+
+    private fun addTurntableRail(cx: Float, cy: Float, bw: Float, bh: Float, corner: Float): Control {
+        val c = Control(0, ShapeKind.TURNTABLE_RAIL, GlyphKind.NONE)
+        c.cx = cx
+        c.cy = cy
+        c.corner = corner
+        c.hitPad = bh * 0.30f
+        c.rect.set(cx - bw * 0.5f, cy - bh * 0.5f, cx + bw * 0.5f, cy + bh * 0.5f)
+        controls.add(c)
+        return c
+    }
+
+    private fun buildArcPath(c: Control, cx: Float, cy: Float, rIn: Float, rOut: Float, aStart: Float, aSweep: Float) {
+        c.path.reset()
+        tmpRect.set(cx - rOut, cy - rOut, cx + rOut, cy + rOut)
+        c.path.arcTo(tmpRect, aStart, aSweep, true)
+        tmpRect.set(cx - rIn, cy - rIn, cx + rIn, cy + rIn)
+        c.path.arcTo(tmpRect, aStart + aSweep, -aSweep, false)
+        c.path.close()
+        c.path.computeBounds(c.rect, true)
+    }
+
+    private fun addPolarBridge(bit: Int, cx: Float, cy: Float, rMid: Float, angleDeg: Float, rad: Float) {
+        val radAng = angleDeg * (PI / 180.0)
+        val bx = cx + rMid * cos(radAng).toFloat()
+        val by = cy + rMid * sin(radAng).toFloat()
+        val c = Control(bit, ShapeKind.BRIDGE, GlyphKind.NONE)
+        c.cx = bx
+        c.cy = by
+        c.radius = rad
+        c.hitPad = 0f
+        c.rect.set(bx - rad, by - rad, bx + rad, by + rad)
+        controls.add(c)
+    }
+
+    // ---- Hit Testing ----
+
+    private fun hitTestTurntable(x: Float, y: Float): Control? {
+        val tt = ttControl ?: return null
+        return if (hitControl(tt, x, y, tt.hitPad)) tt else null
+    }
+
+    private fun hitTestControl(x: Float, y: Float): Int {
+        // 1) Chord bridges first so 1-thumb gap presses trigger multi-note chords reliably
+        for (i in 0 until controls.size) {
+            val c = controls[i]
+            if (c.shape == ShapeKind.BRIDGE) {
+                val dx = x - c.cx
+                val dy = y - c.cy
+                if (dx * dx + dy * dy <= c.radius * c.radius) return c.bit
+            }
         }
+        // 2) Exact geometry pass
+        for (i in 0 until controls.size) {
+            val c = controls[i]
+            if (c.shape == ShapeKind.BRIDGE || c.shape == ShapeKind.TURNTABLE_ARC || c.shape == ShapeKind.TURNTABLE_RAIL) continue
+            if (hitControl(c, x, y, 0f)) return c.bit
+        }
+        // 3) Padded pass
+        for (i in 0 until controls.size) {
+            val c = controls[i]
+            if (c.shape == ShapeKind.BRIDGE || c.shape == ShapeKind.TURNTABLE_ARC || c.shape == ShapeKind.TURNTABLE_RAIL) continue
+            if (hitControl(c, x, y, c.hitPad)) return c.bit
+        }
+        return 0
+    }
+
+    private fun hitControl(c: Control, x: Float, y: Float, pad: Float): Boolean {
+        return when (c.shape) {
+            ShapeKind.ROUND_RECT, ShapeKind.TURNTABLE_RAIL -> {
+                x >= c.rect.left - pad && x <= c.rect.right + pad &&
+                    y >= c.rect.top - pad && y <= c.rect.bottom + pad
+            }
+            ShapeKind.CIRCLE, ShapeKind.BRIDGE -> {
+                val r = c.radius + pad
+                val dx = x - c.cx
+                val dy = y - c.cy
+                dx * dx + dy * dy <= r * r
+            }
+            ShapeKind.ARC_SECTOR, ShapeKind.TURNTABLE_ARC -> {
+                val dx = x - c.cx
+                val dy = y - c.cy
+                val r = hypot(dx, dy)
+                if (r < c.rIn - pad || r > c.rOut + pad) return false
+                var ang = (atan2(dy.toDouble(), dx.toDouble()) * 180.0 / PI).toFloat()
+                val padDeg = (pad / ((c.rIn + c.rOut) * 0.5f).coerceAtLeast(1f)) * (180f / PI.toFloat())
+                val start = c.aStart - padDeg
+                val sweep = c.aSweep + padDeg * 2f
+                while (ang < start) ang += 360f
+                while (ang >= start + 360f) ang -= 360f
+                ang <= start + sweep
+            }
+        }
+    }
+
+    // ---- Ultra-sensitive 1D Turntable X-axis ----
+
+    private fun turntableCenterX(tt: Control): Float =
+        if (tt.shape == ShapeKind.TURNTABLE_ARC) {
+            val midRad = (tt.aStart + tt.aSweep * 0.5f) * (PI / 180.0)
+            tt.cx + ((tt.rIn + tt.rOut) * 0.5f) * cos(midRad).toFloat()
+        } else {
+            tt.cx
+        }
+
+    private fun turntableHalfSpan(tt: Control): Float =
+        if (tt.shape == ShapeKind.TURNTABLE_ARC) {
+            val rMid = (tt.rIn + tt.rOut) * 0.5f
+            val a0 = tt.aStart * (PI / 180.0)
+            val a1 = (tt.aStart + tt.aSweep) * (PI / 180.0)
+            (kotlin.math.abs(cos(a1) - cos(a0)).toFloat() * rMid * 0.5f).coerceAtLeast(dp(24f))
+        } else {
+            (tt.rect.width() * 0.42f).coerceAtLeast(dp(24f))
+        }
+
+    private fun updateTurntableDown(tt: Control, px: Float): Boolean {
+        ttOriginX = px
+        val midX = turntableCenterX(tt)
+        val half = turntableHalfSpan(tt)
+        val pos = ((px - midX) / half).coerceIn(-1f, 1f)
+        ttVisualNorm = pos
+        stickLx = when {
+            pos <= -0.14f -> 0
+            pos >= 0.14f -> 255
+            else -> ANALOG_CENTER
+        }
+        return true
+    }
+
+    private fun updateTurntableMove(tt: Control, px: Float): Boolean {
+        val prevLx = stickLx
+        val dx = px - ttOriginX
+        val deadPx = dp(5f)
+        val followPx = dp(22f)
+
+        if (dx <= -deadPx) {
+            stickLx = 0
+            if (dx < -followPx) ttOriginX = px + followPx
+        } else if (dx >= deadPx) {
+            stickLx = 255
+            if (dx > followPx) ttOriginX = px - followPx
+        }
+
+        val midX = turntableCenterX(tt)
+        val half = turntableHalfSpan(tt)
+        ttVisualNorm = ((px - midX) / half).coerceIn(-1f, 1f)
+        return stickLx != prevLx && stickLx != ANALOG_CENTER
+    }
+
+    // ---- Touch Handling ----
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (!padEnabled) return false
+        val action = e.actionMasked
+        var hapticNow = false
 
         when (action) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                val idx = event.actionIndex
-                val pid = event.getPointerId(idx)
-                val hit = hitTest(event.getX(idx), event.getY(idx))
-                if (hit != null) {
-                    if (hit.action == Action.TOGGLE_VISIBILITY) {
-                        cycleStyle()
-                        return true
-                    }
-                    if (hit.action == Action.ANALOG_SLIDER) {
-                        sliderPointer = pid
-                        sliderPos = sliderValue(hit, event.getX(idx))
-                    }
-                    activePointers[pid] = hit.id
-                } else if (padEnabled && !padLive()) {
-                    gestureDown(pid, event.getX(idx), event.getY(idx))
-                }
-            }
-            MotionEvent.ACTION_MOVE -> {
-                for (i in 0 until event.pointerCount) {
-                    val pid = event.getPointerId(i)
-                    val cur = activePointers[pid]
-                    val gg = gst[pid]
-                    if (gg != null) { gestureMove(gg, event.getX(i), event.getY(i)); continue }
-                    if (pid == sliderPointer) {
-                        sliderPos = sliderValue(controls.first { it.id == "AX" }, event.getX(i))
-                        continue
-                    }
-                    if (cur == "TOGGLE") continue
-                    val hit = hitTest(event.getX(i), event.getY(i))
-                    if (cur == "SETTINGS" || cur == "GSTART") {
-                        if (hit?.id != cur) activePointers.remove(pid)
-                    } else if (padEnabled && padLive()) {
-                        if (hit != null && hit.action != Action.TOGGLE_VISIBILITY && hit.action != Action.OPEN_SETTINGS &&
-                            hit.action != Action.ANALOG_SLIDER) {
-                            activePointers[pid] = hit.id
-                        } else {
-                            activePointers.remove(pid)
-                        }
+                val idx = e.actionIndex
+                val pid = e.getPointerId(idx)
+                val px = e.getX(idx)
+                val py = e.getY(idx)
+                val tt = hitTestTurntable(px, py)
+                if (tt != null && ttPointerId == -1) {
+                    ttPointerId = pid
+                    if (updateTurntableDown(tt, px)) hapticNow = true
+                } else {
+                    val hit = hitTestControl(px, py)
+                    if (hit == 0 && (sceneKind == TouchTable.SCENE_HOST_DIALOG_CONFIRM || sceneKind == TouchTable.SCENE_HOST_DIALOG_OPTIONS)) {
+                        forwardHostDialogTap(px, py)
                     }
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
-                val idx = event.actionIndex
-                val pid = event.getPointerId(idx)
-                val prevId = activePointers.remove(pid)
-                gst.remove(pid)?.let { gestureUp(it, event.getX(idx), event.getY(idx)) }
-                if (pid == sliderPointer) {
-                    sliderPointer = -1
-                    sliderPos = 0f
-                }
-                if (prevId == "SETTINGS") {
-                    val hit = hitTest(event.getX(idx), event.getY(idx))
-                    if (hit?.id == "SETTINGS") {
-                        emitState()
-                        requestRender()
-                        onSettingsClicked?.invoke()
-                        return true
-                    }
+                val idx = e.actionIndex
+                val pid = e.getPointerId(idx)
+                if (pid == ttPointerId) {
+                    ttPointerId = -1
+                    stickLx = ANALOG_CENTER
+                    ttVisualNorm = 0f
                 }
             }
             MotionEvent.ACTION_CANCEL -> {
-                gst.clear()
-                activePointers.clear()
-                sliderPointer = -1
-                sliderPos = 0f
+                ttPointerId = -1
+                stickLx = ANALOG_CENTER
+                ttVisualNorm = 0f
             }
         }
 
-        emitState()
+        val upIdx = if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) e.actionIndex else -1
+        var newMask = 0
+        var ttSeen = false
+
+        if (action != MotionEvent.ACTION_CANCEL) {
+            for (i in 0 until e.pointerCount) {
+                if (i == upIdx) continue
+                val pid = e.getPointerId(i)
+                val px = e.getX(i)
+                val py = e.getY(i)
+                if (pid == ttPointerId) {
+                    ttSeen = true
+                    val tt = ttControl
+                    if (tt != null && updateTurntableMove(tt, px)) hapticNow = true
+                } else {
+                    newMask = newMask or hitTestControl(px, py)
+                }
+            }
+        }
+
+        if (!ttSeen && ttPointerId != -1) {
+            ttPointerId = -1
+            stickLx = ANALOG_CENTER
+            ttVisualNorm = 0f
+        }
+
+        val newlyPressed = newMask and mask.inv()
+        if (newlyPressed != 0 || hapticNow) {
+            vibrateTick()
+        }
+
+        mask = newMask
+        emitState(force = false)
         requestRender()
         return true
     }
 
-    fun resetState() {
-        gst.clear()
-        pulses.clear()
-        activePointers.clear()
-        sliderPointer = -1
-        sliderPos = 0f
-        emitState()
-        requestRender()
-    }
-
-    private fun emitState() {
-        var buttons = 0
-        var lx = 128
-        if (padEnabled) {
-            val activeIds = activePointers.values.toSet()
-            for (c in controls) {
-                if (c.id !in activeIds) continue
-                when (c.action) {
-                    Action.BUTTON -> buttons = buttons or c.bit
-                    Action.ANALOG_SLIDER -> {
-                        // A small dead zone in the middle; past it the stick follows the finger.
-                        val v = sliderPos
-                        lx = if (kotlin.math.abs(v) < 0.15f) 128 else (128f + v * 127.5f).toInt().coerceIn(0, 255)
-                    }
-                    Action.TOGGLE_VISIBILITY, Action.OPEN_SETTINGS -> {}
-                }
-            }
-        }
-        if (padEnabled && style != TouchStyle.PAD) {
-            val now = SystemClock.uptimeMillis()
-            pulses.entries.removeAll { it.value <= now }
-            for (b in pulses.keys) buttons = buttons or b
-            for (g in gst.values) if (g.kind == G_KEY) buttons = buttons or g.keys
-            if (analogPos != 0f) lx = (128f + analogPos * 127.5f).toInt().coerceIn(0, 255)
-            removeCallbacks(releaseTask)
-            if (pulses.isNotEmpty()) postDelayed(releaseTask, pulses.values.min() - now + 1)
-        }
-        val ly = 128
-        val triggers = 0
-        if (buttons != lastButtons || lx != lastLx || ly != lastLy || triggers != lastTriggers) {
-            lastButtons = buttons
-            lastLx = lx
-            lastLy = ly
-            lastTriggers = triggers
-            onStateChanged?.invoke(buttons, lx, ly, triggers)
-        }
-    }
-
-    // ---- Gestures mode (round 62) ----
-
-    var contextProvider: (() -> Int)? = null
-    var onHostDialogTap: ((x: Float, y: Float) -> Unit)? = null
-
-    private var ctx = 0
-    private var lastCtxLogged = Int.MIN_VALUE
-    private val density = resources.displayMetrics.density
-    private fun dp(v: Float) = v * density
-
-    // Limits (dp, ms). A finger rests a little while it taps, and a swipe must be far enough that a tap with a
-    // slight slide is never read as one.
-    private val swipeMinPx get() = dp(40f)       // ~6 mm: more than a tap's slide, less than a comfortable flick
-    private val tapSlopPx get() = dp(16f)        // a tap that moves less than this is still a tap
-    private val tapMaxMs = 350L                  // longer than this is a hold, not a tap
-    private val pressMs = 67L                    // 4 game frames at 59.94 Hz (>= 50 ms): the game sees both edges
-    private val analogDragPx get() = dp(24f)     // horizontal slide that turns a left-strip finger into the stick (.2T)
-    private val analogRangePx get() = dp(90f)    // slide for full stick deflection
-    private val ctxPollMs = 50L
-
-    private val G_MENU = 0
-    private val G_KEY = 1
-    private val G_ANALOG = 2
-    private val G_NONE = 3
-
-    private class G(val x0: Float, val y0: Float, val t0: Long, var kind: Int) {
-        var fired = false
-        var keys = 0
-    }
-
-    private val gst = HashMap<Int, G>()
-    private val pulses = HashMap<Int, Long>()    // button bit -> uptime when a one-shot press ends
-    private var analogPos = 0f
-    private val releaseTask = Runnable { emitState(); requestRender() }
-    private val debuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-
-    private fun cycleStyle() {
-        style = when (style) { TouchStyle.PAD -> TouchStyle.MIXED; TouchStyle.MIXED -> TouchStyle.GESTURES; else -> TouchStyle.PAD }
-        TouchStyle.write(context, style)
-        resetState()
-        layoutControls(width.toFloat(), height.toFloat())
-        startCtxPoll()
-        note("style $style")
-        requestRender(true)
-    }
-
-    private val ctxTask = object : Runnable {
-        override fun run() {
-            if (style == TouchStyle.PAD || !padEnabled || !isAttachedToWindow) return
-            val c = contextProvider?.invoke() ?: -1
-            if (c >= 0 && c != ctx) {
-                val flow = TouchTable.playing(ctx) != TouchTable.playing(c) || TouchTable.paused(ctx) != TouchTable.paused(c)
-                ctx = c
-                Log.i("EmotionalSense", "overlay: ctx scene=${TouchTable.scene(c)} style=${TouchTable.style(c)} " +
-                    "playing=${TouchTable.playing(c)} paused=${TouchTable.paused(c)} cross=${TouchTable.cross(c)} dialog=${TouchTable.hostDialog(c)}")
-                if (flow) { gst.clear(); pulses.clear(); activePointers.clear(); sliderPointer = -1; sliderPos = 0f; analogPos = 0f; emitState() }
-                requestRender(true)
-            }
-            postDelayed(this, ctxPollMs)
-        }
-    }
-
-    private fun startCtxPoll() {
-        removeCallbacks(ctxTask)
-        if (style != TouchStyle.PAD && padEnabled && isAttachedToWindow) post(ctxTask)
-    }
-
-    private fun confirmBit() = if (TouchTable.cross(ctx)) PSP_CTRL_CROSS else PSP_CTRL_CIRCLE
-    private fun backBit() = if (TouchTable.cross(ctx)) PSP_CTRL_CIRCLE else PSP_CTRL_CROSS
-
-    private fun pulse(bit: Int) {
-        pulses[bit] = SystemClock.uptimeMillis() + pressMs
-        emitState()
-        requestRender()
-    }
-
-    // The 480x272 picture, fitted in the view (the presenter keeps the aspect), and its scale.
-    private fun gameRect(): RectF {
-        val s = minOf(width / TouchTable.PSP_W, height / TouchTable.PSP_H)
+    private fun forwardHostDialogTap(vx: Float, vy: Float) {
+        if (viewW <= 0 || viewH <= 0) return
+        val s = min(viewW / TouchTable.PSP_W, viewH / TouchTable.PSP_H)
         val gw = TouchTable.PSP_W * s
         val gh = TouchTable.PSP_H * s
-        return RectF((width - gw) / 2f, (height - gh) / 2f, (width + gw) / 2f, (height + gh) / 2f)
-    }
-
-    // The back arrow: bottom left on the title and the screens without a place of their own, top left on the list and the pause.
-    private fun backRect(): RectF {
-        val g = gameRect()
-        val size = dp(56f)
-        val m = dp(12f)
-        val top = TouchTable.scene(ctx) == TouchTable.SCENE_LIST || TouchTable.paused(ctx)
-        return if (top) RectF(g.left + m, g.top + m, g.left + m + size, g.top + m + size)
-        else RectF(g.left + m, g.bottom - m - size, g.left + m + size, g.bottom - m)
-    }
-
-    private fun drawBack(canvas: Canvas) {
-        val r = backRect()
-        fillPaint.color = Color.argb(60, 255, 255, 255)
-        strokePaint.color = Color.argb(150, 255, 255, 255)
-        strokePaint.strokeWidth = dp(2.5f)
-        canvas.drawCircle(r.centerX(), r.centerY(), r.width() / 2f, fillPaint)
-        canvas.drawCircle(r.centerX(), r.centerY(), r.width() / 2f, strokePaint)
-        val k = r.width() * 0.22f
-        val path = Path().apply {
-            moveTo(r.centerX() + k * 0.8f, r.centerY() - k)
-            lineTo(r.centerX() - k * 0.6f, r.centerY())
-            lineTo(r.centerX() + k * 0.8f, r.centerY() + k)
+        val left = (viewW - gw) * 0.5f
+        val top = (viewH - gh) * 0.5f
+        val fx = (vx - left) / s
+        val fy = (vy - top) / s
+        if (fx in 0f..TouchTable.PSP_W && fy in 0f..TouchTable.PSP_H) {
+            onHostDialogTap?.invoke(fx, fy)
         }
-        strokePaint.strokeCap = Paint.Cap.ROUND
-        strokePaint.strokeJoin = Paint.Join.ROUND
-        canvas.drawPath(path, strokePaint)
     }
 
-    private fun gestureDown(pid: Int, x: Float, y: Float) {
+    private fun emitState(force: Boolean) {
+        if (force || mask != lastButtons || stickLx != lastLx) {
+            lastButtons = mask
+            lastLx = stickLx
+            onStateChanged?.invoke(mask, stickLx, ANALOG_CENTER, 0)
+        }
+    }
+
+    // ---- Haptics ----
+
+    private fun vibrateWithEffect(vib: Vibrator, effect: VibrationEffect) {
+        if (Build.VERSION.SDK_INT >= 33 && gameVibAttrs != null) {
+            vib.vibrate(effect, gameVibAttrs)
+        } else {
+            @Suppress("DEPRECATION")
+            vib.vibrate(effect, gameAudioAttrs)
+        }
+    }
+
+    private fun vibrateTick() {
+        val level = hapticsLevel
+        if (level <= 0) return
         val now = SystemClock.uptimeMillis()
-        if (!TouchTable.playing(ctx)) {
-            gst[pid] = G(x, y, now, G_MENU)
+        val minInterval = when {
+            supportsPrimitiveTick || hasAmpControl -> 20L
+            level == 1 -> 38L
+            level == 3 -> 55L
+            else -> 45L
+        }
+        if (now - lastHapticMs < minInterval) return
+        lastHapticMs = now
+
+        if (level == 1 && !supportsPrimitiveTick && supportsEffectTick && hasAmpControl) {
+            try {
+                if (performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)) return
+            } catch (_: Throwable) {
+            }
+        }
+
+        val vib = vibrator
+        val effect = levelEffects.getOrNull(level)
+        if (vib != null && vib.hasVibrator() && effect != null) {
+            try {
+                vibrateWithEffect(vib, effect)
+                return
+            } catch (_: Throwable) {
+            }
+        }
+
+        try {
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        } catch (_: Throwable) {
+        }
+    }
+
+    // ---- Rendering ----
+
+    private fun gameplayHintAlpha(): Float {
+        if (touchLayout == "classic" || sceneKind != TouchTable.SCENE_GAMEPLAY_ACTIVE) return 1f
+        val elapsed = SystemClock.uptimeMillis() - gameplayStartMs
+        if (elapsed <= HINT_HOLD_MS) return 1f
+        val fade = elapsed - HINT_HOLD_MS
+        if (fade >= HINT_FADE_MS) return 0f
+        return 1f - (fade.toFloat() / HINT_FADE_MS.toFloat())
+    }
+
+    private fun withAlpha(color: Int, factor: Float): Int {
+        val a = (Color.alpha(color) * factor).toInt().coerceIn(0, 255)
+        return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
+    }
+
+    private fun drawControls(c: Canvas, hintAlpha: Float) {
+        val u = min(viewW, viewH).toFloat()
+        val strokeW = (u * 0.0044f).coerceAtLeast(2.5f)
+        val inGameplay = sceneKind == TouchTable.SCENE_GAMEPLAY_ACTIVE
+
+        for (i in 0 until controls.size) {
+            val ctrl = controls[i]
+            when (ctrl.shape) {
+                ShapeKind.TURNTABLE_ARC -> {
+                    drawTurntableArc(c, ctrl, u, strokeW)
+                    continue
+                }
+                ShapeKind.TURNTABLE_RAIL -> {
+                    drawTurntableRail(c, ctrl, u, strokeW)
+                    continue
+                }
+                ShapeKind.BRIDGE -> {
+                    val down = (mask and ctrl.bit) == ctrl.bit && ctrl.bit != 0
+                    fillPaint.color = if (down) gpFillPressed else bridgeFill
+                    strokePaint.color = bridgeEdge
+                    strokePaint.strokeWidth = strokeW * 0.65f
+                    val br = ctrl.radius * 0.44f
+                    c.drawCircle(ctrl.cx, ctrl.cy, br, fillPaint)
+                    c.drawCircle(ctrl.cx, ctrl.cy, br, strokePaint)
+                    continue
+                }
+                else -> {}
+            }
+
+            val down = (mask and ctrl.bit) == ctrl.bit && ctrl.bit != 0
+            if (inGameplay) {
+                fillPaint.color = when {
+                    down -> gpFillPressed
+                    ctrl.noteTone == NoteTone.BLUE_NOTE -> gpFillBlue
+                    ctrl.noteTone == NoteTone.FEVER_ARC -> gpFillFever
+                    else -> gpFillDark
+                }
+                strokePaint.color = when {
+                    down -> gpEdgePressed
+                    ctrl.noteTone == NoteTone.BLUE_NOTE -> gpEdgeBlue
+                    ctrl.noteTone == NoteTone.FEVER_ARC -> gpEdgeFever
+                    else -> gpEdgeDark
+                }
+            } else {
+                fillPaint.color = when {
+                    down -> menuFillPressed
+                    ctrl.tier == 2 -> menuFillAccent
+                    ctrl.tier == 1 -> menuFillSecondary
+                    else -> menuFillPrimary
+                }
+                strokePaint.color = when {
+                    down -> menuEdgePressed
+                    ctrl.tier > 0 -> menuEdgeAccent
+                    else -> menuEdgeNormal
+                }
+            }
+            strokePaint.strokeWidth = if (down) strokeW * 1.35f else strokeW
+            shadowPaint.color = shadowColor
+
+            when (ctrl.shape) {
+                ShapeKind.ROUND_RECT -> {
+                    tmpRect.set(ctrl.rect.left, ctrl.rect.top + strokeW, ctrl.rect.right, ctrl.rect.bottom + strokeW)
+                    c.drawRoundRect(tmpRect, ctrl.corner, ctrl.corner, shadowPaint)
+                    c.drawRoundRect(ctrl.rect, ctrl.corner, ctrl.corner, fillPaint)
+                    c.drawRoundRect(ctrl.rect, ctrl.corner, ctrl.corner, strokePaint)
+                }
+                ShapeKind.CIRCLE -> {
+                    c.drawCircle(ctrl.cx, ctrl.cy + strokeW, ctrl.radius, shadowPaint)
+                    c.drawCircle(ctrl.cx, ctrl.cy, ctrl.radius, fillPaint)
+                    c.drawCircle(ctrl.cx, ctrl.cy, ctrl.radius, strokePaint)
+                }
+                ShapeKind.ARC_SECTOR -> {
+                    c.drawPath(ctrl.path, fillPaint)
+                    c.drawPath(ctrl.path, strokePaint)
+                    if (ctrl.noteTone == NoteTone.LEFT_RED_STRIPE || ctrl.noteTone == NoteTone.RIGHT_BLUE_STRIPE) {
+                        val stripeCol = if (ctrl.noteTone == NoteTone.LEFT_RED_STRIPE) leftRedStripe else rightBlueStripe
+                        val stripeR = ctrl.rIn + (ctrl.rOut - ctrl.rIn) * 0.17f
+                        tmpRect.set(ctrl.cx - stripeR, ctrl.cy - stripeR, ctrl.cx + stripeR, ctrl.cy + stripeR)
+                        strokePaint.color = stripeCol
+                        strokePaint.strokeWidth = strokeW * 2.6f
+                        c.drawArc(tmpRect, ctrl.aStart + ctrl.aSweep * 0.15f, ctrl.aSweep * 0.70f, false, strokePaint)
+                    }
+                }
+                else -> {}
+            }
+
+            val isNotePetal = ctrl.noteTone == NoteTone.BLUE_NOTE ||
+                ctrl.noteTone == NoteTone.LEFT_RED_STRIPE ||
+                ctrl.noteTone == NoteTone.RIGHT_BLUE_STRIPE
+            val glyphAlpha = if (isNotePetal) hintAlpha else 1f
+            if (glyphAlpha > 0.01f) {
+                drawControlGlyph(c, ctrl, u, down, glyphAlpha)
+            }
+        }
+    }
+
+    private fun drawTurntableArc(c: Canvas, tt: Control, u: Float, strokeW: Float) {
+        val activeLeft = stickLx < 100
+        val activeRight = stickLx > 156
+        fillPaint.color = when {
+            activeLeft -> ttFillLeft
+            activeRight -> ttFillRight
+            else -> ttFillIdle
+        }
+        strokePaint.color = when {
+            activeLeft -> ttEdgeLeft
+            activeRight -> ttEdgeRight
+            else -> ttEdgeIdle
+        }
+        strokePaint.strokeWidth = if (activeLeft || activeRight) strokeW * 1.35f else strokeW
+        c.drawPath(tt.path, fillPaint)
+        c.drawPath(tt.path, strokePaint)
+
+        // Curved rail track inside the arc (Candidate 3 look)
+        val rMid = (tt.rIn + tt.rOut) * 0.50f
+        tmpRect.set(tt.cx - rMid, tt.cy - rMid, tt.cx + rMid, tt.cy + rMid)
+        strokePaint.color = ttRailLine
+        strokePaint.strokeWidth = (strokeW * 0.7f).coerceAtLeast(1.5f)
+        c.drawArc(tmpRect, tt.aStart + tt.aSweep * 0.16f, tt.aSweep * 0.68f, false, strokePaint)
+
+        // Fine center sensitivity ticks
+        val midDeg = tt.aStart + tt.aSweep * 0.5f
+        val tickHalf = (tt.rOut - tt.rIn) * 0.14f
+        strokePaint.color = ttTickLine
+        strokePaint.strokeWidth = (strokeW * 0.55f).coerceAtLeast(1.2f)
+        for (off in listOf(-24f, -16f, 16f, 24f)) {
+            val rad = (midDeg + off) * (PI / 180.0)
+            val cosA = cos(rad).toFloat()
+            val sinA = sin(rad).toFloat()
+            c.drawLine(
+                tt.cx + (rMid - tickHalf) * cosA,
+                tt.cy + (rMid - tickHalf) * sinA,
+                tt.cx + (rMid + tickHalf) * cosA,
+                tt.cy + (rMid + tickHalf) * sinA,
+                strokePaint
+            )
+        }
+
+        // Left & right directional arrows
+        val arrowSz = u * 0.017f
+        val leftRad = (tt.aStart + tt.aSweep * 0.11f) * (PI / 180.0)
+        val rightRad = (tt.aStart + tt.aSweep * 0.89f) * (PI / 180.0)
+        drawArrow(c, tt.cx + rMid * cos(leftRad).toFloat(), tt.cy + rMid * sin(leftRad).toFloat(), arrowSz, 0,
+            if (activeLeft) Color.WHITE else withAlpha(inkWhite, 0.85f))
+        drawArrow(c, tt.cx + rMid * cos(rightRad).toFloat(), tt.cy + rMid * sin(rightRad).toFloat(), arrowSz, 2,
+            if (activeRight) Color.WHITE else withAlpha(inkWhite, 0.85f))
+
+        // Sliding translucent vinyl knob (◎)
+        val knobDeg = midDeg + ttVisualNorm.coerceIn(-1f, 1f) * (tt.aSweep * 0.34f)
+        val knobRad = knobDeg * (PI / 180.0)
+        val kx = tt.cx + rMid * cos(knobRad).toFloat()
+        val ky = tt.cy + rMid * sin(knobRad).toFloat()
+        val kr = (tt.rOut - tt.rIn) * 0.34f
+        fillPaint.color = Color.argb(135, 42, 22, 68)
+        c.drawCircle(kx, ky, kr, fillPaint)
+        strokePaint.color = when {
+            activeLeft -> ttEdgeLeft
+            activeRight -> ttEdgeRight
+            else -> Color.argb(225, 255, 92, 198)
+        }
+        strokePaint.strokeWidth = strokeW
+        c.drawCircle(kx, ky, kr, strokePaint)
+        strokePaint.color = Color.argb(155, 215, 150, 255)
+        strokePaint.strokeWidth = (strokeW * 0.6f).coerceAtLeast(1.2f)
+        c.drawCircle(kx, ky, kr * 0.62f, strokePaint)
+        fillPaint.color = Color.argb(215, 242, 150, 255)
+        c.drawCircle(kx, ky, kr * 0.24f, fillPaint)
+    }
+
+    private fun drawTurntableRail(c: Canvas, tt: Control, u: Float, strokeW: Float) {
+        val activeLeft = stickLx < 100
+        val activeRight = stickLx > 156
+        fillPaint.color = when {
+            activeLeft -> ttFillLeft
+            activeRight -> ttFillRight
+            else -> ttFillIdle
+        }
+        strokePaint.color = when {
+            activeLeft -> ttEdgeLeft
+            activeRight -> ttEdgeRight
+            else -> ttEdgeIdle
+        }
+        strokePaint.strokeWidth = if (activeLeft || activeRight) strokeW * 1.35f else strokeW
+        c.drawRoundRect(tt.rect, tt.corner, tt.corner, fillPaint)
+        c.drawRoundRect(tt.rect, tt.corner, tt.corner, strokePaint)
+
+        val cy = tt.rect.centerY()
+        val pad = tt.rect.height() * 0.45f
+        strokePaint.color = ttRailLine
+        strokePaint.strokeWidth = (strokeW * 0.7f).coerceAtLeast(1.5f)
+        c.drawLine(tt.rect.left + pad, cy, tt.rect.right - pad, cy, strokePaint)
+
+        val arrowSz = u * 0.017f
+        drawArrow(c, tt.rect.left + tt.rect.height() * 0.28f, cy, arrowSz, 0,
+            if (activeLeft) Color.WHITE else withAlpha(inkWhite, 0.85f))
+        drawArrow(c, tt.rect.right - tt.rect.height() * 0.28f, cy, arrowSz, 2,
+            if (activeRight) Color.WHITE else withAlpha(inkWhite, 0.85f))
+
+        val travel = (tt.rect.width() * 0.5f - pad).coerceAtLeast(1f)
+        val kx = tt.rect.centerX() + ttVisualNorm.coerceIn(-1f, 1f) * travel
+        val kr = tt.rect.height() * 0.36f
+        fillPaint.color = Color.argb(145, 42, 22, 68)
+        c.drawCircle(kx, cy, kr, fillPaint)
+        strokePaint.color = Color.argb(225, 255, 92, 198)
+        strokePaint.strokeWidth = strokeW
+        c.drawCircle(kx, cy, kr, strokePaint)
+        fillPaint.color = Color.argb(215, 242, 150, 255)
+        c.drawCircle(kx, cy, kr * 0.26f, fillPaint)
+    }
+
+    private fun drawControlGlyph(c: Canvas, ctrl: Control, u: Float, down: Boolean, alphaFactor: Float) {
+        val gcx: Float
+        val gcy: Float
+        if (ctrl.shape == ShapeKind.ARC_SECTOR) {
+            val midDeg = ctrl.aStart + ctrl.aSweep * 0.5f
+            val midRad = midDeg * (PI / 180.0)
+            val rMid = (ctrl.rIn + ctrl.rOut) * (if (ctrl.glyph == GlyphKind.FEVER) 0.50f else 0.53f)
+            gcx = ctrl.cx + rMid * cos(midRad).toFloat()
+            gcy = ctrl.cy + rMid * sin(midRad).toFloat()
+        } else {
+            gcx = ctrl.cx
+            gcy = if (ctrl.subGlyph != GlyphKind.NONE) ctrl.cy - ctrl.rect.height() * 0.14f else ctrl.cy
+        }
+
+        val sz = if (ctrl.shape == ShapeKind.ROUND_RECT && ctrl.subGlyph != GlyphKind.NONE) {
+            min(u * 0.032f, ctrl.rect.height() * 0.25f)
+        } else {
+            u * 0.032f
+        }
+        val baseInk = when {
+            ctrl.noteTone == NoteTone.BLUE_NOTE && !down -> inkBlue
+            ctrl.noteTone == NoteTone.FEVER_ARC && !down -> Color.rgb(255, 246, 220)
+            else -> inkWhite
+        }
+        val ink = withAlpha(baseInk, alphaFactor)
+
+        when (ctrl.glyph) {
+            GlyphKind.ARROW_L -> drawArrow(c, gcx, gcy, sz, 0, ink)
+            GlyphKind.ARROW_U -> drawArrow(c, gcx, gcy, sz, 1, ink)
+            GlyphKind.ARROW_R -> drawArrow(c, gcx, gcy, sz, 2, ink)
+            GlyphKind.ARROW_D -> drawArrow(c, gcx, gcy, sz, 3, ink)
+            GlyphKind.FACE_SQ -> drawFaceGlyph(c, gcx, gcy, sz, 2, ink, alphaFactor)
+            GlyphKind.FACE_TRI -> drawFaceGlyph(c, gcx, gcy, sz, 3, ink, alphaFactor)
+            GlyphKind.FACE_CIR -> drawFaceGlyph(c, gcx, gcy, sz, 1, ink, alphaFactor)
+            GlyphKind.FACE_CROSS -> drawFaceGlyph(c, gcx, gcy, sz, 0, ink, alphaFactor)
+            GlyphKind.SHOULDER_L -> drawCenteredLabel(c, gcx, gcy, shoulderLabel(false), u * 0.030f, ink)
+            GlyphKind.SHOULDER_R -> drawCenteredLabel(c, gcx, gcy, shoulderLabel(true), u * 0.030f, ink)
+            GlyphKind.FEVER -> drawCenteredLabel(c, gcx, gcy, "FEVER", u * 0.028f, ink) // i18n-ok
+            GlyphKind.SELECT_MODE -> drawCenteredLabel(c, gcx, gcy, selectLabel(), u * 0.024f, ink)
+            GlyphKind.START_BTN -> drawCenteredLabel(c, gcx, gcy, startLabel(), u * 0.024f, ink)
+            GlyphKind.PAUSE_ICON -> {
+                val bw = u * 0.011f
+                val bh = u * 0.021f
+                val gap = u * 0.009f
+                glyphFillPaint.color = ink
+                c.drawRoundRect(gcx - gap - bw, gcy - bh, gcx - gap, gcy + bh, 3f, 3f, glyphFillPaint)
+                c.drawRoundRect(gcx + gap, gcy - bh, gcx + gap + bw, gcy + bh, 3f, 3f, glyphFillPaint)
+            }
+            else -> {}
+        }
+
+        if (ctrl.subGlyph != GlyphKind.NONE) {
+            val subText = when (ctrl.subGlyph) {
+                GlyphKind.CONFIRM_SUB -> "OK"       // i18n-ok
+                GlyphKind.BACK_SUB -> "BACK"        // i18n-ok
+                GlyphKind.STUDIO_SUB -> "STUDIO"    // i18n-ok
+                GlyphKind.EFFECT_SUB -> "EFFECT"    // i18n-ok
+                GlyphKind.SP_MISSION_SUB -> "SP.MSN" // i18n-ok
+                else -> ""
+            }
+            if (subText.isNotEmpty()) {
+                subTextPaint.textSize = min(u * 0.018f, ctrl.rect.height() * 0.19f)
+                subTextPaint.color = if (down) Color.WHITE else inkAmber
+                val sy = ctrl.cy + ctrl.rect.height() * 0.27f
+                val dy = sy - (subTextPaint.ascent() + subTextPaint.descent()) * 0.5f
+                c.drawText(subText, ctrl.cx, dy, subTextPaint)
+            }
+        }
+    }
+
+    private fun drawArrow(c: Canvas, cx: Float, cy: Float, r: Float, dir: Int, color: Int) {
+        tmpPath.reset()
+        when (dir) {
+            0 -> {
+                tmpPath.moveTo(cx - r, cy)
+                tmpPath.lineTo(cx + r * 0.72f, cy - r * 0.85f)
+                tmpPath.lineTo(cx + r * 0.72f, cy + r * 0.85f)
+            }
+            1 -> {
+                tmpPath.moveTo(cx, cy - r)
+                tmpPath.lineTo(cx - r * 0.85f, cy + r * 0.72f)
+                tmpPath.lineTo(cx + r * 0.85f, cy + r * 0.72f)
+            }
+            2 -> {
+                tmpPath.moveTo(cx + r, cy)
+                tmpPath.lineTo(cx - r * 0.72f, cy - r * 0.85f)
+                tmpPath.lineTo(cx - r * 0.72f, cy + r * 0.85f)
+            }
+            else -> {
+                tmpPath.moveTo(cx, cy + r)
+                tmpPath.lineTo(cx - r * 0.85f, cy - r * 0.72f)
+                tmpPath.lineTo(cx + r * 0.85f, cy - r * 0.72f)
+            }
+        }
+        tmpPath.close()
+        glyphFillPaint.color = color
+        c.drawPath(tmpPath, glyphFillPaint)
+    }
+
+    /** sym: 0=Cross/A/B, 1=Circle/B/A, 2=Square/X/Y, 3=Triangle/Y/X */
+    private fun drawFaceGlyph(c: Canvas, cx: Float, cy: Float, r: Float, sym: Int, defaultInk: Int, alphaFactor: Float) {
+        if (btnStyle == TouchTable.BTN_XBOX || btnStyle == TouchTable.BTN_STEAMDECK || btnStyle == TouchTable.BTN_NINTENDO) {
+            val col = if (btnStyle == TouchTable.BTN_XBOX) withAlpha(xboxColor(sym), alphaFactor) else defaultInk
+            drawCenteredLabel(c, cx, cy, faceText(sym), r * 1.45f, col)
             return
         }
-        val g = G(x, y, now, G_KEY)
-        g.keys = keySetAt(x, y)
-        // .2T: the whole left strip can start a stick slide, keys or not
-        if (g.keys == 0 && !(TouchTable.twoT(TouchTable.style(ctx)) && x <= strip(false).right)) g.kind = G_NONE
-        gst[pid] = g
-    }
-
-    private fun gestureMove(g: G, x: Float, y: Float) {
-        when (g.kind) {
-            G_MENU -> {
-                val dx = x - g.x0
-                val dy = y - g.y0
-                if (!g.fired && hypot(dx, dy) >= swipeMinPx) {
-                    g.fired = true
-                    pulse(if (abs(dx) >= abs(dy)) (if (dx < 0) PSP_CTRL_LEFT else PSP_CTRL_RIGHT)
-                          else (if (dy < 0) PSP_CTRL_UP else PSP_CTRL_DOWN))
-                }
+        glyphStrokePaint.color = defaultInk
+        glyphStrokePaint.strokeWidth = (r * 0.20f).coerceAtLeast(3.0f)
+        when (sym) {
+            0 -> {
+                val s = r * 0.76f
+                c.drawLine(cx - s, cy - s, cx + s, cy + s, glyphStrokePaint)
+                c.drawLine(cx + s, cy - s, cx - s, cy + s, glyphStrokePaint)
             }
-            G_KEY -> {
-                // .2T: a slide along the left strip is the stick (one finger at a time); otherwise the finger is a key
-                // and the keys follow it, like a physical one under a sliding finger.
-                if (TouchTable.twoT(TouchTable.style(ctx)) && g.x0 <= strip(false).right && abs(x - g.x0) > analogDragPx &&
-                    gst.values.none { it.kind == G_ANALOG }) {
-                    g.kind = G_ANALOG
-                    g.keys = 0
-                } else {
-                    g.keys = keySetAt(x, y)
-                }
+            1 -> c.drawCircle(cx, cy, r * 0.85f, glyphStrokePaint)
+            2 -> {
+                val s = r * 0.76f
+                c.drawRect(cx - s, cy - s, cx + s, cy + s, glyphStrokePaint)
             }
-            G_ANALOG -> analogPos = ((x - g.x0) / analogRangePx).coerceIn(-1f, 1f)
-        }
-        if (g.kind == G_ANALOG) analogPos = ((x - g.x0) / analogRangePx).coerceIn(-1f, 1f)
-        emitState()
-        requestRender()
-    }
-
-    private fun gestureUp(g: G, x: Float, y: Float) {
-        if (g.kind == G_ANALOG) analogPos = 0f
-        if (g.kind == G_MENU && !g.fired && SystemClock.uptimeMillis() - g.t0 <= tapMaxMs &&
-            hypot(x - g.x0, y - g.y0) <= tapSlopPx) tap(x, y)
-        emitState()
-        requestRender()
-    }
-
-    private fun tap(x: Float, y: Float) {
-        if (backRect().contains(x, y)) { pulse(backBit()); return }
-        val g = gameRect()
-        val s = g.width() / TouchTable.PSP_W
-        fun hit(a: TouchTable.Area) = a.toView(g, s).contains(x, y)
-        if (TouchTable.hostDialog(ctx) != 0) {   // the host draws these: it picks the row, tab or answer at the frame point
-            onHostDialogTap?.invoke((x - g.left) / s, (y - g.top) / s)
-        } else if (TouchTable.paused(ctx)) {
-            pulse(when {
-                hit(TouchTable.PAUSE_L1) -> PSP_CTRL_LTRIGGER
-                hit(TouchTable.PAUSE_R1) -> PSP_CTRL_RTRIGGER
-                else -> confirmBit()
-            })
-        } else if (TouchTable.scene(ctx) == TouchTable.SCENE_LIST) {
-            when {
-                hit(TouchTable.LIST_ARROW_L) -> pulse(PSP_CTRL_LEFT)
-                hit(TouchTable.LIST_ARROW_R) -> pulse(PSP_CTRL_RIGHT)
-                hit(TouchTable.LIST_L1) -> pulse(PSP_CTRL_LTRIGGER)
-                hit(TouchTable.LIST_R1) -> pulse(PSP_CTRL_RTRIGGER)
-                hit(TouchTable.LIST_SELECT) -> pulse(PSP_CTRL_SELECT)
-                hit(TouchTable.LIST_DISC) -> pulse(confirmBit())
-            }
-        } else if (TouchTable.scene(ctx) == TouchTable.SCENE_TITLE && hit(TouchTable.TITLE_OPTIONS)) {
-            pulse(PSP_CTRL_SELECT)
-        } else {
-            pulse(confirmBit())
-        }
-    }
-
-    // ---- the touch keyboard ----
-
-    private fun styleKeys() = TouchTable.STYLE_KEYS[TouchTable.style(ctx)] ?: TouchTable.STYLE_KEYS.getValue(0)
-
-    /** The strip beside the lanes: left (false) or right (true), as view coordinates; the keys sit in its lower part. */
-    private fun strip(right: Boolean): RectF {
-        val g = gameRect()
-        val s = g.width() / TouchTable.PSP_W
-        val top = minOf(width / 16f, height / 9f) * 1.5f   // below the top bar
-        return if (right) RectF(g.left + TouchTable.LANE_R * s, top, width.toFloat(), height.toFloat())
-        else RectF(0f, top, g.left + TouchTable.LANE_L * s, height.toFloat())
-    }
-
-    // Three slots as a triangle: two low keys side by side, one high key centred above them, KEY_GAP_DP apart,
-    // the cluster centred in the strip.
-    private fun keyRect(k: TouchTable.Key): RectF {
-        val r = strip(k.right)
-        val kw = TouchTable.KEY_W * r.width()
-        val kh = TouchTable.KEY_H * r.height()
-        val g = dp(TouchTable.KEY_GAP_DP)
-        val cx = r.centerX() + (k.slot - 1) * (kw + g) / 2f
-        val mid = r.top + 0.56f * r.height()
-        val cy = if (k.slot == 1) mid - (kh + g) / 2f else mid + (kh + g) / 2f
-        return RectF(cx - kw / 2f, cy - kh / 2f, cx + kw / 2f, cy + kh / 2f)
-    }
-
-    private fun rectDist(r: RectF, x: Float, y: Float): Float =
-        hypot(maxOf(r.left - x, 0f, x - r.right), maxOf(r.top - y, 0f, y - r.bottom))
-
-    private fun rectGap(a: RectF, b: RectF): Float =
-        hypot(maxOf(a.left - b.right, 0f, b.left - a.right), maxOf(a.top - b.bottom, 0f, b.top - a.bottom))
-
-    /**
-     * Buttons pressed by a finger at (x, y), by the geometry of the keys alone: on a key, that key; in the gap between
-     * two neighbouring keys (the point lies between them: its distances to the two rectangles add up to the gap), both;
-     * where three gaps meet, three; anywhere else nothing. Nothing between the strips (the lanes).
-     */
-    private fun keySetAt(x: Float, y: Float, keys: List<TouchTable.Key> = styleKeys()): Int {
-        val right = when {
-            x <= strip(false).right -> false
-            x >= strip(true).left -> true
-            else -> return 0
-        }
-        val side = keys.filter { it.right == right }
-        val rects = side.map { keyRect(it) }
-        for (i in side.indices) if (rects[i].contains(x, y)) return side[i].bit
-        var bits = 0
-        for (i in side.indices) for (j in i + 1 until side.size) {
-            val g = rectGap(rects[i], rects[j])
-            if (g <= 0f) continue   // overlapping in both axes cannot happen with these slots
-            if (rectDist(rects[i], x, y) + rectDist(rects[j], x, y) <= g * 1.1f + TouchTable.GAP_SLACK_PX) bits = bits or side[i].bit or side[j].bit
-        }
-        return bits
-    }
-
-    private var regionBmp: Bitmap? = null
-    private var regionKey = ""
-
-    private fun drawKeyboard(canvas: Canvas, unit: Float) {
-        val keys = styleKeys()
-        val twoT = TouchTable.twoT(TouchTable.style(ctx))
-        if (debuggable) drawRegions(canvas, keys)
-        val pressed = lastButtons.coerceAtLeast(0)
-        if (twoT) {   // the stick area: the left strip, yellow, with the finger's offset
-            val r = strip(false)
-            fillPaint.color = Color.argb(if (analogPos != 0f) 46 else 24, 255, 214, 64)
-            canvas.drawRoundRect(r, dp(16f), dp(16f), fillPaint)
-            strokePaint.color = Color.argb(110, 255, 214, 64)
-            strokePaint.strokeWidth = dp(2f)
-            canvas.drawRoundRect(r, dp(16f), dp(16f), strokePaint)
-            textPaint.color = Color.argb(140, 255, 214, 64)
-            textPaint.textSize = unit * 0.5f
-            canvas.drawText("\u25C4  \u25BA", r.centerX(), r.top + unit * 0.7f + unit * 0.2f, textPaint)
-            if (analogPos != 0f) {
-                val kx = r.centerX() + analogPos * r.width() * 0.35f
-                fillPaint.color = Color.argb(150, 255, 214, 64)
-                canvas.drawCircle(kx, r.top + unit * 0.9f + dp(20f), dp(14f), fillPaint)
+            else -> {
+                tmpPath.reset()
+                tmpPath.moveTo(cx, cy - r * 0.88f)
+                tmpPath.lineTo(cx - r * 0.88f, cy + r * 0.74f)
+                tmpPath.lineTo(cx + r * 0.88f, cy + r * 0.74f)
+                tmpPath.close()
+                c.drawPath(tmpPath, glyphStrokePaint)
             }
         }
-        for (k in keys) {
-            val key = keyRect(k)
-            val on = pressed and k.bit != 0
-            val base = if (k.gray) Color.rgb(200, 200, 205) else Color.rgb(90, 160, 255)
-            fillPaint.color = Color.argb(if (on) 130 else 40, Color.red(base), Color.green(base), Color.blue(base))
-            strokePaint.color = Color.argb(if (on) 230 else 120, Color.red(base), Color.green(base), Color.blue(base))
-            strokePaint.strokeWidth = (unit * 0.045f).coerceAtLeast(2f)
-            // A tall rectangle, colour only: grey at the tips, blue in the middle. No symbol.
-            canvas.drawRoundRect(key, dp(14f), dp(14f), fillPaint)
-            canvas.drawRoundRect(key, dp(14f), dp(14f), strokePaint)
+    }
+
+    private fun xboxColor(sym: Int): Int = when (sym) {
+        0 -> Color.rgb(108, 198, 76)  // A green
+        1 -> Color.rgb(238, 72, 64)   // B red
+        2 -> Color.rgb(72, 152, 248)  // X blue
+        else -> Color.rgb(242, 194, 48) // Y yellow
+    }
+
+    private fun faceText(sym: Int): String = when (btnStyle) {
+        TouchTable.BTN_XBOX, TouchTable.BTN_STEAMDECK -> when (sym) {
+            0 -> "A"; 1 -> "B"; 2 -> "X"; else -> "Y" // i18n-ok
+        }
+        TouchTable.BTN_NINTENDO -> when (sym) {
+            0 -> "B"; 1 -> "A"; 2 -> "Y"; else -> "X" // i18n-ok
+        }
+        else -> when (sym) {
+            0 -> "✕"; 1 -> "○"; 2 -> "□"; else -> "△" // i18n-ok
         }
     }
 
-    // Debug builds only: where each region starts. Single-key regions are faint, the between bands are bright.
-    private fun drawRegions(canvas: Canvas, keys: List<TouchTable.Key>) {
-        val step = 6
-        val key = "$width x $height ${TouchTable.style(ctx)}"
-        if (regionBmp == null || regionKey != key) {
-            val bw = width / step
-            val bh = height / step
-            val bmp = Bitmap.createBitmap(bw.coerceAtLeast(1), bh.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-            for (yy in 0 until bh) for (xx in 0 until bw) {
-                val bits = keySetAt(xx * step + step / 2f, yy * step + step / 2f, keys)
-                val n = Integer.bitCount(bits)
-                bmp.setPixel(xx, yy, when (n) {
-                    0 -> 0
-                    1 -> Color.argb(22, 120 + (bits % 7) * 15, 120, 200)
-                    2 -> Color.argb(110, 255, 160, 0)
-                    else -> Color.argb(130, 255, 40, 160)
-                })
-            }
-            regionBmp = bmp
-            regionKey = key
-            logBands(keys)
-        }
-        canvas.save()
-        canvas.scale(step.toFloat(), step.toFloat())
-        canvas.drawBitmap(regionBmp!!, 0f, 0f, null)
-        canvas.restore()
+    private fun shoulderLabel(right: Boolean): String = when (btnStyle) {
+        TouchTable.BTN_XBOX -> if (right) "RB" else "LB" // i18n-ok
+        TouchTable.BTN_STEAMDECK -> if (right) "R1" else "L1" // i18n-ok
+        TouchTable.BTN_NINTENDO -> if (right) "R" else "L" // i18n-ok
+        else -> if (right) "R1" else "L1" // i18n-ok
     }
 
-    // Debug builds: the sizes (dp) of the keys and of the gaps that press two, so the report has numbers.
-    private fun logBands(keys: List<TouchTable.Key>) {
-        for (right in listOf(false, true)) {
-            val side = keys.filter { it.right == right }
-            for (i in side.indices) {
-                val a = keyRect(side[i])
-                Log.i("EmotionalSense", "overlay: key ${side[i]} ${(a.width() / density).toInt()}x${(a.height() / density).toInt()} dp")
-                for (j in i + 1 until side.size) {
-                    val b = keyRect(side[j])
-                    Log.i("EmotionalSense", "overlay: gap ${side[i]}-${side[j]} ${(rectGap(a, b) / density).toInt()} dp")
-                }
-            }
-        }
+    private fun selectLabel(): String = when (btnStyle) {
+        TouchTable.BTN_XBOX, TouchTable.BTN_STEAMDECK -> "VIEW" // i18n-ok
+        TouchTable.BTN_NINTENDO -> "-" // i18n-ok
+        else -> "SELECT" // i18n-ok
+    }
+
+    private fun startLabel(): String = when (btnStyle) {
+        TouchTable.BTN_XBOX, TouchTable.BTN_STEAMDECK -> "MENU" // i18n-ok
+        TouchTable.BTN_NINTENDO -> "+" // i18n-ok
+        else -> "START" // i18n-ok
+    }
+
+    private fun drawCenteredLabel(c: Canvas, cx: Float, cy: Float, text: String, sizePx: Float, color: Int) {
+        textPaint.textSize = sizePx
+        textPaint.color = color
+        val ty = cy - (textPaint.ascent() + textPaint.descent()) * 0.5f
+        c.drawText(text, cx, ty, textPaint)
     }
 }

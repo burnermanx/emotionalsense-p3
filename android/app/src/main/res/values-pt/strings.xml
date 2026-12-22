@@ -63,7 +63,7 @@
     <string name="btn_tex_remove">Remover pacote</string>
     <string name="row_touch_mode">Controles na tela</string>
     <string name="row_touch_style">Controle de toque</string>
-    <string name="hint_touch">PAD: os botões na tela de sempre. PAD nos menus, toque na partida (padrão): o PAD fora da música e um teclado de toque (com toque entre teclas) durante a música. Gestos: deslizar e tocar nos menus, mais o teclado de toque na música. O botão no topo da tela do jogo troca entre os três.</string>
+    <string name="hint_touch">Adaptativo: pétalas curvas translúcidas adaptadas a cada modo (4T, 6T, 3.2T, 4.2T, 6.2T), pontes de acorde para 1 polegar, régua de turntable sensível sob o leque esquerdo nos modos .2T e menus contextuais. Clássico: D-pad esculpido, diamante de botões, L/R/SELECT/START e trilho 1D de turntable.</string>
     <string name="row_audio_driver">Driver de áudio</string>
     <string name="row_app_update">Procurar atualizações do app (1 vez por dia)</string>
     <string name="cb_auto_launch">Abrir jogo automaticamente ao iniciar (quando pronto)</string>
@@ -189,4 +189,16 @@
         <item quantity="one">Processar %1$d nova</item>
         <item quantity="other">Processar %1$d novas</item>
     </plurals>
+    <string name="ui_options">Opções</string>
+    <string name="ui_back">Voltar</string>
+    <string name="ui_other_disc">Outro disco</string>
+    <string name="ui_ok">OK</string>
+    <string name="row_touch_layout">Layout do toque</string>
+    <string name="touch_adaptive">Adaptativo</string>
+    <string name="touch_classic">Clássico</string>
+    <string name="row_touch_haptics">Vibração do toque</string>
+    <string name="haptics_off">Desligada</string>
+    <string name="haptics_low">Baixa</string>
+    <string name="haptics_medium">Média</string>
+    <string name="haptics_high">Alta</string>
 </resources>

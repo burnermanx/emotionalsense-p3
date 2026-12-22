@@ -437,7 +437,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build python3 curl unzip xz-utils zstd binutils
+            cmake ninja-build python3 python3-pil python3-fonttools curl unzip xz-utils zstd binutils
 
       - name: Android SDK components (API 36, build-tools 36.0.0, NDK 27.2.12479018)
         run: |
@@ -451,6 +451,12 @@ jobs:
 
       - name: Build the Android texture upscaler (ncnn + model, arm64-v8a)
         run: ./scripts/android_build_texup.sh --abi arm64-v8a --ndk "$ANDROID_HOME/ndk/27.2.12479018" --api 26
+
+      # git-ignored files Gradle copies into the APK (background, font, font licence): without them it builds anyway
+      - name: Launcher assets (font subset, theme images)
+        run: |
+          python3 launcher/assets/build_assets.py
+          ls -l launcher/assets/generated/bg.png launcher/assets/generated/Exo2-Italic.ttf launcher/assets/generated/OFL-exo2.txt
 
       - name: Build Android APK (arm64-v8a)
         env:
