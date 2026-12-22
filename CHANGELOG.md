@@ -14,7 +14,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 ## [Unreleased]
 
 - **Music now starts where a PSP starts it**, up to about a tenth of a second earlier than before.
-- **New: guided audio and video calibration.** "Calibrate audio and video" (Audio tab, in the game, in the launcher and on Android) has you tap to a sound, then to the notes, and try the result before saving it. The audio offset now goes up to 500 ms.
+- **New: guided audio and video calibration.** "Calibrate audio and video" (Audio tab, in the game, in the launcher and on Android) has you tap to a sound, then to the notes, try the result, fine-tune it and save. You can also do only one of the two, and after preparing a game you are asked once whether to calibrate. The audio offset now goes up to 500 ms.
 - **New icon** on Windows, Linux and Android.
 - **Android: a new launcher and new touch controls.** The launcher was redrawn, and the on-screen controls now follow the key mode of the song. The classic pad is still there in the options.
 - **Android: the OK button on the result screen no longer covers your score.**
@@ -31,7 +31,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Added
 
-- Guided calibration in a real stage (`docs/calibration.md`): `--calibrate`, `EMOTIONALSENSE_CALIBRATE`, `ES_CALIB_AUTOTAP` (test aid). `audio_offset` range is now -200..500. 
+- Guided calibration in a real stage (`docs/calibration.md`): `--calibrate`, `EMOTIONALSENSE_CALIBRATE`, `ES_CALIB_AUTOTAP` (test aid). `audio_offset` range is now -200..500. Menu, fine adjustment on the result, finish early (START), a one-time offer after a preparation (`calib_prompted`); it also opens with no save yet. 
 - ATRAC3+ streams start where the music starts, as on a PSP (`game/atrac_skip.h`, `ctest` `atrac_skip`): `sceAtracDecodeData` drops the encoder delay (65 to 96 ms, per file, from the `fact` chunk) and returns a short first block; `GetNextSample`, `GetNextDecodePosition` and `ResetPlayPosition` follow. Before, the port played it as part of the music. See `docs/calibration.md`.
 
 - psprecomp `75353f8` (15 commits), and `psp_audio_mono` (the final mix as (L+R)/2, off by default).
