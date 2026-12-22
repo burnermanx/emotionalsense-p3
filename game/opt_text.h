@@ -3,8 +3,8 @@
 #define ES_OPT_TEXT_H
 
 #define ES_OPT_LANGS 5
-#define ES_OPT_N 26
-#define ES_OPT_NSTR 120
+#define ES_OPT_N 28
+#define ES_OPT_NSTR 122
 #define ES_OPT_MAXV 10
 #define ES_OPT_TITLE 0       /* string ids */
 #define ES_OPT_NOTE 1
@@ -34,6 +34,7 @@
 #define ES_OPT_K_LANG 2         /* the language: also changes the dialog's own */
 #define ES_OPT_K_PACK 3         /* the AI pack on/off: only with a built pack */
 #define ES_OPT_K_ACT 4          /* an action row (restore defaults), no value */
+#define ES_OPT_K_NUM 5          /* a number: str[] is {min, max, step}, no value list; the default is 0 */
 #define ES_OPT_NTABS 5         /* the launcher's OPTION_TABS: names in es_opt_tab_str; each option has its tab and its place in it */
 #define ES_OPT_KB_TAB 2        /* the tab and the place of the "Keyboard" row (the launcher's "keymap") */
 #define ES_OPT_KB_POS 3

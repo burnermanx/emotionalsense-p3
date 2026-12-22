@@ -13,12 +13,17 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **New: audio and video offsets.** If the sound reaches you late, raise the audio offset and the notes wait for it; if your screen shows the picture late, raise the video offset and the notes are drawn earlier. Both are in the options menu (Video tab), in the launcher and on Android, start at zero and also apply in Mission mode. The music itself never moves.
 - **"Restart the game" no longer closes the window (Linux).** The menu's restart reloads the game in the same window, and the options you changed before it are the ones the new run uses. Closing the menu after changing an option that needs a restart now asks "Restart to apply the changes?": RESTART restarts at once, CANCEL (the default) puts the old values back.
 - **The launcher window is now titled just "EmotionalSense-P3"**, in every language.
 - **The save folder is now `ULKS46236`** (the game id, as on a PSP and in PPSSPP, the same on every system). The old `ULKS46236<>` folder is imported by itself, once.
 
 - **The texture upgrade box no longer stays on screen.** It fades in when the work starts, stays three seconds and fades out; the same when the new textures are ready.
 - **Android: new textures are upscaled by default.** When you come back from the game, the textures it found are upscaled in the background (with the AI pack built), never while the game runs. You can still turn it off in Textures; if you changed it before, your choice stays.
+
+### Added
+
+- `--audio-offset` (-200..300 ms) and `--video-offset` (-200..200 ms), `EMOTIONALSENSE_AUDIO_OFFSET`/`_VIDEO_OFFSET`, `audio_offset`/`video_offset` in `launcher.json`, sliders in `recomplauncher.json`, a numeric row type in the in-game menu; all six editions (`game/av_offset.c`, `docs/av-offset.md`).
 
 ### Changed
 

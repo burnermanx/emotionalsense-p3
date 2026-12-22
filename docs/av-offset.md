@@ -26,8 +26,16 @@ into ticks, `+24` (double) ms of one tick, `+40` (double) tick with its fraction
   (`[judge+0x55C]+0x1920`, which places the bar lines) are shifted by `offset / [+24]` ticks and then restored. `+40` places the
   notes, `+48` only decides which notes are in sight. All other readers run in the update, on the same thread.
 
+## Editions
+
+All six have the addresses (`game/editions/<key>.h`); the draw, the resume return address and the functions that write and read the
+lane's copy match kr100's by identical code.
+
 ## Known limits
 
+- The in-game menu steps by 5 ms (the launcher PC too); any whole number can be set on the command line or in `launcher.json`.
+- Android: "Restart the game" starts the game with the same extras, so a value changed in the in-game menu applies the next time the
+  app's launcher opens the game (as every restart option there already does).
 - With High frame rate on, the extra frames stop a unit at the judgment line when it is crossing it; a unit already below the
   line keeps moving (`psprecomp/src/hfps.c`, `hfps_shift`). With a positive video offset every note not yet judged crosses the
   line, so it can hold there for part of one guest frame. From reading the code, not measured.

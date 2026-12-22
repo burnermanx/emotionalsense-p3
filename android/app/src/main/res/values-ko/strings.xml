@@ -56,6 +56,8 @@
     <string name="row_high_fps_fx">높은 프레임 레이트: 효과(판정과 콤보, 1프레임 지연)</string>
     <string name="row_bga">BGA 부드럽게</string>
     <string name="cb_subpixel">레인 서브픽셀</string>
+    <string name="lbl_audio_offset">오디오 오프셋(ms): 소리가 늦으면 양수</string>
+    <string name="lbl_video_offset">비디오 오프셋(ms): 양수는 노트를 더 일찍 표시</string>
     <string name="lbl_latency">오디오 지연(ms)</string>
     <string name="btn_tex_build">팩 만들기</string>
     <string name="btn_tex_remove">팩 삭제</string>

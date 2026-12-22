@@ -33,6 +33,7 @@ void es_av_offset_set(const char *audio, const char *video)
 {
     g_audio_ms = parse("audio offset", audio, ES_AUDIO_OFFSET_MIN, ES_AUDIO_OFFSET_MAX);
     g_video_ms = parse("video offset", video, ES_VIDEO_OFFSET_MIN, ES_VIDEO_OFFSET_MAX);
+    if (g_audio_ms || g_video_ms) psp_log("av_offset: audio %d ms, video %d ms\n", g_audio_ms, g_video_ms);
 }
 
 #ifdef ES_FN_SCORE_DRAW
