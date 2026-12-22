@@ -5,6 +5,7 @@ goes to `audio_offset` and `video_offset` (`docs/av-offset.md`).
 
 **Entries:** the "Calibrate audio and video" row of the Audio tab (in-game menu, PC launcher, Android app), `--calibrate`, or
 `EMOTIONALSENSE_CALIBRATE=1`. It opens on the first title screen.
+RecompLauncher cannot show it as a button (its schema's `actions` only open or clear a folder); there it is in the game's menu.
 
 ## Stages (`game/calib.c`)
 
