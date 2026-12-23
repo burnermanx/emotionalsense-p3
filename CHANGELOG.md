@@ -20,6 +20,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 - **New icon** on Windows, Linux and Android.
 - **Android: a new launcher and new touch controls.** The launcher was redrawn, and the on-screen controls now follow the key mode of the song. The classic pad is still there in the options.
 - **Android: the OK button on the result screen no longer covers your score.**
+- **Android: if installing the game module fails, the launcher now says why** (no free space, for example).
+- **Linux: the game now starts on a clean Fedora** and other systems without the screen saver library.
 - **The options menu no longer slows the picture down.** Moving through it made the game behind it stutter, most of all on a Steam Deck.
 - **Android: the progress bar follows the work again.** Preparing a game a second time showed 100% from the start, and installing the module kept showing the last 100%.
 - **New: audio and video offsets.** If the sound reaches you late, raise the audio offset and the notes wait for it; if your screen shows the picture late, raise the video offset and the notes are drawn earlier. Both are in the options menu (Audio tab), in the launcher and on Android, start at zero and also apply in Mission mode. The music itself never moves.
