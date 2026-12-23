@@ -155,9 +155,10 @@ static void write_chart(uint32_t chart, int stage)
 void ES_REAL(ES_FN_CHART_PARSED)(void);
 void ES_WRAP(ES_FN_CHART_PARSED)(void)
 {
-    if (atomic_load(&g_state) == ES_CAL_LOADING) {
-        const uint32_t chart = psp_read32(psp_cpu.r[PSP_REG_A0]);
-        if (psp_mem_ptr(chart, CHART_TRACKS + 64 * 4)) { write_chart(chart, atomic_load(&g_stage)); g_chart_done = 1; }
+    const uint32_t chart = psp_read32(psp_cpu.r[PSP_REG_A0]);
+    if (psp_mem_ptr(chart, CHART_TRACKS + 64 * 4)) {
+        if (atomic_load(&g_state) == ES_CAL_LOADING) { write_chart(chart, atomic_load(&g_stage)); g_chart_done = 1; }
+        es_av_chart(chart);                     /* after the rewrite: the test stage plays with the offsets */
     }
     ES_REAL(ES_FN_CHART_PARSED)();
 }
@@ -392,7 +393,9 @@ static void tap(double ms)
         int n, best = 141;
         const es_calib_note *c = es_calib_chart(&n);
         for (int i = 0; i < n; i++) {
-            const int d = (int)lround(ms - c[i].time_ms);
+            int audio, video;
+            es_av_offset_get(&audio, &video);
+            const int d = (int)lround(ms - c[i].time_ms - audio);
             if (abs(d) < abs(best)) best = d;
         }
         if (abs(best) <= 140) { g_test_taps++; g_test_sum += best; }
@@ -479,7 +482,7 @@ void es_calib_tick(void)
         const int stage = atomic_load(&g_stage);
         if (atomic_load(&g_state) != ES_CAL_RUNNING) return;
         if ((stage != ES_CAL_TEST && g_n >= MEASURE) || (stage != ES_CAL_AUDIO &&
-            ms >= (stage == ES_CAL_VIDEO ? VIDEO_BEATS * ES_CALIB_BEAT_MS : ES_CALIB_SONG_MS)))
+            ms >= (stage == ES_CAL_VIDEO ? VIDEO_BEATS * ES_CALIB_BEAT_MS : ES_CALIB_SONG_MS + (g_audio > 0 ? g_audio : 0))))
             finish_stage();
         else if (stage == ES_CAL_AUDIO && ms >= RESTART_MS)
             leave(ES_CAL_LOADING);
