@@ -13,6 +13,7 @@
 #include "av_offset.h"
 #include "opt_json.h"
 
+#include <psprecomp/audio_hist.h>
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/log.h>
@@ -435,7 +436,11 @@ static void tap(double ms)
     if (beat < WARMUP || beat == g_last_beat || g_n >= MEASURE || (stage == ES_CAL_VIDEO && beat >= VIDEO_BEATS)) return;
     g_last_beat = beat;
     g_samples[g_n] = (int)lround(ms - beat * ES_CALIB_BEAT_MS);
-    psp_log("calib: tap %d error %d ms\n", g_n, g_samples[g_n]);
+    uint64_t blocks, underruns;
+    uint32_t lo, queued;          /* frames waiting for the device: tells a moving queue from a moving player */
+    psp_audio_perf(&blocks, &underruns, &lo, &queued);
+    psp_log("calib: tap %d error %d ms (queue %u ms, underruns %llu)\n", g_n, g_samples[g_n], queued * 1000u / ES_CALIB_SR,
+            (unsigned long long)underruns);
     g_n++;
 }
 
