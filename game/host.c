@@ -557,6 +557,7 @@ static int keep_png_skip(uint64_t key) {
     return psp_render_glyph_key(key);
 }
 
+void es_inputmap_load(const char *root, int keys);   /* exit_dialog.c */
 /* Library mode (the shell, Linux): es_game_run replaces main and returns instead of ending the process. */
 static int es_run(es_shell_api *shell, int argc, char **argv);
 #ifdef ES_SHELL_LIB
@@ -591,7 +592,9 @@ static void restart_options(const char *root, const char **fever, const char **s
     if ((v = json_opt(root, "speed", slot, &n))) *speed_mode = v;
     if ((v = json_opt(root, "button_style", slot, &n))) *buttons_mode = v;
     if ((v = json_opt(root, "triggers_2t", slot, &n))) *trig_mode = v;
-    if ((v = json_opt(root, "keymap", slot, &n))) *keymap = v;
+    {   char have[8];    /* launcher.json has the map (the in-game list may have changed it): it wins over what the shell was started with */
+        if (es_json_get(root, "keymap", have, sizeof have)) *keymap = NULL;
+    }
     if ((v = json_opt(root, "confirm", slot, &n))) *confirm = v;
     if ((v = json_opt(root, "start_mode", slot, &n))) *fullscreen = !strcmp(v, "window") ? "0" : !strcmp(v, "fullscreen") ? "1" : "auto";
     if ((v = json_opt(root, "renderer", slot, &n))) *renderer = !strcmp(v, "auto") ? NULL : v;
@@ -789,6 +792,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         for (int k = 0; k < 5; k++) if (!strcmp(buttons_mode, names[k])) { djmax_button_style = k; found = 1; }
         if (!found) psp_log("emotionalsense: unknown buttons style '%s', using auto\n", buttons_mode);
     }
+    es_inputmap_load(data, !(keymap && *keymap));   /* launcher.json's maps; a --keymap replaces the keys of the file */
     if (keymap && *keymap) {                      /* before the window: the map is plain data */
         int bad = psp_window_set_keymap(keymap);
         if (bad) psp_log("emotionalsense: keymap: %d entries refused (unknown action or key, or a reserved key)\n", bad);

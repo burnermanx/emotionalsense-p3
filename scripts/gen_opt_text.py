@@ -224,6 +224,7 @@ def main():
     orestart = [sid(loc("options.restart"), "label"), sid(loc("options.restart.confirm"), "label"), sid(loc("options.restart.hint"), "note")]
     kb = [sid(loc("options.keyboard"), "label"), sid(loc("options.keyboard.reset"), "label"), sid(loc("options.keyboard.press"), "note"),
           sid(loc("options.keyboard.none"), "value"), sid(loc("options.keyboard.reserved"), "note")]
+    pad = [sid(loc("options.controller"), "label"), sid(loc("options.controller.reset"), "label"), sid(loc("options.controller.press"), "note")]
     tabs = [sid(loc("options.tab." + name), "value") for name, _ in TABS]
     tabof = {k: (i, j) for i, (_, ks) in enumerate(TABS) for j, k in enumerate(ks)}
     kbtab, kbpos = tabof["keymap"]
@@ -294,6 +295,9 @@ def main():
 #define ES_OPT_KB_PRESS %d
 #define ES_OPT_KB_NONE %d
 #define ES_OPT_KB_RESERVED %d
+#define ES_OPT_CONTROLLER %d    /* the controller map: the row, "Restore default", "Press a button" */
+#define ES_OPT_PAD_RESET %d
+#define ES_OPT_PAD_PRESS %d
 #define ES_OPT_TOAST_RUN %d     /* the texture upscaler's toast: "Upgrading new textures" and "New textures ready" (the count is drawn after it) */
 #define ES_OPT_TOAST_DONE %d
 #define ES_OPT_NOT_BUILT %d     /* "Not built" (the AI pack row with no pack), the two notes under the pack rows, "Restore the default options?" */
@@ -358,7 +362,7 @@ extern const int es_opt_kb_act[16];
 extern const int es_opt_tab_str[ES_OPT_NTABS];
 
 #endif
-""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch, *orestart, *kb, *toast, *extra, *cal.values(), len(TABS), kbtab, kbpos))
+""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch, *orestart, *kb, *pad, *toast, *extra, *cal.values(), len(TABS), kbtab, kbpos))
     print("wrote game/opt_text.[ch]: %d strings, %d options" % (len(strs), len(rows)))
 
 

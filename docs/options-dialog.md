@@ -30,7 +30,8 @@ rereads the file when the game ends (`es_main.reload_config`) before any `save_c
 
 **Keyboard (round 53).** One more row, "Keyboard", before "Open the launcher" (also on Android): RIGHT or confirm opens a list of the 16 actions and
 "Restore default keys" (`exit_dialog.c`, `g_kb`). Confirm on an action waits for a key (`psp_window_capture`), Esc or the cancel button cancels, a reserved
-key shows a note; the change is applied at once and `keymap` is written to `launcher.json`. The key names are drawn from an ASCII glyph atlas
+key shows a note; the change is applied at once and written to `launcher.json` (`key_<action>`). The row under it, "Controller" (0.5.1), is the same
+list for the controller buttons (`pad_<action>`; with no controller, Esc or 10 seconds end the wait). The key names are drawn from an ASCII glyph atlas
 (`es_opt_glyphs`, generated like the other texts); the action names are English literals, like "PlayStation". `opt_json.c` now also keeps a nested value
 (the launcher's `app_update_info`) as it is: before, one cached update made the file "unreadable" and no option of the dialog was saved.
 
@@ -94,5 +95,5 @@ strings are in `gen_opt_text.py` (`not_built`, `texpack_hint`, `model_hint`, `re
 | `restore` | General | action: the yes/no box ("Restore defaults?"), YES writes every default | the values shown change at once; the rest as each option | yes, with the Android defaults |
 
 `live` in `es_opt_def`: 1 applied at once, 0 after a restart (the note shows), 2 only the launcher uses it (no note). Restore writes the defaults of
-the options in the dialog (not `texture_pack`, `edition` or the update notices; the launcher's restore resets those too) and empties `keymap`; language stays.
+the options in the dialog (not `texture_pack`, `edition` or the update notices; the launcher's restore resets those too) and resets the keyboard and controller maps; language stays.
 Not measured live: whether any of the new options could be applied without a restart (none was tried; they keep the restart note).

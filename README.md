@@ -106,6 +106,8 @@ and `es_scores.json` to `save-backups/`.
 | F11 | | full screen at the rate chosen in the launcher <-> window |
 | Esc | | on the title screen: quit the game (asks first) |
 
+The keyboard keys and the controller buttons can be changed in the launcher (Options, Controls) and in the game (Options, SELECT on the title).
+
 The PSP game confirms with circle; Western players expect cross. The launcher's
 **Confirm button** option is `Automatic` (circle for Japanese and Korean, cross for
 every other language), `circle` or `cross`; it only applies to menus, never to the

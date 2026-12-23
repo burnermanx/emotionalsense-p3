@@ -45,6 +45,14 @@ static int triggers_as_stick_now(void) {
 static int g_auto_style = BS_PLAYSTATION;    /* what `auto` resolved to last */
 static int g_cur_id = -1;
 
+/* What the prompt of symbol `sym` shows: the confirm swap, then the player's controller map (a face action on a button that
+ * is not a face one keeps its own symbol: the prompts can only draw the four). */
+static bs_look look_for(int style, int swap, int sym) {
+    if (swap && sym < 2) sym = 1 - sym;
+    const int f = psp_window_pad_face(sym);
+    return bs_resolve(style, 0, f < 0 ? sym : f);
+}
+
 int djmax_button_effective_style(void) {
     if (djmax_button_style != BS_AUTO) return djmax_button_style;
     switch (psp_window_pad_kind()) {
@@ -63,7 +71,7 @@ bs_look djmax_button_for_action(int confirm) {
     const int cross = djmax_confirm_cross();
     /* the physical position that confirms: circle position unless confirm-with-cross */
     const int phys_sym = confirm ? (cross ? 0 : 1) : (cross ? 1 : 0);
-    return bs_resolve(djmax_button_effective_style(), 0, phys_sym);
+    return look_for(djmax_button_effective_style(), 0, phys_sym);
 }
 
 /* Every vblank: the style or the swap changed -> a new glyph map. */
@@ -71,13 +79,14 @@ void djmax_buttons_tick(void) {
     const int style = djmax_button_effective_style();
     const int swap = djmax_swap_now();
     /* never 0: even PlayStation rewrites the shoulder pills ("L1" / "R1") */
-    const int id = style * 2 + swap + 1;
+    int id = style * 2 + swap + 1;
+    for (int i = 0; i < 4; i++) id += (psp_window_pad_face(i) + 1) << (8 + 3 * i);
     if (id == g_cur_id) return;
     psp_glyph_map m;
     memset(&m, 0, sizeof m);
     m.id = (uint32_t)id;
     for (int sym = 0; sym < 4; sym++) {
-        bs_look l = bs_resolve(style, swap, sym);
+        bs_look l = look_for(style, swap, sym);
         m.look[sym].letter = l.letter;
         m.look[sym].shows = l.shows;
         m.look[sym].rgb = l.rgb;

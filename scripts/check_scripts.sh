@@ -190,7 +190,7 @@ check_options_parity() {
         st 0200; st 0020; st 0040; st 0020                           # Audio: output -> mono, buffer -> low
         st 0200; st 0020                                             # Textures: the pack row (the marker makes it on)
         st 0040; st 0020; st 0040; st 0020; st 0040; st 0020         # model -> dat2, auto upscale -> off, texture upscale -> lanczos
-        st 0200; st 0040; st 0040; st 0040; st 0040; st 0020         # Controls: key trim default -> 0
+        st 0200; st 0040; st 0040; st 0040; st 0040; st 0040; st 0020   # Controls: key trim default -> 0
         st 0200; st 0040; st 0040; st 0040; st 0020; st 0040; st 0020   # Rules: unlock and unlock_items -> false
         st 0200; st 0020; st 0020; st 0020; st 0020; st 0040; st 0020   # General: language -> ja (menu texts change), update check -> off
         if [ "$pass" = restore ]; then st 0040; st "$k"; st 0080; st "$k"; fi   # the restore row, the box, YES (LEFT), confirm
@@ -234,12 +234,12 @@ check_options_parity
 
 # --- The keyboard map in the options dialog (round 53): on the Controls tab (three R) UP on the first row wraps to key trim (round 65), UP again to "Keyboard", confirm opens the list, confirm on "Up"
 # waits for a key; EMOTIONALSENSE_TEST_CAPTURE_KEY presses K then (the window hands it over, nothing reaches the game); the map is applied and
-# written to launcher.json as "keymap". Then confirm on "Restore default" (DOWN 16 times is too many frames: UP once wraps to it) writes it empty.
+# written to launcher.json (one "key_<action>" each). Then confirm on "Restore default" (DOWN 16 times is too many frames: UP once wraps to it) writes it empty.
 check_keymap() {
     if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
     log=$(mktemp)
     rm -f "$tmp/launcher.json"
-    printf '400:%s:5\n600:0001:6\n640:0200:5\n655:0200:5\n668:0200:5\n680:0010:5\n695:0010:5\n720:%s:5\n780:%s:50\n900:0010:5\n940:%s:5\n' "$k" "$k" "$k" "$k" > "$wrap/keymap.script"
+    printf '400:%s:5\n600:0001:6\n640:0200:5\n655:0200:5\n668:0200:5\n680:0010:5\n692:0010:5\n704:0010:5\n720:%s:5\n780:%s:50\n900:0010:5\n940:%s:5\n' "$k" "$k" "$k" "$k" > "$wrap/keymap.script"
     rc=0
     EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_TEST_CAPTURE_KEY=k EMOTIONALSENSE_SCRIPT="@$wrap/keymap.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
         "$game" --data "$tmp" --frames 1100 --renderer null >"$log" 2>&1 || rc=$?
@@ -248,7 +248,7 @@ check_keymap() {
     grep -q "options: keyboard list opened" "$log" || ok=0
     grep -q "options: keymap = 'up=k' (saved)" "$log" || ok=0
     grep -q "options: keymap = '' (saved)" "$log" || ok=0
-    grep -q '"keymap": ""' "$tmp/launcher.json" || ok=0
+    grep -q '"key_up": "Up"' "$tmp/launcher.json" || ok=0
     # confirm stayed down 50 frames after the capture ended (round 53b): one capture only, the held key does not reopen it
     [ "$(grep -c 'options: keymap = .up=k. (saved)' "$log")" = 1 ] || ok=0
     if [ "$ok" != 1 ]; then echo "FAIL: keyboard map in the options dialog (rc=$rc)" >&2; grep -E 'options:|title:' "$log" | tail -8 >&2; rm -f "$log"; return 1; fi

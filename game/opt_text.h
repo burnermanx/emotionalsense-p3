@@ -4,7 +4,7 @@
 
 #define ES_OPT_LANGS 5
 #define ES_OPT_N 31
-#define ES_OPT_NSTR 161
+#define ES_OPT_NSTR 164
 #define ES_OPT_MAXV 10
 #define ES_OPT_TITLE 0       /* string ids */
 #define ES_OPT_NOTE 1
@@ -20,39 +20,42 @@
 #define ES_OPT_KB_PRESS 13
 #define ES_OPT_KB_NONE 14
 #define ES_OPT_KB_RESERVED 15
+#define ES_OPT_CONTROLLER 16    /* the controller map: the row, "Restore default", "Press a button" */
+#define ES_OPT_PAD_RESET 17
+#define ES_OPT_PAD_PRESS 18
 #define ES_OPT_TOAST_RUN 5     /* the texture upscaler's toast: "Upgrading new textures" and "New textures ready" (the count is drawn after it) */
 #define ES_OPT_TOAST_DONE 6
-#define ES_OPT_NOT_BUILT 22     /* "Not built" (the AI pack row with no pack), the two notes under the pack rows, "Restore the default options?" */
-#define ES_OPT_TEXPACK_HINT 23
-#define ES_OPT_MODEL_HINT 24
-#define ES_OPT_RESTORE_Q 25
-#define ES_OPT_APPLY_Q 26       /* "Restart to apply the changes?" and its two buttons */
-#define ES_OPT_BTN_RESTART 27
-#define ES_OPT_BTN_CANCEL 28
-#define ES_OPT_CAL_AUDIO 29     /* the calibration (game/calib.c): stage names, instructions, result screen */
-#define ES_OPT_CAL_VIDEO 30
-#define ES_OPT_CAL_TEST 31
-#define ES_OPT_CAL_HOW_AUDIO 32
-#define ES_OPT_CAL_HOW_VIDEO 33
-#define ES_OPT_CAL_HOW_TEST 34
-#define ES_OPT_CAL_GO 35
-#define ES_OPT_CAL_STOP 36
-#define ES_OPT_CAL_RESULT 37
-#define ES_OPT_CAL_ERROR 38
-#define ES_OPT_CAL_FEW 39
-#define ES_OPT_CAL_SAVE 40
-#define ES_OPT_CAL_DROP 41
-#define ES_OPT_CAL_TITLE 42
-#define ES_OPT_CAL_FULL 43
-#define ES_OPT_CAL_ONLY_AUDIO 44
-#define ES_OPT_CAL_ONLY_VIDEO 45
-#define ES_OPT_CAL_TRY 46
-#define ES_OPT_CAL_ZERO 47
-#define ES_OPT_CAL_EXIT 48
-#define ES_OPT_CAL_AGAIN 49
-#define ES_OPT_CAL_MENU 50
-#define ES_OPT_CAL_DISCARD 51
-#define ES_OPT_CAL_ADJUST 52
+#define ES_OPT_NOT_BUILT 25     /* "Not built" (the AI pack row with no pack), the two notes under the pack rows, "Restore the default options?" */
+#define ES_OPT_TEXPACK_HINT 26
+#define ES_OPT_MODEL_HINT 27
+#define ES_OPT_RESTORE_Q 28
+#define ES_OPT_APPLY_Q 29       /* "Restart to apply the changes?" and its two buttons */
+#define ES_OPT_BTN_RESTART 30
+#define ES_OPT_BTN_CANCEL 31
+#define ES_OPT_CAL_AUDIO 32     /* the calibration (game/calib.c): stage names, instructions, result screen */
+#define ES_OPT_CAL_VIDEO 33
+#define ES_OPT_CAL_TEST 34
+#define ES_OPT_CAL_HOW_AUDIO 35
+#define ES_OPT_CAL_HOW_VIDEO 36
+#define ES_OPT_CAL_HOW_TEST 37
+#define ES_OPT_CAL_GO 38
+#define ES_OPT_CAL_STOP 39
+#define ES_OPT_CAL_RESULT 40
+#define ES_OPT_CAL_ERROR 41
+#define ES_OPT_CAL_FEW 42
+#define ES_OPT_CAL_SAVE 43
+#define ES_OPT_CAL_DROP 44
+#define ES_OPT_CAL_TITLE 45
+#define ES_OPT_CAL_FULL 46
+#define ES_OPT_CAL_ONLY_AUDIO 47
+#define ES_OPT_CAL_ONLY_VIDEO 48
+#define ES_OPT_CAL_TRY 49
+#define ES_OPT_CAL_ZERO 50
+#define ES_OPT_CAL_EXIT 51
+#define ES_OPT_CAL_AGAIN 52
+#define ES_OPT_CAL_MENU 53
+#define ES_OPT_CAL_DISCARD 54
+#define ES_OPT_CAL_ADJUST 55
 #define ES_OPT_K_VAL 0          /* es_opt_def.kind */
 #define ES_OPT_K_BOOL 1         /* a JSON boolean in launcher.json (values "true" and "false") */
 #define ES_OPT_K_LANG 2         /* the language: also changes the dialog's own */

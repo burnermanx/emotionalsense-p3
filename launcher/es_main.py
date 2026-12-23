@@ -56,6 +56,7 @@ CONFIG_DEFAULTS = {
     "button_style": "auto",   # button symbols: auto (follows the controller), playstation, xbox, steamdeck, switch
     "triggers_2t": "stick",   # LT/RT in 3.2T, 4.2T and 6.2T songs: stick (the side notes) or lr (L/R, the speed)
     "keymap": "",             # keyboard keys that differ from the default, "cross=z,circle=x" (es_keymap; "" = the default)
+    "padmap": "",             # the same for the controller ("cross=B,..."); the game reads both from launcher.json
     "start_mode": "last",     # start in: last (remembered by the game), window, fullscreen (borderless)
     "bga_smooth": "0",        # background video: 0 (as the game draws it) or blend
     "edition": "auto",        # the edition played last (kr100, kr102, jp, us100, us101, us200); auto = KR 1.00 (round 51)
@@ -115,9 +116,10 @@ def resolve_confirm(value: str, lang: str) -> str:
 def load_config(data: Path) -> dict:
     cfg = dict(CONFIG_DEFAULTS)
     try:
-        cfg.update({k: v for k, v in json.loads((data / "launcher.json").read_text()).items()
-                    if k in CONFIG_DEFAULTS})
-    except (OSError, ValueError):
+        stored = json.loads((data / "launcher.json").read_text())
+        cfg.update({k: v for k, v in stored.items() if k in CONFIG_DEFAULTS})
+        cfg["keymap"], cfg["padmap"] = es_keymap.from_file(stored)
+    except (OSError, ValueError, AttributeError):
         pass
     return cfg
 
@@ -255,7 +257,9 @@ def reload_config(data: Path, cfg: dict) -> None:
 
 def save_config(data: Path, cfg: dict) -> None:
     data.mkdir(parents=True, exist_ok=True)
-    (data / "launcher.json").write_text(json.dumps(cfg, indent=1))
+    out = dict(cfg)
+    out.update(es_keymap.to_file(str(cfg.get("keymap", "") or ""), str(cfg.get("padmap", "") or "")))
+    (data / "launcher.json").write_text(json.dumps(out, indent=1))
 
 
 # The sync-collection mode (`--sync-log`, or EMOTIONALSENSE_SYNC_LOG=1 in the environment, which is the
@@ -670,6 +674,8 @@ def main(argv=None) -> int:
     data = a.data or es_prepare.user_data_dir()
     from es_pipeline import refuse_real_data
     refuse_real_data(data)
+    if a.run:
+        es_keymap.sync_file(data / "launcher.json")
     cfg = load_config(data)
     es_i18n.set_language(a.lang or cfg["language"])
     kit = a.kit or es_prepare.default_kit()

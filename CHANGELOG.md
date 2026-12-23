@@ -15,6 +15,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [0.5.0] - 2026-12-23
 
+- **New: you can now change the controller buttons**, in the game (Options, "Controller") and in the launcher ("Controller"). The button symbols on screen follow your choice.
+- **RecompLauncher: keyboard keys and controller buttons can be changed there** (it could only restore the default keys).
 - **Music now starts where a PSP starts it**, up to about a tenth of a second earlier than before.
 - **New: guided audio and video calibration.** "Calibrate audio and video" (Audio tab, in the game, in the launcher and on Android) has you tap to a sound, then to the notes, try the result, fine-tune it and save. You can also do only one of the two, and after preparing a game you are asked once whether to calibrate. The audio offset now goes up to 500 ms.
 - **New icon** on Windows, Linux and Android.
@@ -50,6 +52,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Changed
 
+- `launcher.json` keeps one entry per action (`key_*`, `pad_*`) besides the resolved `keymap` / `padmap` texts.
 - Linux: the game is built as a library (`libEmotionalSense-P3-game.so`) and `EmotionalSense-P3-game` is a small shell (`shell/main.c`) that makes the window and loads it; the exit code 76 reloads the library in the same process (`docs/shell.md`). The kit compiles the game once (library, `-fPIC`; the shell is one more small file): preparation compile time unchanged (zig, 16 jobs, cold cache: 24.0 and 24.2 s before, 24.4 and 24.3 s after). `ES_SHELL_LIB` (CMake, ON on Linux), `target.json` `game_lib`, `manifest.json` `shell_source`; Windows and Android unchanged.
 - `game/host.c`: `es_game_run` (library) or `main`; on a restart `restart_options` reads the options the menu can change from `launcher.json` over the command line and the environment. `crash.c` `es_crash_shutdown`, `hle_djmax.c` `es_hle_shutdown`. psprecomp: an adopted window gets the host's start mode, title and icon; the present thread frees its scratch copies when the window ends.
 - `scripts/check_scripts.sh`: `check_shell_restart` (same pid, 76/76/0, library unmapped, the saved option applied), `check_restart` runs with `ES_SHELL_RESTART=0`. `release_guard` knows the library's name.
