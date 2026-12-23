@@ -30,7 +30,7 @@ nothing until "Save". A grey value was not measured in this run; the note "not e
 |---|---|---|---|
 | Audio | clicks every 500 ms | none | `audio_offset` = median of (tap - beat), on the judgment clock |
 | Video | silence | one lane, every 500 ms | `video_offset` = median of (tap - note) |
-| Test | an original song | 4 lanes | average error with both values applied (shown, not saved) |
+| Test | an original song, the game's most common keysound on the notes and alone on each bar | 4 lanes | average error with both values applied (shown, not saved) |
 
 4 warm-up beats, 16 counted taps, outliers past max(45 ms, 2.5 MAD) dropped; with fewer than 4 taps the value is kept.
 The audio stage clicks until 16 taps: the song's music ends at about 114 s, so at 100 s the stage starts over and keeps the

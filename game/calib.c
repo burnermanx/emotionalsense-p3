@@ -103,19 +103,43 @@ static double judge_ms(uint32_t j) { return read_double(j + ES_SCORE_OFF_ELAPSED
 #define CHART_TRACKS 0x1Cu
 #define TRACK_COUNT  0x2804u
 #define BGM_TRACK    17
+#define ALONE_TRACK  18       /* a track of sounds that play by themselves */
 static const int k_lane_track[4] = { 6, 7, 10, 11 };
 
-static void put_note(uint32_t track, int t, double tick_ms, int ms, int hold_ms)
+static void put_note(uint32_t track, int t, double tick_ms, int ms, int hold_ms, uint32_t sound)
 {
     const uint32_t n = psp_read32(track + TRACK_COUNT);
     if (n >= 512) return;
     const uint32_t e = track + 4u + n * 20u;
     psp_write32(e, (uint32_t)lround(ms / tick_ms));
     psp_write32(e + 4, 1u | (uint32_t)t << 8);
-    psp_write32(e + 8, 0x407F0000u);                                  /* no keysound */
+    psp_write32(e + 8, sound);
     psp_write32(e + 12, hold_ms ? (uint32_t)lround(hold_ms / tick_ms) : 6u);
     psp_write32(e + 16, 0);
     psp_write32(track + TRACK_COUNT, n + 1);
+}
+
+#define NO_SOUND 0x407F0000u   /* an event's data: pan, volume, sound id 0 */
+
+/* the keysound the song's notes use most: short and percussive in practice */
+static uint32_t common_sound(uint32_t chart)
+{
+    uint32_t id[128], n_id = 0, best = NO_SOUND;
+    int count[128], most = 0;
+    for (int t = 1; t <= 16; t++) {
+        const uint32_t tr = psp_read32(chart + CHART_TRACKS + 4u * (uint32_t)t);
+        if (!psp_mem_ptr(tr, TRACK_COUNT + 4)) continue;
+        const uint32_t n = psp_read32(tr + TRACK_COUNT);
+        for (uint32_t i = 0; i < n && n <= 512; i++) {
+            const uint32_t d = psp_read32(tr + 12 + i * 20);
+            if ((psp_read32(tr + 8 + i * 20) & 0xFFu) != 1 || !(d & 0xFFFFu)) continue;
+            uint32_t k = 0;
+            while (k < n_id && id[k] != d) k++;
+            if (k == n_id) { if (n_id == 128) continue; id[n_id] = d; count[n_id++] = 0; }
+            if (++count[k] > most) { most = count[k]; best = d; }
+        }
+    }
+    return best;
 }
 
 static void write_chart(uint32_t chart, int stage)
@@ -125,6 +149,7 @@ static void write_chart(uint32_t chart, int stage)
     memcpy(&tempo, &bits, sizeof tempo);
     if (!(tempo > 30.0f && tempo < 1000.0f)) { psp_log("calib: no tempo in the chart\n"); return; }
     const double tick_ms = 60000.0 / (tempo * 192.0);
+    const uint32_t sound = common_sound(chart);      /* before the song's notes go */
     for (int t = 0; t < 64; t++) {
         const uint32_t tr = psp_read32(chart + CHART_TRACKS + 4u * (uint32_t)t);
         if (t == BGM_TRACK || !psp_mem_ptr(tr, TRACK_COUNT + 4)) continue;
@@ -143,11 +168,15 @@ static void write_chart(uint32_t chart, int stage)
         if (!psp_mem_ptr(tr[l], TRACK_COUNT + 4)) return;
     }
     if (stage == ES_CAL_VIDEO) {
-        for (int b = WARMUP; b < VIDEO_BEATS; b++) put_note(tr[1], k_lane_track[1], tick_ms, b * ES_CALIB_BEAT_MS, 0);
+        for (int b = WARMUP; b < VIDEO_BEATS; b++) put_note(tr[1], k_lane_track[1], tick_ms, b * ES_CALIB_BEAT_MS, 0, NO_SOUND);
     } else if (stage == ES_CAL_TEST) {
         int n;
         const es_calib_note *c = es_calib_chart(&n);
-        for (int i = 0; i < n; i++) put_note(tr[c[i].lane], k_lane_track[c[i].lane], tick_ms, c[i].time_ms, c[i].hold_ms);
+        for (int i = 0; i < n; i++) put_note(tr[c[i].lane], k_lane_track[c[i].lane], tick_ms, c[i].time_ms, c[i].hold_ms, sound);
+        /* a sound that plays alone on each bar: it must land on the song's beat whatever the offsets are */
+        const uint32_t alone = psp_read32(chart + CHART_TRACKS + 4u * ALONE_TRACK);
+        for (int ms = 2000; psp_mem_ptr(alone, TRACK_COUNT + 4) && ms < ES_CALIB_SONG_MS; ms += 4 * ES_CALIB_BEAT_MS)
+            put_note(alone, ALONE_TRACK, tick_ms, ms, 0, sound);
     }
     psp_log("calib: chart of stage %d written (tempo %.3f)\n", stage, tempo);
 }
