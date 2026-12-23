@@ -157,6 +157,7 @@ void djmax_hle_register(void);    /* in hle_djmax.c */
 void es_hle_shutdown(void);       /* in hle_djmax.c, library mode */
 void djmax_set_confirm_cross(int cross);
 void es_exit_init(int confirm_cross);
+void es_exit_shutdown(void);
 extern int es_shell_mode;                             /* exit_dialog.c: the shell restarts the game on the code 76 */
 extern int es_exit_code;                              /* exit_dialog.c: 0, or the code of "Open the launcher" */
 void es_opt_set_root(const char *root);               /* exit_dialog.c: where launcher.json is */
@@ -1363,6 +1364,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     shell->stop_s = host_monotonic_seconds();
     const int stuck = psp_runtime_shutdown();
     es_hle_shutdown();
+    es_exit_shutdown();
     if (stuck) psp_out("emotionalsense: %d guest thread(s) would not end\n", stuck);
     fflush(stdout);
     return stuck && !es_exit_code ? 1 : es_exit_code;

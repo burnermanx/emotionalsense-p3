@@ -22,6 +22,7 @@
 #include <psprecomp/window.h>
 
 #include <math.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -732,7 +733,7 @@ static void draw_text(uint32_t *px, int w, int h, const es_exit_text *t, float c
 static const es_exit_text *opt_text(int id) {
     static es_exit_text cache[ES_OPT_NSTR][ES_OPT_LANGS];   /* a language chosen in the dialog changes g_lang: nothing is freed while the present thread may draw */
     es_exit_text *t = &cache[id][g_lang];
-    if (!t->a) {
+    if (!__atomic_load_n(&t->a, __ATOMIC_ACQUIRE)) {      /* two threads draw (the options worker): `a` is published last */
         const es_opt_mask *m = &es_opt_masks[id][g_lang];
         unsigned char *a = (unsigned char *)malloc((size_t)m->w * (size_t)m->h);
         if (!a) return NULL;
@@ -740,7 +741,8 @@ static const es_exit_text *opt_text(int id) {
             unsigned v = (m->a[i >> 1] >> ((i & 1) ? 0 : 4)) & 15u;
             a[i] = (unsigned char)(v * 17u);
         }
-        t->w = m->w; t->h = m->h; t->a = a;
+        t->w = m->w; t->h = m->h;
+        __atomic_store_n(&t->a, a, __ATOMIC_RELEASE);
     }
     return t;
 }
@@ -753,11 +755,12 @@ static float draw_ascii(uint32_t *px, int w, int h, const char *str, float x, fl
         int gi = (*c >= 32 && *c <= 126) ? *c - 32 : '?' - 32;
         es_exit_text *t = &cache[gi];
         const es_opt_mask *m = &es_opt_glyphs[gi];
-        if (!t->a) {
+        if (!__atomic_load_n(&t->a, __ATOMIC_ACQUIRE)) {
             unsigned char *a = (unsigned char *)malloc((size_t)m->w * (size_t)m->h);
             if (!a) continue;
             for (int i = 0; i < m->w * m->h; i++) a[i] = (unsigned char)(((m->a[i >> 1] >> ((i & 1) ? 0 : 4)) & 15u) * 17u);
-            t->w = m->w; t->h = m->h; t->a = a;
+            t->w = m->w; t->h = m->h;
+            __atomic_store_n(&t->a, a, __ATOMIC_RELEASE);
         }
         if (draw && gi != 0) draw_text(px, w, h, t, cx + (float)t->w * s * 0.25f, cy, s, rgb, alpha);
         cx += (float)t->w * s * 0.5f;
@@ -803,22 +806,42 @@ static void draw_tabs(uint32_t *px, int w, int h, float left, float pw, float cy
     }
 }
 
+/* The dialog panels: black, rounded, a gold-to-orange outline 2 units wide. The redraw runs on the present thread, so the
+ * opaque black inside is filled directly and only the border band pays for the distance and the blend. */
+static void draw_panel(uint32_t *px, int w, int h, float pcx, float pcy, float pw, float ph, float rr, float ow) {
+    const float top = pcy - ph * 0.5f, band = (rr > ow ? rr : ow) + 1.0f;
+    const int x0 = (int)(pcx - pw * 0.5f) - 2, x1 = (int)(pcx + pw * 0.5f) + 2;
+    const int y0 = (int)top - 2, y1 = (int)(pcy + ph * 0.5f) + 2;
+    const int ix0 = (int)(pcx - pw * 0.5f + band) + 1, ix1 = (int)(pcx + pw * 0.5f - band) - 1;
+    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < h; y++) {
+        const int solid = fabsf((float)y + 0.5f - pcy) < ph * 0.5f - band;
+        for (int x = x0 < 0 ? 0 : x0; x < x1 && x < w; x++) {
+            if (solid && x >= ix0 && x < ix1) { px[y * w + x] = 0xFF000000u; continue; }
+            float d = sd_rrect((float)x + 0.5f - pcx, (float)y + 0.5f - pcy, pw * 0.5f, ph * 0.5f, rr);
+            float cover = clampf(0.5f - d, 0.0f, 1.0f);                 /* inside the outer edge */
+            if (cover <= 0.0f) continue;
+            float inner = clampf(0.5f - (d + ow), 0.0f, 1.0f);          /* inside the outline: black */
+            float t = clampf(((float)y - top) / ph, 0.0f, 1.0f);        /* gold at the top, orange at the bottom */
+            float gr = 255.0f, gg = 214.0f - 70.0f * t, gb = 70.0f - 70.0f * t;
+            put(px, w, x, y, gr * (1 - inner), gg * (1 - inner), gb * (1 - inner), cover);
+        }
+    }
+}
+
+/* SDL_GetKeyName answers in a shared buffer, and two threads ask here (the options worker and the generation hash) */
+static void key_name(int action, char *nm, size_t n) {
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&mu);
+    psp_window_key_name(psp_window_action_name(action), nm, n);
+    pthread_mutex_unlock(&mu);
+}
+
 static void draw_options(uint32_t *px, int w, int h) {
     float s = (float)w / 480.0f;
     if (s < 1.0f) s = 1.0f;
     const float S = s, pw = 452.0f * S, ph = 218.0f * S, pcx = (float)w * 0.5f, pcy = (float)h * 0.5f;
     const float rr = 6.0f * S, ow = 2.0f * S, top = pcy - ph * 0.5f, left = pcx - pw * 0.5f;
-    const int x0 = (int)left - 2, x1 = (int)(pcx + pw * 0.5f) + 2, y0 = (int)top - 2, y1 = (int)(pcy + ph * 0.5f) + 2;
-    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < h; y++)
-        for (int x = x0 < 0 ? 0 : x0; x < x1 && x < w; x++) {
-            float d = sd_rrect((float)x + 0.5f - pcx, (float)y + 0.5f - pcy, pw * 0.5f, ph * 0.5f, rr);
-            float cover = clampf(0.5f - d, 0.0f, 1.0f);
-            if (cover <= 0.0f) continue;
-            float inner = clampf(0.5f - (d + ow), 0.0f, 1.0f);
-            float t = clampf(((float)y - top) / ph, 0.0f, 1.0f);
-            float gr = 255.0f, gg = 214.0f - 70.0f * t, gb = 70.0f - 70.0f * t;
-            put(px, w, x, y, gr * (1 - inner), gg * (1 - inner), gb * (1 - inner), cover);
-        }
+    draw_panel(px, w, h, pcx, pcy, pw, ph, rr, ow);
     if (g_kb) draw_text(px, w, h, opt_text(ES_OPT_KEYBOARD), pcx, top + 17.0f * S, s, 0xFFFFFF, 1.0f);
     else draw_tabs(px, w, h, left, pw, top + 17.0f * S, S);
     const float row0 = top + 36.0f * S, rh = 16.5f * S, colv = left + 330.0f * S;
@@ -840,7 +863,7 @@ static void draw_options(uint32_t *px, int w, int h) {
             if (vi >= KB_ACTIONS) { draw_text_left(px, w, h, opt_text(ES_OPT_KB_RESET), left + 18.0f * S, cy, s, col, 1.0f); continue; }
             draw_text_left(px, w, h, opt_text(es_opt_kb_act[vi]), left + 18.0f * S, cy, s, col, 1.0f);
             char nm[64];
-            psp_window_key_name(psp_window_action_name(vi), nm, sizeof nm);
+            key_name(vi, nm, sizeof nm);
             const char *shown = (on && g_kb_cap) ? "..." : nm;
             const float kw = !strcmp(shown, "none") ? 0.0f : draw_ascii(px, w, h, shown, 0, cy, s, col, 1.0f, 0);
             if (!strcmp(shown, "none")) draw_text(px, w, h, opt_text(ES_OPT_KB_NONE), colv + 55.0f * S, cy, s, col, 1.0f);
@@ -880,6 +903,119 @@ static void draw_options(uint32_t *px, int w, int h) {
                        : !strcmp(d->key, "texpack_model") ? ES_OPT_MODEL_HINT                  /* the pack is rebuilt in the launcher */
                        : d->live == 0 ? ES_OPT_NOTE : -1;
         if (hint >= 0) draw_text(px, w, h, opt_text(hint), pcx, top + ph - 17.0f * S, s, 0xFFC040, 1.0f);
+    }
+}
+
+/* ---- the options dialog off the present thread ------------------------------------------------------------------
+ * Drawing it takes long enough (tens of ms on a Steam Deck) to stall the game's picture at every key press, so a worker
+ * draws it into a back buffer while the present thread keeps laying the previous one over the frame. The generation
+ * function (present thread, before the overlay draws) asks for a redraw and swaps the buffers: both overlay passes of a
+ * frame see the same picture. Without the generation function (or on the first frame) it is drawn in place as before. */
+static struct { uint32_t *px; uint64_t hash; } g_front, g_back;
+static int g_bg_w, g_bg_h, g_front_ok, g_bg_live;     /* present thread only (w, h are read by the worker while it owns the back) */
+static atomic_int g_bg_state;                          /* 0 idle, 1 the worker owns the back buffer, 2 it is drawn */
+static atomic_int g_bg_quit;
+static pthread_t g_bg_th;
+static int g_bg_started;
+static uint64_t g_opt_hash, g_bg_serial;
+static pthread_mutex_t g_bg_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_bg_cv = PTHREAD_COND_INITIALIZER;
+
+static void *opt_worker(void *arg) {
+    (void)arg;
+    for (;;) {
+        pthread_mutex_lock(&g_bg_mu);
+        while (atomic_load(&g_bg_state) != 1 && !atomic_load(&g_bg_quit)) pthread_cond_wait(&g_bg_cv, &g_bg_mu);
+        pthread_mutex_unlock(&g_bg_mu);
+        if (atomic_load(&g_bg_quit)) break;
+        memset(g_back.px, 0, (size_t)g_bg_w * (size_t)g_bg_h * 4u);
+        draw_options(g_back.px, g_bg_w, g_bg_h);
+        atomic_store(&g_bg_state, 2);
+    }
+    return NULL;
+}
+
+/* present thread, once per presented frame: take a finished picture, ask for the next one; returns what to mix into gen */
+static uint64_t opt_bg_step(int open, uint64_t hash) {
+    g_bg_live = 1;
+    g_opt_hash = hash;
+    if (atomic_load(&g_bg_state) == 2) {
+        uint32_t *t = g_front.px; g_front.px = g_back.px; g_back.px = t;
+        g_front.hash = g_back.hash;
+        g_bg_serial++;
+        atomic_store(&g_bg_state, 0);
+    }
+    if (!open) { g_front_ok = 0; return 0; }
+    if (g_front_ok && g_front.hash != hash && atomic_load(&g_bg_state) == 0) {
+        if (!g_bg_started) {
+            if (pthread_create(&g_bg_th, NULL, opt_worker, NULL) != 0) { g_front_ok = 0; return g_bg_serial; }   /* drawn in place */
+            g_bg_started = 1;
+        }
+        g_back.hash = hash;
+        pthread_mutex_lock(&g_bg_mu);
+        atomic_store(&g_bg_state, 1);
+        pthread_cond_signal(&g_bg_cv);
+        pthread_mutex_unlock(&g_bg_mu);
+    }
+    return g_bg_serial;
+}
+
+/* Before the shell unloads the game's library (restart from the menu): the worker must not outlive its code. The present
+ * thread has stopped by then. */
+void es_exit_shutdown(void) {
+    if (g_bg_started) {
+        pthread_mutex_lock(&g_bg_mu);
+        atomic_store(&g_bg_quit, 1);
+        pthread_cond_signal(&g_bg_cv);
+        pthread_mutex_unlock(&g_bg_mu);
+        pthread_join(g_bg_th, NULL);
+        g_bg_started = 0;
+    }
+    free(g_front.px); free(g_back.px);
+    g_front.px = g_back.px = NULL;
+    g_bg_w = g_bg_h = g_front_ok = 0;
+}
+
+/* The worker's picture is the dialog over black, so premultiplied; the panel is opaque but for its antialiased edge. */
+static void opt_overlay(uint32_t *px, int w, int h) {
+    const float s = (float)w / 480.0f < 1.0f ? 1.0f : (float)w / 480.0f;
+    const float pw = 452.0f * s, ph = 218.0f * s, pcx = (float)w * 0.5f, pcy = (float)h * 0.5f, rr = 6.0f * s;
+    const int sized = w == g_bg_w && h == g_bg_h;
+    if (!g_bg_live || !g_front_ok || !sized) {
+        if (!g_bg_live || atomic_load(&g_bg_state) == 1) { draw_options(px, w, h); return; }
+        if (!sized) {
+            free(g_front.px); free(g_back.px);
+            g_front.px = malloc((size_t)w * (size_t)h * 4u); g_back.px = malloc((size_t)w * (size_t)h * 4u);
+            g_bg_w = g_bg_h = 0;
+            if (!g_front.px || !g_back.px) { draw_options(px, w, h); return; }
+            g_bg_w = w; g_bg_h = h;
+        }
+        memset(g_front.px, 0, (size_t)w * (size_t)h * 4u);
+        draw_options(g_front.px, w, h);
+        g_front.hash = g_opt_hash; g_front_ok = 1;
+        atomic_store(&g_bg_state, 0);                  /* a finished back buffer is older than this */
+    }
+    const int x0 = (int)(pcx - pw * 0.5f) - 2, x1 = (int)(pcx + pw * 0.5f) + 2;
+    const int y0 = (int)(pcy - ph * 0.5f) - 2, y1 = (int)(pcy + ph * 0.5f) + 2;
+    const int ix0 = (int)(pcx - pw * 0.5f + rr) + 2, ix1 = (int)(pcx + pw * 0.5f - rr) - 2;
+    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < h; y++) {
+        const int solid = fabsf((float)y + 0.5f - pcy) < ph * 0.5f - rr - 2.0f;
+        for (int x = x0 < 0 ? 0 : x0; x < x1 && x < w; x++) {
+            if (solid && x == ix0 && ix1 > ix0 && ix1 <= w) {
+                memcpy(px + (size_t)y * w + x, g_front.px + (size_t)y * w + x, (size_t)(ix1 - ix0) * 4u);
+                x = ix1 - 1;
+                continue;
+            }
+            const float cover = clampf(0.5f - sd_rrect((float)x + 0.5f - pcx, (float)y + 0.5f - pcy, pw * 0.5f, ph * 0.5f, rr), 0.0f, 1.0f);
+            if (cover <= 0.0f) continue;
+            const uint32_t c = g_front.px[(size_t)y * w + x], d = px[(size_t)y * w + x];
+            uint32_t out = 0xFF000000u;
+            for (int sh = 0; sh < 24; sh += 8) {
+                const uint32_t v = ((c >> sh) & 255u) + (uint32_t)((float)((d >> sh) & 255u) * (1.0f - cover) + 0.5f);
+                out |= (v > 255u ? 255u : v) << sh;
+            }
+            px[(size_t)y * w + x] = out;
+        }
     }
 }
 
@@ -1210,7 +1346,7 @@ uint64_t es_exit_overlay_gen(void) {
         if (g_kb)
             for (int i = 0; i < KB_ACTIONS; i++) {
                 char nm[64];
-                psp_window_key_name(psp_window_action_name(i), nm, sizeof nm);
+                key_name(i, nm, sizeof nm);
                 for (const char *c = nm; *c; c++) h = gen_mix(h, (unsigned char)*c);
                 h = gen_mix(h, 0x100);
             }
@@ -1220,12 +1356,16 @@ uint64_t es_exit_overlay_gen(void) {
     if (title) h = gen_mix(h, (uint64_t)(unsigned)djmax_button_effective_style());
     const float ta = !opt && !open ? toast_alpha() : 0.0f;    /* each fade step is a new picture; the hold is one */
     if (ta > 0.0f) h = gen_mix(h, (uint64_t)atomic_load(&g_toast_kind) | (uint64_t)(unsigned)atomic_load(&g_toast_n) << 4 | (uint64_t)(ta * 255.0f) << 40);
+    if (!es_calib_active()) {
+        const uint64_t serial = opt_bg_step(opt, h);
+        if (opt && g_front_ok) return gen_mix(1, serial) | 1u;   /* only the worker's picture shows: redraw when it changes */
+    }
     return h | 1u;
 }
 
 int es_exit_overlay(uint32_t *px, int w, int h) {
     if (es_calib_active()) { draw_calib(px, w, h); return 1; }
-    if (atomic_load(&g_opt_open)) { draw_options(px, w, h); return 1; }
+    if (atomic_load(&g_opt_open)) { opt_overlay(px, w, h); return 1; }
     if (!atomic_load(&g_open)) {
         int drew = 0;
         if (atomic_load(&g_on_title)) { draw_version(px, w, h); draw_hint(px, w, h); drew = 1; }
@@ -1241,19 +1381,7 @@ int es_exit_overlay(uint32_t *px, int w, int h) {
     /* panel: 452 x 140 units, centred; outline 2 units */
     const float pw = 452.0f * S, ph = 140.0f * S, pcx = (float)w * 0.5f, pcy = (float)h * 0.5f;
     const float rr = 6.0f * S, ow = 2.0f * S;
-    const int x0 = (int)(pcx - pw * 0.5f) - 2, x1 = (int)(pcx + pw * 0.5f) + 2;
-    const int y0 = (int)(pcy - ph * 0.5f) - 2, y1 = (int)(pcy + ph * 0.5f) + 2;
-    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < h; y++)
-        for (int x = x0 < 0 ? 0 : x0; x < x1 && x < w; x++) {
-            float d = sd_rrect((float)x + 0.5f - pcx, (float)y + 0.5f - pcy, pw * 0.5f, ph * 0.5f, rr);
-            float cover = clampf(0.5f - d, 0.0f, 1.0f);                 /* inside the outer edge */
-            if (cover <= 0.0f) continue;
-            float inner = clampf(0.5f - (d + ow), 0.0f, 1.0f);          /* inside the outline: black */
-            float t = clampf(((float)y - (pcy - ph * 0.5f)) / ph, 0.0f, 1.0f);   /* gold at the top, orange at the bottom */
-            float gr = 255.0f, gg = 214.0f - 70.0f * t, gb = 70.0f - 70.0f * t;
-            float r = gr * (1 - inner), g = gg * (1 - inner), b = gb * (1 - inner);
-            put(px, w, x, y, r, g, b, cover);
-        }
+    draw_panel(px, w, h, pcx, pcy, pw, ph, rr, ow);
     /* the question, white, in the upper part */
     if (g_restart) draw_text(px, w, h, opt_text(g_restart == 3 ? ES_OPT_APPLY_Q : g_restart == 2 ? ES_OPT_RESTORE_Q : ES_OPT_RESTART_Q), pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
     else draw_text(px, w, h, &tx[0], pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
