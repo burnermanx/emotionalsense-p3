@@ -962,6 +962,14 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         psp_log("emotionalsense: unknown --high-fps '%s', using auto\n", high_fps);
         high_fps = "auto";
     }
+#ifdef _WIN32
+    /* shortcut: auto stays off on Windows. With it on, the game ran at ~38 fps instead of 60 on a 75 Hz screen (GPU passthrough VM);
+     * let auto decide again once the present pacing is fixed there. "on" still turns it on. */
+    if (!strcmp(high_fps, "auto")) {
+        high_fps = "off";
+        psp_report("high fps: off (auto: not on by itself on Windows yet)\n");
+    }
+#endif
     {
         if (!strcmp(high_fps, "on") || !strcmp(high_fps, "auto")) {
             const char *hm = getenv("EMOTIONALSENSE_HFPS_MENUS");

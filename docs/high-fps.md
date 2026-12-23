@@ -1,6 +1,6 @@
 # High frame rate (`--high-fps`)
 
-`--high-fps auto|off|on` (`EMOTIONALSENSE_HIGH_FPS`, launcher "High frame rate"; default **auto**: on for a fixed refresh screen whose mode is above 62 Hz, off on a 60 Hz screen and on a VRR one, which already follows the guest; `renderer.log` has a `high fps:` line with the decision and why; decided before the window is made, from display 0's mode, `EMOTIONALSENSE_HIGH_FPS_RATE` overrides it, and the effects follow it). The game keeps running at the PSP's
+`--high-fps auto|off|on` (`EMOTIONALSENSE_HIGH_FPS`, launcher "High frame rate"; default **auto** (off on Windows for now, `game/host.c`): on for a fixed refresh screen whose mode is above 62 Hz, off on a 60 Hz screen and on a VRR one, which already follows the guest; `renderer.log` has a `high fps:` line with the decision and why; decided before the window is made, from display 0's mode, `EMOTIONALSENSE_HIGH_FPS_RATE` overrides it, and the effects follow it). The game keeps running at the PSP's
 59.94 Hz: its logic, its audio, its input timing, its judgment windows and its score do not change. What changes is the
 presentation. On a screen faster than 60 Hz (75, 90, 120, 144, 240) the presenter draws the frame **again at every refresh**
 between two guest vblanks, with what moves shifted to where it will be at that moment.
