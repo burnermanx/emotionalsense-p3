@@ -186,7 +186,9 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 onSetBool = { k, v -> savePref { putBoolean(k, v) }; syncUiState() },
                 onStepMs = { key, delta ->
                     val old = msPref(key)
-                    var new = (old + delta).coerceIn(MS_OPTIONS.getValue(key).second)
+                    // To the next multiple of 5: a calibrated 57 goes to 55, so the arrows can reach 0.
+                    val next = if (delta > 0) Math.floorDiv(old, 5) * 5 + 5 else Math.floorDiv(old - 1, 5) * 5
+                    var new = next.coerceIn(MS_OPTIONS.getValue(key).second)
                     // The latency goes Auto (0), 10, 15, ...: nothing between Auto and 10 ms.
                     if (key == "audio_latency_ms" && new in 1..9) new = if (delta > 0) 10 else 0
                     savePref { putInt(key, new) }

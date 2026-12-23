@@ -68,6 +68,13 @@ class Tabs(unittest.TestCase):
         self.assertEqual(argv[argv.index("--video-offset") + 1], "-44")
         self.assertEqual(argv[-1], "--calibrate")
 
+    def test_offset_arrows_reach_zero_from_a_calibrated_value(self):
+        ui = self.ui()
+        for start, d, want in ((57, -1, 55), (57, 1, 60), (-37, 1, -35), (-37, -1, -40), (5, -1, 0), (-5, 1, 0), (500, 1, 500)):
+            ui.cfg["audio_offset"] = start
+            ui.change("audio_offset", d, Host())
+            self.assertEqual(ui.cfg["audio_offset"], want, (start, d))
+
     def test_tab_pills_follow_the_style(self):
         self.assertEqual(es_buttons.tab_pills("xbox"), (("LB", "LT"), ("RB", "RT")))
         self.assertEqual(es_buttons.tab_pills("playstation"), (("L1", "L2"), ("R1", "R2")))

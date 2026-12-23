@@ -987,7 +987,9 @@ class Ui:
             c[key] = not c[key]
         elif key in ("audio_offset", "video_offset"):
             lo, hi = self.es_main.OFFSET_RANGES[key]
-            c[key] = max(lo, min(hi, self.es_main.offset_value(key, c.get(key, 0)) + 5 * d))
+            v = self.es_main.offset_value(key, c.get(key, 0))
+            v = (v // 5 + 1) * 5 if d > 0 else (v - 1) // 5 * 5    # next multiple of 5: a calibrated 57 can reach 0
+            c[key] = max(lo, min(hi, v))
         elif key == "key_trim":
             c["key_trim"] = cyc(KEY_TRIMS, str(c["key_trim"]))
         elif key == "keymap":

@@ -358,7 +358,9 @@ static void opt_change(int row, int dir) {
     if (es_opt_defs[o].kind == ES_OPT_K_ACT) return;
     if (es_opt_defs[o].kind == ES_OPT_K_NUM) {
         const es_opt_def *d = &es_opt_defs[o];
-        int v = g_val[o] + dir * d->str[2];
+        /* to the next multiple of the step: a calibrated 57 goes to 55, so the arrows can reach 0 */
+        const int s = d->str[2], b = g_val[o] - (dir < 0);
+        int v = b - (b % s + s) % s + (dir > 0 ? s : 0);
         v = v < d->str[0] ? d->str[0] : v > d->str[1] ? d->str[1] : v;
         if (v != g_val[o]) opt_set(o, v);
         return;
