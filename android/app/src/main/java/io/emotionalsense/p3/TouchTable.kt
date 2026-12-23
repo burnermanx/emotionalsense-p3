@@ -22,6 +22,10 @@ object TouchTable {
     const val SCENE_RESULT = 7
     const val SCENE_MISSION = 8
     const val SCENE_LOUNGE = 9
+    const val SCENE_CALIB_TAP = 10     // a calibration stage that only takes taps (game/calib.c)
+    const val SCENE_CALIB_DIALOG = 11  // the calibration's own screens
+    const val SCENE_CALIB_TEST = 12    // its test stage: the gameplay layout plus a cancel button
+    const val SCENE_CALIB_WAIT = 13    // a measuring stage still loading: the same buttons
 
     // Key modes (ES_STYLE_BYTE, bits 4..6 in V2)
     const val MODE_4T = 0

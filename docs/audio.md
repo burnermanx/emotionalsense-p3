@@ -75,8 +75,8 @@ between keysound and music.
 - **Stereo or mono** (`audio_output`): mono is `(L+R)/2` on both channels as the last step of the callback (`psp_audio_mono`). It
   applies to speakers and headphones alike. It is not detected: a phone with one speaker may still report that it takes stereo.
 - **Buffer** (`audio_buf`, `--audio-buf`): `auto|low|normal|high|ms` sets the device period (256/512/1024 frames) and the prefill
-  floor. On Android the launcher's "Audio latency" (`EMOTIONALSENSE_AUDIO_LATENCY_MS`, default 70 ms) rules the prefill; its "Auto"
-  leaves the toolkit's own.
+  floor. On Android the launcher's "Audio latency" (`EMOTIONALSENSE_AUDIO_LATENCY_MS`) rules the prefill; its default, "Auto",
+  leaves the toolkit's own (70 ms was the default until round 72).
 - **Negative SAS volume:** the game pans some voices with a negative volume on one side, which cancels on a mono sum. The host keeps
   the magnitude (`__sceSasSetVolume`, `game/hle_djmax.c`), with no option.
 

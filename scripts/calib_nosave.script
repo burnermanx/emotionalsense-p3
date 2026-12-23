@@ -1,0 +1,8 @@
+# Calibration with no save yet (game/calib.c): the menu opens over the name screen. "Audio only", START with no taps
+# (the stage goes on), SELECT (to the result), discard. Used by scripts/check_scripts.sh.
+700:0040:5
+730:2000:5
+800:2000:5
+1100:0008:5
+1200:0001:5
+2400:4000:5

@@ -262,7 +262,7 @@
     {
       "id": "audio_offset", "label": "Audio offset (ms)", "group": "Audio",
       "help": "Positive when the sound arrives late: notes and judgment wait for it.",
-      "slider": { "key": "audio_offset", "min": -200, "max": 300, "step": 1, "format": "%d" },
+      "slider": { "key": "audio_offset", "min": -200, "max": 500, "step": 1, "format": "%d" },
       "defaults": { "audio_offset": "0" }
     },
     {

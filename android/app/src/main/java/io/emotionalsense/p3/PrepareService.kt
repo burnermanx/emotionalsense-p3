@@ -62,7 +62,7 @@ class PrepareService : Service() {
             }
             return Notification.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle(title)
-                .setContentText(label)
+                .setContentText(label.takeIf { it != title })
                 .setProgress(100, pct.coerceIn(0, 100), pct < 0)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)

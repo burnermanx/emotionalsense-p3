@@ -56,6 +56,8 @@
     <string name="row_high_fps_fx">Taxa de quadros alta: efeitos (julgamento e combo, 1 quadro de atraso)</string>
     <string name="row_bga">Suavização de BGA</string>
     <string name="cb_subpixel">Subpixel das lanes</string>
+    <string name="btn_calibrate">Calibrar áudio e vídeo</string>
+    <string name="hint_calibrate">Toque no ritmo do som e das notas e teste o resultado</string>
     <string name="lbl_audio_offset">Offset de áudio (ms): positivo se o som atrasa</string>
     <string name="lbl_video_offset">Offset de vídeo (ms): positivo desenha as notas mais cedo</string>
     <string name="row_audio_output">Saída de áudio</string>
@@ -110,6 +112,9 @@
     <string name="invite_body">Opcional. O pacote deixa o jogo bem mais nítido e é feito neste aparelho a partir do seu próprio disco. Leva cerca de %1$d minutos (estimativa para este aparelho); mantenha o app aberto, a tela ligada e o carregador na tomada. Dá para cancelar e continuar depois de onde parou. Nada é enviado para a internet. Se escolher Depois, a aba Texturas tem o botão.</string>
     <string name="invite_now">Montar agora</string>
     <string name="invite_later">Depois</string>
+    <string name="calib_invite_title">Calibrar áudio e vídeo?</string>
+    <string name="calib_invite_body">Uma calibração curta (tocar no ritmo de sons e notas) ajusta o jogo a esta tela e a este som. Dá para fazer quando quiser, na aba Áudio.</string>
+    <string name="calib_invite_now">Calibrar agora</string>
     <string name="log_pack_removed">Pacote de texturas removido.</string>
     <string name="log_module_not_ready">O módulo não está pronto (%1$s).</string>
     <string name="st_kit">Kit: %1$s</string>

@@ -57,6 +57,34 @@ EXTRA = {   # strings the locales have no key for: (en, pt-BR, es, ja, ko)
                 "変更を反映するため再起動しますか？", "변경 사항을 적용하려면 다시 시작할까요?"),   # closing the menu with restart-only changes (round 66)
     "btn_restart": ("RESTART", "REINICIAR", "REINICIAR", "再起動", "다시 시작"),
     "btn_cancel": ("CANCEL", "CANCELAR", "CANCELAR", "キャンセル", "취소"),
+    "cal_audio": ("Audio", "Áudio", "Audio", "音声", "오디오"),   # the calibration (round 69, game/calib.c)
+    "cal_video": ("Video", "Vídeo", "Vídeo", "映像", "비디오"),
+    "cal_test": ("Test", "Teste", "Prueba", "テスト", "테스트"),
+    "cal_how_audio": ("Press any button on every click you hear.", "Aperte um botão a cada clique que ouvir.",
+                      "Pulsa un botón en cada clic que oigas.", "クリック音に合わせてボタンを押してください。", "클릭 소리에 맞춰 버튼을 누르세요."),
+    "cal_how_video": ("No sound: press as each note reaches the line.", "Sem som: aperte quando a nota chegar na linha.",
+                      "Sin sonido: pulsa cuando la nota llegue a la línea.", "無音です。ノーツがラインに来たら押してください。", "소리 없이, 노트가 라인에 닿을 때 누르세요."),
+    "cal_how_test": ("Play the notes to try the new values.", "Toque as notas para testar os novos valores.",
+                     "Toca las notas para probar los nuevos valores.", "新しい値でノーツを演奏してください。", "새 값으로 노트를 연주해 보세요."),
+    "cal_go": ("OK: start    Cancel: back", "OK: começar    Cancelar: voltar", "OK: empezar    Cancelar: volver", "決定：開始　キャンセル：戻る", "확인: 시작    취소: 뒤로"),
+    "cal_stop": ("START: finish", "START: terminar", "START: terminar", "START：終了", "START: 끝내기"),
+    "cal_drop": ("SELECT: cancel", "SELECT: cancelar", "SELECT: cancelar", "SELECT：中止", "SELECT: 취소"),
+    "cal_title": ("Audio and video calibration", "Calibração de áudio e vídeo", "Calibración de audio y vídeo", "音声と映像の調整", "오디오·비디오 보정"),
+    "cal_full": ("Full calibration", "Calibração completa", "Calibración completa", "すべて調整", "전체 보정"),
+    "cal_only_audio": ("Audio only", "Só áudio", "Solo audio", "音声のみ", "오디오만"),
+    "cal_only_video": ("Video only", "Só vídeo", "Solo vídeo", "映像のみ", "비디오만"),
+    "cal_try": ("Test the current values", "Testar os valores atuais", "Probar los valores actuales", "現在の値をテスト", "현재 값 테스트"),
+    "cal_zero": ("Reset to zero", "Zerar", "Poner a cero", "ゼロに戻す", "0으로 초기화"),
+    "cal_exit": ("Exit", "Sair", "Salir", "終了", "나가기"),
+    "cal_again": ("Test again", "Testar de novo", "Probar otra vez", "もう一度テスト", "다시 테스트"),
+    "cal_menu": ("Back to the menu", "Voltar ao menu", "Volver al menú", "メニューに戻る", "메뉴로"),
+    "cal_discard": ("Discard", "Descartar", "Descartar", "破棄", "버리기"),
+    "cal_adjust": ("Left/Right: 5 ms    L/R: 1 ms", "Esquerda/direita: 5 ms    L/R: 1 ms", "Izquierda/derecha: 5 ms    L/R: 1 ms", "左右：5 ms　L/R：1 ms", "좌우: 5 ms    L/R: 1 ms"),
+    "cal_result": ("Result", "Resultado", "Resultado", "結果", "결과"),
+    "cal_error": ("Test: average error", "Teste: erro médio", "Prueba: error medio", "テスト：平均ずれ", "테스트: 평균 오차"),
+    "cal_few": ("Grey: not enough presses, kept as before.", "Cinza: poucos toques, mantido como antes.",
+                "Gris: pocas pulsaciones, sin cambios.", "灰色：入力が少ないため変更なし。", "회색: 입력이 부족해 유지됨."),
+    "cal_save": ("Save", "Salvar", "Guardar", "保存", "저장"),
     "native": ("Native", "Nativa", "Nativa", "ネイティブ", "네이티브"),
 }
 
@@ -95,8 +123,9 @@ OPTS = [
     ("high_fps_effects", "options.high_fps_effects", [("on", loc("options.on")), ("off", loc("options.off"))], 0, 0, 0),
     ("vrr", "options.vrr", [("auto", loc("options.auto")), ("on", loc("options.on")), ("off", loc("options.off"))], 0, -1, 0),
     ("bga_smooth", "options.bga", [("0", loc("options.bga.0")), ("blend", loc("options.bga.blend"))], 0, 0, 0),
-    ("audio_offset", "options.audio_offset", (-200, 300, 5), 0, 0, K_NUM),
+    ("audio_offset", "options.audio_offset", (-200, 500, 5), 0, 0, K_NUM),
     ("video_offset", "options.video_offset", (-200, 200, 5), 0, 0, K_NUM),
+    ("calibrate", "options.calibrate", [], 2, 0, K_ACT),
     ("audio_output", "options.audio_output", [(v, loc("options.audio_output." + v)) for v in ("stereo", "mono")], 0, 0, 0),
     ("audio_buf", "options.audio_buf", [(v, loc("options.audio_buf." + v)) for v in ("auto", "low", "normal", "high")]
      + [(v, lit(v + " ms")) for v in ("16", "24", "32", "40", "60")], 0, -1, 0),   # -1: the Android launcher's "Audio latency" rules there
@@ -200,6 +229,9 @@ def main():
     kbtab, kbpos = tabof["keymap"]
     extra = [sid(EXTRA["not_built"], "value"), sid(EXTRA["texpack_hint"], "note"), sid(EXTRA["model_hint"], "note"), sid(EXTRA["restore_q"], "label"),
              sid(EXTRA["apply_q"], "label"), sid(EXTRA["btn_restart"], "value"), sid(EXTRA["btn_cancel"], "value")]
+    cal = {n: sid(EXTRA["cal_" + n], "note" if n.startswith(("how", "go", "few", "adjust")) else "label")
+           for n in ("audio", "video", "test", "how_audio", "how_video", "how_test", "go", "stop", "result", "error", "few", "save",
+                     "drop", "title", "full", "only_audio", "only_video", "try", "zero", "exit", "again", "menu", "discard", "adjust")}
     acts = [sid(loc("keymap.action." + a), "label") for a in ACTIONS]
     rows = []
     for key, label, vals, live, andn, kind in OPTS:
@@ -271,6 +303,30 @@ def main():
 #define ES_OPT_APPLY_Q %d       /* "Restart to apply the changes?" and its two buttons */
 #define ES_OPT_BTN_RESTART %d
 #define ES_OPT_BTN_CANCEL %d
+#define ES_OPT_CAL_AUDIO %d     /* the calibration (game/calib.c): stage names, instructions, result screen */
+#define ES_OPT_CAL_VIDEO %d
+#define ES_OPT_CAL_TEST %d
+#define ES_OPT_CAL_HOW_AUDIO %d
+#define ES_OPT_CAL_HOW_VIDEO %d
+#define ES_OPT_CAL_HOW_TEST %d
+#define ES_OPT_CAL_GO %d
+#define ES_OPT_CAL_STOP %d
+#define ES_OPT_CAL_RESULT %d
+#define ES_OPT_CAL_ERROR %d
+#define ES_OPT_CAL_FEW %d
+#define ES_OPT_CAL_SAVE %d
+#define ES_OPT_CAL_DROP %d
+#define ES_OPT_CAL_TITLE %d
+#define ES_OPT_CAL_FULL %d
+#define ES_OPT_CAL_ONLY_AUDIO %d
+#define ES_OPT_CAL_ONLY_VIDEO %d
+#define ES_OPT_CAL_TRY %d
+#define ES_OPT_CAL_ZERO %d
+#define ES_OPT_CAL_EXIT %d
+#define ES_OPT_CAL_AGAIN %d
+#define ES_OPT_CAL_MENU %d
+#define ES_OPT_CAL_DISCARD %d
+#define ES_OPT_CAL_ADJUST %d
 #define ES_OPT_K_VAL 0          /* es_opt_def.kind */
 #define ES_OPT_K_BOOL 1         /* a JSON boolean in launcher.json (values "true" and "false") */
 #define ES_OPT_K_LANG 2         /* the language: also changes the dialog's own */
@@ -302,7 +358,7 @@ extern const int es_opt_kb_act[16];
 extern const int es_opt_tab_str[ES_OPT_NTABS];
 
 #endif
-""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch, *orestart, *kb, *toast, *extra, len(TABS), kbtab, kbpos))
+""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch, *orestart, *kb, *toast, *extra, *cal.values(), len(TABS), kbtab, kbpos))
     print("wrote game/opt_text.[ch]: %d strings, %d options" % (len(strs), len(rows)))
 
 

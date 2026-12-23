@@ -35,7 +35,7 @@ CONFIG_DEFAULTS = {
     "aa": "off",              # anti-aliasing: off, ssaa2, ssaa4
     "high_fps": "auto",       # frames between the guest's 59.94 Hz ones, at the screen rate: auto (on for a fixed refresh screen above 62 Hz), off, on
     "high_fps_effects": "on", # with high_fps: the HUD effects (judgment, combo) drawn between two frames, one frame late: on, off
-    "audio_offset": 0,        # ms, -200..300: positive delays notes and judgment against the music (docs/av-offset.md)
+    "audio_offset": 0,        # ms, -200..500: positive delays notes and judgment against the music (docs/av-offset.md)
     "video_offset": 0,        # ms, -200..200: positive draws the notes earlier
     "audio_output": "stereo",  # stereo, or mono: (L+R)/2 on both channels, for devices with one speaker
     "audio_buf": "auto",      # audio buffer: auto (the game's choice), low, normal, high or ms (docs/audio.md)
@@ -65,6 +65,7 @@ CONFIG_DEFAULTS = {
     "app_update_skipped": "",
     "app_update_shown": "",
     "update_notice": False,   # the one-time note that the 1.02 mix (<data>/update/) is gone and became the kr102 edition
+    "calib_prompted": False,  # the calibration was offered after a preparation (once; state, not an option)
 }
 
 REFRESH_VALUES = ("native", "auto", "60", "120")
@@ -83,7 +84,7 @@ TEXPACK_MODEL_VALUES = ("avideo4", "dat2")
 HIGH_FPS_VALUES = ("off", "on")
 AUDIO_OUTPUT_VALUES = ("stereo", "mono")
 AUDIO_BUF_VALUES = ("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
-OFFSET_RANGES = {"audio_offset": (-200, 300), "video_offset": (-200, 200)}
+OFFSET_RANGES = {"audio_offset": (-200, 500), "video_offset": (-200, 200)}
 
 
 def offset_value(key: str, v) -> int:
@@ -615,6 +616,7 @@ def main(argv=None) -> int:
     ap.add_argument("--iso", type=Path, help="the game image: an .iso, .chd (chdman createdvd/createcd) or .cso, or a folder that holds the extracted PSP_GAME")
     ap.add_argument("--prepare", action="store_true", help="prepare the game (needs --iso the first time)")
     ap.add_argument("--run", action="store_true", help="run the prepared game")
+    ap.add_argument("--calibrate", action="store_true", help="run the game into its audio/video calibration (docs/calibration.md)")
     ap.add_argument("--backup-save", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--gui-smoke", action="store_true", help="open the window briefly, press keys, exit")
@@ -659,6 +661,8 @@ def main(argv=None) -> int:
                          "actions: " + ", ".join(es_keymap.ACTIONS) + "; Escape, F9, F11 and F12 are reserved")
     ap.add_argument("game_args", nargs="*")
     a = ap.parse_args(argv)
+    if a.calibrate:
+        a.run, a.game_args = True, [*a.game_args, "--calibrate"]
     vlog = (lambda s: print(s, file=sys.stderr)) if a.verbose else (lambda s: None)
 
     import es_prepare

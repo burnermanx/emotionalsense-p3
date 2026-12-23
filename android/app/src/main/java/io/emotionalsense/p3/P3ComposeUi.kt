@@ -133,6 +133,7 @@ data class P3UiState(
     val minDelay: Boolean,
     // Dialogs
     val showTexInvite: Boolean,
+    val showCalibInvite: Boolean,
     val appUpdateInfo: AppUpdate.Info?,
     val appUpdateDownloading: Boolean,
     val appUpdateProgress: Float,
@@ -169,10 +170,13 @@ fun P3LauncherScreen(
     onKeymapDismiss: () -> Unit,
     onKeymapCancelCapture: () -> Unit,
     onRestoreDefaults: () -> Unit,
+    onCalibrate: () -> Unit,
     onExportPerf: () -> Unit,
     onToggleLog: () -> Unit,
     onTexInviteAccept: () -> Unit,
     onTexInviteLater: () -> Unit,
+    onCalibInviteAccept: () -> Unit,
+    onCalibInviteLater: () -> Unit,
     onAppUpdateAccept: () -> Unit,
     onAppUpdateLater: () -> Unit,
     onAppUpdateSkip: () -> Unit,
@@ -327,6 +331,7 @@ fun P3LauncherScreen(
                             onTexRemove = onTexRemove,
                             onOpenKeymap = onOpenKeymap,
                             onRestoreDefaults = onRestoreDefaults,
+                            onCalibrate = onCalibrate,
                             onExportPerf = onExportPerf,
                             onToggleLog = onToggleLog,
                         )
@@ -361,6 +366,33 @@ fun P3LauncherScreen(
                     },
                     dismissButton = {
                         TextButton(onClick = onTexInviteLater) {
+                            Text(Txt.s(R.string.invite_later), color = P3Colors.TextSecondary)
+                        }
+                    },
+                )
+            }
+
+            // Calibration invitation dialog (once, after a preparation)
+            if (state.showCalibInvite) {
+                AlertDialog(
+                    onDismissRequest = onCalibInviteLater,
+                    containerColor = P3Colors.Surface,
+                    titleContentColor = P3Colors.TextPrimary,
+                    textContentColor = P3Colors.TextSecondary,
+                    shape = RoundedCornerShape(20.dp),
+                    title = { Text(Txt.s(R.string.calib_invite_title), fontWeight = FontWeight.Bold) },
+                    text = { Text(Txt.s(R.string.calib_invite_body), fontSize = 14.sp, lineHeight = 20.sp) },
+                    confirmButton = {
+                        Button(
+                            onClick = onCalibInviteAccept,
+                            colors = ButtonDefaults.buttonColors(containerColor = P3Colors.Magenta, contentColor = Color.White),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(Txt.s(R.string.calib_invite_now), fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = onCalibInviteLater) {
                             Text(Txt.s(R.string.invite_later), color = P3Colors.TextSecondary)
                         }
                     },
@@ -801,15 +833,17 @@ private fun LoadingScreen(state: P3UiState, bottomInset: Dp, onCancel: () -> Uni
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(text = "$pct%", color = P3Colors.Cyan, fontSize = 28.sp, fontWeight = FontWeight.Bold) // i18n-ok
+                    if (state.progressFrac >= 0f) {
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(text = "$pct%", color = P3Colors.Cyan, fontSize = 28.sp, fontWeight = FontWeight.Bold) // i18n-ok
+                    }
                 }
-                LinearProgressIndicator(
-                    progress = { frac },
-                    color = P3Colors.Green,
-                    trackColor = P3Colors.SurfaceBorder,
-                    modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)),
-                )
+                val barShape = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
+                if (state.progressFrac >= 0f) {
+                    LinearProgressIndicator(progress = { frac }, color = P3Colors.Green, trackColor = P3Colors.SurfaceBorder, modifier = barShape)
+                } else {
+                    LinearProgressIndicator(color = P3Colors.Green, trackColor = P3Colors.SurfaceBorder, modifier = barShape)
+                }
                 if (state.lastLog.isNotBlank()) {
                     Surface(shape = RoundedCornerShape(10.dp), color = Color(0x99050709), modifier = Modifier.fillMaxWidth()) {
                         Text(
@@ -852,6 +886,7 @@ private fun OptionsScreen(
     onTexRemove: () -> Unit,
     onOpenKeymap: () -> Unit,
     onRestoreDefaults: () -> Unit,
+    onCalibrate: () -> Unit,
     onExportPerf: () -> Unit,
     onToggleLog: () -> Unit,
 ) {
@@ -988,6 +1023,9 @@ private fun OptionsScreen(
                     }
                     item {
                         MsStepperCard(Txt.s(R.string.lbl_video_offset), state.videoOffsetMs) { onStepMs("video_offset", it) }
+                    }
+                    item {
+                        ActionCard(Txt.s(R.string.hint_calibrate), Txt.s(R.string.btn_calibrate), P3Colors.Cyan, onCalibrate)
                     }
                 }
                 2 -> { // Textures + AI Pack

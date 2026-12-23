@@ -56,6 +56,8 @@
     <string name="row_high_fps_fx">高フレームレート：エフェクト（判定とコンボ、1フレーム遅れ）</string>
     <string name="row_bga">BGAのなめらか化</string>
     <string name="cb_subpixel">レーンのサブピクセル</string>
+    <string name="btn_calibrate">音声と映像の調整</string>
+    <string name="hint_calibrate">音とノーツに合わせて入力し、結果を試します</string>
     <string name="lbl_audio_offset">音声オフセット（ms）：音が遅い場合はプラス</string>
     <string name="lbl_video_offset">映像オフセット（ms）：プラスでノーツを早く描画</string>
     <string name="row_audio_output">音声出力</string>
@@ -110,6 +112,9 @@
     <string name="invite_body">任意です。このパックでゲームがぐっと鮮明になります。お使いのディスクからこの端末で作成します。約%1$d分かかります（この端末での目安）。アプリを開いたまま、画面をつけたまま、充電器をつないだままにしてください。キャンセルしても、あとで続きから再開できます。インターネットには何も送信しません。「あとで」を選んでも、テクスチャタブにボタンがあります。</string>
     <string name="invite_now">今すぐ作成</string>
     <string name="invite_later">あとで</string>
+    <string name="calib_invite_title">音声と映像を調整しますか？</string>
+    <string name="calib_invite_body">短いキャリブレーション（音とノーツに合わせてタップ）で、この画面とスピーカーに合わせて調整できます。オーディオタブからいつでも実行できます。</string>
+    <string name="calib_invite_now">今すぐ調整</string>
     <string name="log_pack_removed">テクスチャパックを削除しました。</string>
     <string name="log_module_not_ready">モジュールの準備ができていません（%1$s）。</string>
     <string name="st_kit">キット: %1$s</string>

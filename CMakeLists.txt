@@ -7,7 +7,7 @@
 # produces it from your own decrypted EBOOT into ${EMOTIONALSENSE_GEN_DIR}.
 
 cmake_minimum_required(VERSION 3.16)
-project(emotionalsense VERSION 0.4.1 LANGUAGES C)
+project(emotionalsense VERSION 0.5.0 LANGUAGES C)
 
 # The version is written in project() above and nowhere else. Everything else
 # reads what cmake/version.cmake produces: --version, the first log line, the
@@ -68,6 +68,10 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(test_raster PRIVATE psprecomp)
     add_test(NAME raster COMMAND test_raster)
 
+    add_executable(test_calib ${CMAKE_CURRENT_SOURCE_DIR}/game/tests/test_calib.c ${CMAKE_CURRENT_SOURCE_DIR}/game/calib_song.c)
+    target_link_libraries(test_calib PRIVATE m)
+    add_test(NAME calib COMMAND test_calib)
+
     add_executable(test_hfps ${PSPRECOMP_DIR}/tests/test_hfps.c)
     target_link_libraries(test_hfps PRIVATE psprecomp m)
     add_test(NAME hfps COMMAND test_hfps)
@@ -100,6 +104,9 @@ if(NOT CMAKE_CROSSCOMPILING)
                  COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_prxreloc.py"
                          $<TARGET_FILE:es_prxreloc>)
     endif()
+
+    add_executable(test_atrac_skip game/tests/test_atrac_skip.c)
+    add_test(NAME atrac_skip COMMAND test_atrac_skip)
 
     add_executable(test_button_style game/tests/test_button_style.c)
     add_test(NAME button_style COMMAND test_button_style)

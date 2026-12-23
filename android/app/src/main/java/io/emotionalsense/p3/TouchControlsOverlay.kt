@@ -291,6 +291,7 @@ class TouchControlsOverlay(
     private var viewW = 0
     private var viewH = 0
     private var sceneKind = TouchTable.SCENE_BOOT_OR_TITLE
+    private var calibTest = false
     private var keyMode = TouchTable.MODE_4T
     private var showManualFever = false
     private var btnStyle = initialStyle
@@ -362,15 +363,21 @@ class TouchControlsOverlay(
         val decoded = TouchTable.decodeContext(raw, initialStyle, initialConfirmSwap)
         if (!decoded.valid) return
 
-        val layoutDirty = decoded.sceneKind != sceneKind ||
+        // The calibration's test stage is played for real: the gameplay layout, with a cancel button added.
+        val test = decoded.sceneKind == TouchTable.SCENE_CALIB_TEST
+        val kind = if (test) TouchTable.SCENE_GAMEPLAY_ACTIVE else decoded.sceneKind
+
+        val layoutDirty = kind != sceneKind ||
+            test != calibTest ||
             decoded.keyMode != keyMode ||
             decoded.showManualFever != showManualFever ||
             decoded.confirmSwap != confirmSwap
 
-        val enteringGameplay = decoded.sceneKind == TouchTable.SCENE_GAMEPLAY_ACTIVE &&
+        val enteringGameplay = kind == TouchTable.SCENE_GAMEPLAY_ACTIVE &&
             sceneKind != TouchTable.SCENE_GAMEPLAY_ACTIVE
 
-        sceneKind = decoded.sceneKind
+        sceneKind = kind
+        calibTest = test
         keyMode = decoded.keyMode
         showManualFever = decoded.showManualFever
         btnStyle = decoded.btnStyle
@@ -477,14 +484,23 @@ class TouchControlsOverlay(
             buildResultButton(w, h, u)
             return
         }
+        // A measuring stage: one big tap button on the left, finish early and cancel on the right.
+        if (sceneKind == TouchTable.SCENE_CALIB_TAP || sceneKind == TouchTable.SCENE_CALIB_WAIT) {
+            addRoundRect(B_SELECT, w - u * 0.300f, u * 0.085f, u * 0.170f, u * 0.090f, u * 0.026f, GlyphKind.SELECT_MODE)
+            addRoundRect(B_START, w - u * 0.110f, u * 0.085f, u * 0.170f, u * 0.090f, u * 0.026f, GlyphKind.START_BTN)
+            addCircle(B_CROSS, u * 0.270f, h - u * 0.300f, u * 0.220f, GlyphKind.FACE_CROSS)
+            return
+        }
+        if (sceneKind == TouchTable.SCENE_CALIB_DIALOG) return
 
         if (touchLayout == "classic") {
-            buildClassicLayout(w, h, u)
+            buildClassicLayout(w, h, u)      // has START and SELECT already
             return
         }
 
         if (sceneKind == TouchTable.SCENE_GAMEPLAY_ACTIVE) {
             buildAdaptiveGameplay(w, h, u)
+            if (calibTest) addRoundRect(B_SELECT, w - u * 0.240f, u * 0.078f, u * 0.170f, u * 0.090f, u * 0.022f, GlyphKind.SELECT_MODE)
         } else {
             buildAdaptiveMenu(w, h, u)
         }
@@ -914,7 +930,8 @@ class TouchControlsOverlay(
                     if (updateTurntableDown(tt, px)) hapticNow = true
                 } else {
                     val hit = hitTestControl(px, py)
-                    if (hit == 0 && (sceneKind == TouchTable.SCENE_HOST_DIALOG_CONFIRM || sceneKind == TouchTable.SCENE_HOST_DIALOG_OPTIONS)) {
+                    if (hit == 0 && (sceneKind == TouchTable.SCENE_HOST_DIALOG_CONFIRM || sceneKind == TouchTable.SCENE_HOST_DIALOG_OPTIONS ||
+                            sceneKind == TouchTable.SCENE_CALIB_DIALOG)) {
                         forwardHostDialogTap(px, py)
                     }
                 }
@@ -950,7 +967,8 @@ class TouchControlsOverlay(
                     val tt = ttControl
                     if (tt != null && updateTurntableMove(tt, px)) hapticNow = true
                 } else {
-                    newMask = newMask or hitTestControl(px, py)
+                    val hit = hitTestControl(px, py)
+                    newMask = newMask or hit
                 }
             }
         }

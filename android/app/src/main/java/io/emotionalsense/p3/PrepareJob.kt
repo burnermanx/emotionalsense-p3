@@ -76,8 +76,12 @@ object PrepareJob {
         val app = context.applicationContext
         kind = k
         cancelRequested.set(false)
-        progressFrac = 0f
-        progressLabel = ""
+        // negative: nothing to measure (the installer reports no steps), the screen shows a moving bar
+        progressFrac = if (k == Kind.INSTALL) -1f else 0f
+        progressLabel = if (k == Kind.INSTALL) Txt.s(R.string.notif_install) else ""
+        val frac = progressFrac
+        val label = progressLabel
+        main.post { listener?.onProgress(frac, label) }    // drop the last job's 100 % from the screen
         if (k == Kind.INSTALL) registerInstallReceiver(app)
         PrepareService.start(app)
         Thread {

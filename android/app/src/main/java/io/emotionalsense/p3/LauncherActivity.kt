@@ -58,8 +58,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         private val BGA_VALUES = listOf("0", "blend")
         /* the options stepped in ms: preference key to (default, range) */
         private val MS_OPTIONS = mapOf(
-            "audio_latency_ms" to (70 to 0..500),   // 0 = Auto
-            "audio_offset" to (0 to -200..300),
+            "audio_latency_ms" to (0 to 0..500),    // 0 = Auto
+            "audio_offset" to (0 to -200..500),
             "video_offset" to (0 to -200..200),
         )
         private val CONFIRM_VALUES = listOf("auto", "cross", "circle")
@@ -97,6 +97,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
 
     // Dialog states
     private var showTexInvite = false
+    private var showCalibInvite = false
     private var appUpdateInfo: AppUpdate.Info? = null
     private var appUpdateDownloading = false
     private var appUpdateProgress = 0f
@@ -168,6 +169,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                     syncUiState()
                 },
                 onPlay = { launchGame() },
+                onCalibrate = { launchGame(calibrate = true) },
                 onInstall = { startInstallModule() },
                 onPrepare = { startPrepare() },
                 onPickIso = { pickIso() },
@@ -184,7 +186,9 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 onSetBool = { k, v -> savePref { putBoolean(k, v) }; syncUiState() },
                 onStepMs = { key, delta ->
                     val old = msPref(key)
-                    var new = (old + delta).coerceIn(MS_OPTIONS.getValue(key).second)
+                    // To the next multiple of 5: a calibrated 57 goes to 55, so the arrows can reach 0.
+                    val next = if (delta > 0) Math.floorDiv(old, 5) * 5 + 5 else Math.floorDiv(old - 1, 5) * 5
+                    var new = next.coerceIn(MS_OPTIONS.getValue(key).second)
                     // The latency goes Auto (0), 10, 15, ...: nothing between Auto and 10 ms.
                     if (key == "audio_latency_ms" && new in 1..9) new = if (delta > 0) 10 else 0
                     savePref { putInt(key, new) }
@@ -211,8 +215,11 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                     showTexInvite = false
                     screen = Screen.OPTIONS
                     optionsTab = 2
+                    maybeInviteCalib(ModuleState.evaluate(this, edition).readiness == ReadinessState.READY)
                     syncUiState()
                 },
+                onCalibInviteAccept = { dismissCalibInvite(); launchGame(calibrate = true) },
+                onCalibInviteLater = { dismissCalibInvite() },
                 onAppUpdateAccept = { appUpdateInfo?.let { startAppUpdate(it) } },
                 onAppUpdateLater = { appUpdateInfo = null; syncUiState() },
                 onAppUpdateSkip = {
@@ -318,6 +325,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             screen = if (snap.readiness == ReadinessState.READY || snap.discReady) Screen.PLAY else Screen.SETUP
         }
         maybeInviteTexPack(snap.readiness == ReadinessState.READY, TexPack.available(this), TexPack.isBuilt(this))
+        maybeInviteCalib(snap.readiness == ReadinessState.READY)
         syncUiState()
 
         if (gameLaunched) {
@@ -329,7 +337,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             snap.readiness == ReadinessState.READY &&
             !PrepareJob.busy &&
             appUpdateInfo == null &&
-            !showTexInvite
+            !showTexInvite &&
+            !showCalibInvite
         ) {
             autoLaunchConsumed = true
             launchGame()
@@ -384,6 +393,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         val snap = ModuleState.evaluate(this, edition)
         screen = if (snap.readiness == ReadinessState.READY || snap.discReady || snap.preparedSoExists) Screen.PLAY else Screen.SETUP
         maybeInviteTexPack(snap.readiness == ReadinessState.READY, TexPack.available(this), TexPack.isBuilt(this))
+        maybeInviteCalib(snap.readiness == ReadinessState.READY)
         syncUiState()
     }
 
@@ -451,7 +461,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     }
 
     private fun restoreDefaults() {
-        savePref { clear() }
+        val prompted = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean("calib_prompted", false)
+        savePref { clear().putBoolean("calib_prompted", prompted) }   // state, not an option
         appendLog(Txt.s(R.string.log_defaults_restored))
         syncUiState()
     }
@@ -625,6 +636,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             perf = prefs.getBoolean("perf", false),
             minDelay = prefs.getBoolean("min_delay", false),
             showTexInvite = showTexInvite,
+            showCalibInvite = showCalibInvite,
             appUpdateInfo = appUpdateInfo,
             appUpdateDownloading = appUpdateDownloading,
             appUpdateProgress = appUpdateProgress,
@@ -763,7 +775,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         savePref { putBoolean("tex_invite_pending", true) }
         val current = edition
         val started = PrepareJob.start(this, PrepareJob.Kind.PREPARE) { ctx ->
-            val n = (if (iso != null) 1 else 0) + (if (updateTree != null) 1 else 0)
+            // neither one: preparing the current edition again, still one stage (0 would make the progress infinite)
+            val n = maxOf(1, (if (iso != null) 1 else 0) + (if (updateTree != null) 1 else 0))
             var stage = 0
             fun run(spec: IsoExtractor.IsoSourceSpec?, ed: String?) {
                 val i = stage++
@@ -792,6 +805,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 run(null, key)
             }
             pendingUpdate = null
+            // Only reached when the preparation worked: offer the calibration once the game can open.
+            ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean("calib_invite_pending", true).apply()
         }
         if (!started) return
         screen = Screen.LOADING
@@ -872,6 +887,21 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         prefs.edit().putBoolean("tex_invite_pending", false).apply()
         if (built) return
         showTexInvite = true
+        syncUiState()
+    }
+
+    /** Once ever, after a preparation: after the texture-pack offer, and only when the game can open. */
+    private fun maybeInviteCalib(ready: Boolean) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (!ready || PrepareJob.busy || showTexInvite || showCalibInvite) return
+        if (!prefs.getBoolean("calib_invite_pending", false) || prefs.getBoolean("calib_prompted", false)) return
+        showCalibInvite = true
+        syncUiState()
+    }
+
+    private fun dismissCalibInvite() {
+        showCalibInvite = false
+        savePref { putBoolean("calib_prompted", true).putBoolean("calib_invite_pending", false) }
         syncUiState()
     }
 
@@ -971,7 +1001,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         }
     }
 
-    private fun launchGame() {
+    private fun launchGame(calibrate: Boolean = false) {
         val status = ModuleState.evaluate(this, edition)
         if (status.readiness != ReadinessState.READY) {
             appendLog(Txt.s(R.string.log_module_not_ready, status.readiness.toString()))
@@ -980,7 +1010,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         }
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         gameLaunched = true
-        startActivity(buildGameIntent(prefs))
+        startActivity(buildGameIntent(prefs).putExtra(GameActivity.EXTRA_CALIBRATE, calibrate))
     }
 
     private fun appendLog(line: String) = PrepareJob.log(line)

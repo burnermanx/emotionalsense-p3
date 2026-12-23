@@ -14,6 +14,7 @@
 #include <psprecomp/mem.h>
 #include <psprecomp/render.h>
 #include "edition.h"
+#include "calib.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -461,6 +462,7 @@ static void hle_VaudioOutputBlocking(void) {
  * decoded with libavcodec. */
 
 #include "at3_dec.h"
+#include "atrac_skip.h"
 
 #define MAX_ATRAC_IDS 8
 #define AT3_FRAME_SAMPLES 2048
@@ -479,6 +481,8 @@ typedef struct {
     uint32_t total_frames;
     uint32_t total_samples;
     uint32_t pos;          /* next frame to decode */
+    uint32_t skip;         /* decoded samples before the music's first one */
+    uint32_t next;         /* next sample to deliver, counted from the start of the decoded stream */
     int      loop_num;
     at3_dec *dec;
 } djmax_atrac;
@@ -532,6 +536,7 @@ static void hle_AtracSetDataAndGetID(void) {
                 }
             } else if (!memcmp(src + p, "fact", 4) && csz >= 4) {
                 a->total_samples = le32(c);
+                if (p + 8 + csz <= size) a->skip = es_atrac_skip(c, csz);
             } else if (!memcmp(src + p, "data", 4)) {
                 a->data_off = p + 8;
                 a->data_size = csz;
@@ -542,6 +547,9 @@ static void hle_AtracSetDataAndGetID(void) {
         if (!a->data_off || !a->align) { psp_ret(0x80630006u); return; }
         if (a->data_off + a->data_size > a->file_size) a->data_size = a->file_size - a->data_off;
         a->total_frames = a->data_size / a->align;
+        /* only ATRAC3+ (the game's music): plain ATRAC3 has another codec delay and no file to check it with */
+        if (tag == 0x270 || a->skip >= a->total_frames * AT3_FRAME_SAMPLES) a->skip = 0;
+        a->next = a->skip;
         if (!a->total_samples) a->total_samples = a->total_frames * AT3_FRAME_SAMPLES;
         a->file = malloc(a->file_size);
         if (!a->file) { psp_ret(0x80630006u); return; }
@@ -559,8 +567,8 @@ static void hle_AtracSetDataAndGetID(void) {
         a->buf = buf;
         a->buf_size = size;
         if (av_trace())
-            psp_log("av: atrac id=%d file=%u data_off=%u frames=%u align=%u ch=%d samples=%u\n",
-                    i, a->file_size, a->data_off, a->total_frames, a->align, a->channels, a->total_samples);
+            psp_log("av: atrac id=%d file=%u data_off=%u frames=%u align=%u ch=%d samples=%u skip=%u\n",
+                    i, a->file_size, a->data_off, a->total_frames, a->align, a->channels, a->total_samples, a->skip);
         psp_ret((uint32_t)i);
         return;
     }
@@ -592,17 +600,25 @@ static void hle_AtracDecodeData(void) {
 
     int n = 0, end = 0;
     int16_t *dst = (int16_t *)psp_mem_ptr(out_samples, AT3_FRAME_SAMPLES * 2u * (uint32_t)a->channels);
-    if (a->pos >= a->total_frames) {
+    const uint32_t frame = a->next / AT3_FRAME_SAMPLES, off = a->next % AT3_FRAME_SAMPLES;
+    if (frame >= a->total_frames) {
         end = 1;
-    } else if (atrac_ready_frames(a) > 0 && dst) {
-        const uint8_t *blk = a->file + a->data_off + (size_t)a->pos * a->align;
-        n = at3_decode(a->dec, blk, (int)a->align, dst, AT3_FRAME_SAMPLES);
-        a->pos++;
-        if (a->pos >= a->total_frames) end = 1;
+    } else if (dst && atrac_ready_frames(a) > frame - a->pos) {
+        /* as a PSP: the frames before `next` only warm the decoder, and a frame entered half way comes out short */
+        int16_t pcm[AT3_FRAME_SAMPLES * 2];
+        int got = 0;
+        while (a->pos <= frame)
+            got = at3_decode(a->dec, a->file + a->data_off + (size_t)a->pos++ * a->align, (int)a->align, pcm, AT3_FRAME_SAMPLES);
+        if (got > (int)off) {
+            n = got - (int)off;
+            memcpy(dst, pcm + (size_t)off * a->channels, (size_t)n * a->channels * 2);
+            es_calib_atrac(a->next - a->skip, n, a->channels, dst);
+        }
+        a->next = (frame + 1) * AT3_FRAME_SAMPLES;
+        if (frame + 1 >= a->total_frames) end = 1;
     }
-    if (dst && n < AT3_FRAME_SAMPLES)
-        memset(dst + (size_t)n * a->channels, 0, (size_t)(AT3_FRAME_SAMPLES - n) * a->channels * 2);
-    if (dst) psp_mem_note_write(out_samples, AT3_FRAME_SAMPLES * 2u * (uint32_t)a->channels);
+    if (dst && !n) memset(dst, 0, AT3_FRAME_SAMPLES * 2u * (size_t)a->channels);
+    if (dst) psp_mem_note_write(out_samples, (n ? (uint32_t)n : AT3_FRAME_SAMPLES) * 2u * (uint32_t)a->channels);
     if (av_trace()) {
         static int cnt;
         if (cnt++ < 20 || end) psp_log("av: atrac Decode id=%u pos=%u/%u n=%d end=%d ready=%u\n",
@@ -675,7 +691,8 @@ static void hle_AtracGetMaxSample(void) {
 
 static void hle_AtracGetNextSample(void) {
     djmax_atrac *a = atrac_arg();
-    if (psp_arg(1)) psp_write32(psp_arg(1), a && a->pos < a->total_frames ? AT3_FRAME_SAMPLES : 0);
+    if (psp_arg(1)) psp_write32(psp_arg(1), a && a->next < a->total_frames * AT3_FRAME_SAMPLES
+                                            ? AT3_FRAME_SAMPLES - a->next % AT3_FRAME_SAMPLES : 0);
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
 
@@ -689,8 +706,8 @@ static void hle_AtracGetSoundSample(void) {
 
 static void hle_AtracGetNextDecodePosition(void) {
     djmax_atrac *a = atrac_arg();
-    if (a && a->pos >= a->total_frames) { psp_ret(0x80630024u); return; }   /* all decoded */
-    if (psp_arg(1)) psp_write32(psp_arg(1), a ? a->pos * AT3_FRAME_SAMPLES : 0);
+    if (a && a->next >= a->total_frames * AT3_FRAME_SAMPLES) { psp_ret(0x80630024u); return; }   /* all decoded */
+    if (psp_arg(1)) psp_write32(psp_arg(1), a ? a->next - a->skip : 0);
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
 
@@ -705,8 +722,10 @@ static void hle_AtracResetPlayPosition(void) {
      * byte streamed so far, so seeking back is just moving the cursor. */
     djmax_atrac *a = atrac_arg();
     if (a) {
-        uint32_t f = psp_arg(1) / AT3_FRAME_SAMPLES;
-        a->pos = f > a->total_frames ? a->total_frames : f;
+        const uint32_t last = a->total_frames * AT3_FRAME_SAMPLES, want = psp_arg(1);
+        a->next = want > last - a->skip ? last : a->skip + want;
+        a->pos = a->next / AT3_FRAME_SAMPLES;
+        if (a->pos) a->pos--;                            /* one frame earlier warms the decoder */
         /* If the target is not in the host copy yet, the game must re-stream
          * from there: let GetStreamDataInfo ask for it. */
         uint32_t need = a->data_off + a->pos * a->align;

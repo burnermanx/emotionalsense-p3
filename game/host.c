@@ -18,6 +18,7 @@
  * screen, F11 full screen at the chosen rate. */
 
 #include "av_offset.h"
+#include "calib.h"
 #include "edition.h"
 #include <psprecomp/cpu.h>
 #include "psprecomp/log.h"
@@ -78,7 +79,13 @@ Java_io_emotionalsense_p3_GameActivity_nativeGetTouchContext(JNIEnv *env, jclass
     (void)cls;
     uint32_t scene_kind = 0u;
     const int dlg = es_exit_dialog_kind();
-    if (dlg == 2) scene_kind = 6u;
+    es_calib_view cal;
+    es_calib_get_view(&cal);
+    const int in_stage = cal.state == ES_CAL_LOADING || cal.state == ES_CAL_RUNNING;
+    if (cal.state != ES_CAL_OFF && !in_stage) scene_kind = 11u;                  /* its screens: taps go to the host */
+    else if (in_stage && cal.stage == ES_CAL_TEST) scene_kind = 12u;             /* played for real, plus a cancel button */
+    else if (in_stage) scene_kind = cal.state == ES_CAL_RUNNING ? 10u : 13u;     /* 10: any tap is a press; 13: loading */
+    else if (dlg == 2) scene_kind = 6u;
     else if (dlg == 1) scene_kind = 5u;
     else if (djmax_playing()) scene_kind = 3u;
     else if (djmax_song_paused()) scene_kind = 4u;
@@ -150,6 +157,7 @@ void djmax_hle_register(void);    /* in hle_djmax.c */
 void es_hle_shutdown(void);       /* in hle_djmax.c, library mode */
 void djmax_set_confirm_cross(int cross);
 void es_exit_init(int confirm_cross);
+void es_exit_shutdown(void);
 extern int es_shell_mode;                             /* exit_dialog.c: the shell restarts the game on the code 76 */
 extern int es_exit_code;                              /* exit_dialog.c: 0, or the code of "Open the launcher" */
 void es_opt_set_root(const char *root);               /* exit_dialog.c: where launcher.json is */
@@ -517,7 +525,7 @@ static void rewrite_renderer_report(void) {
 #ifdef __ANDROID__
 /* "Open the launcher" in the options dialog: GameActivity.openLauncherFromGame() starts the launcher's activity (the game is
  * a separate process, which then ends with the code); "Restart the game": GameActivity.restartFromGame() starts the game's
- * activity again (a new process, with the same extras). */
+ * activity, which hands over to the launcher: it takes launcher.json into its prefs and starts a new game process. */
 static void es_android_leave(const char *method) {
     JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
     jobject act = (jobject)SDL_AndroidGetActivity();
@@ -669,6 +677,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     /* EMOTIONALSENSE_KEYMAP / --keymap "cross=z,circle=x": the keyboard keys that differ from the default (docs/buttons.md). */
     const char *keymap = getenv("EMOTIONALSENSE_KEYMAP");
     const char *confirm = getenv("EMOTIONALSENSE_CONFIRM");   /* NULL/""/"auto" -> follow the system language */
+    int calibrate = 0;               /* --calibrate: open the calibration on the first title (docs/calibration.md) */
     /* EMOTIONALSENSE_AUDIO_OFFSET / --audio-offset and _VIDEO_OFFSET / --video-offset, in ms (docs/av-offset.md). */
     const char *audio_offset = getenv("EMOTIONALSENSE_AUDIO_OFFSET");
     const char *video_offset = getenv("EMOTIONALSENSE_VIDEO_OFFSET");
@@ -710,6 +719,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         else if (!strcmp(argv[i], "--triggers-2t") && i + 1 < argc) trig_mode = argv[++i];
         else if (!strcmp(argv[i], "--keymap") && i + 1 < argc) keymap = argv[++i];
         else if (!strcmp(argv[i], "--audio-offset") && i + 1 < argc) audio_offset = argv[++i];
+        else if (!strcmp(argv[i], "--calibrate")) calibrate = 1;
         else if (!strcmp(argv[i], "--video-offset") && i + 1 < argc) video_offset = argv[++i];
         else if (!strcmp(argv[i], "--audio-output") && i + 1 < argc) audio_output = argv[++i];
         else if (!strcmp(argv[i], "--audio-buf") && i + 1 < argc) audio_buf = argv[++i];
@@ -720,12 +730,13 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--audio-offset -200..300] [--video-offset -200..200] [--audio-output stereo|mono] [--audio-buf auto|low|normal|high|ms] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--audio-offset -200..500] [--video-offset -200..200] [--calibrate] [--audio-output stereo|mono] [--audio-buf auto|low|normal|high|ms] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
 #ifdef ES_SHELL_LIB
     if (shell && shell->restarted)
+        calibrate = 0,               /* the same argv again: the calibration already had its turn */
         restart_options(data, &fever, &score_mode, &speed_mode, &buttons_mode, &trig_mode, &keymap, &confirm, &fullscreen, &renderer, &scale_str,
                         &internal_scale, &native, &present_filter, &aa_opt, &high_fps, &hf_effects, &vrr_opt, &tex_upscale, &unlock, &audio_offset, &video_offset,
                         &audio_output, &audio_buf);
@@ -793,6 +804,8 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         return 1;
     }
     es_opt_set_root(data);           /* launcher.json lives in the root, whatever the edition folder is */
+    es_calib_set_root(data);
+    { const char *e = getenv("EMOTIONALSENSE_CALIBRATE"); if (calibrate || (e && !strcmp(e, "1"))) es_calib_request(); }
     {   /* what the options dialog (SELECT on the title) shows first; the player's launcher.json wins when it has the key */
         const char *fs = fullscreen;
         es_opt_seed("fever", fever); es_opt_seed("score", score_mode); es_opt_seed("speed", speed_mode);
@@ -858,6 +871,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     psp_out("data: %s\n", data);
     snprintf(ms, sizeof ms, "%s/ms", data);
     host_mkdir(ms);
+    es_calib_set_ms(ms);
     {   /* EMOTIONALSENSE_PERF=1 (or --verbose): one line per second to stderr/logcat and <data>/logs/perf.log */
         char pd[1100], pp[1200];
         snprintf(pd, sizeof pd, "%s/logs", data);
@@ -1246,6 +1260,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         es_crash_tick();
         es_tex_tick();
         djmax_mode_tick();
+        es_calib_tick();
         fever_respect_tick();
         djmax_speed_tick();
         djmax_buttons_tick();
@@ -1349,6 +1364,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     shell->stop_s = host_monotonic_seconds();
     const int stuck = psp_runtime_shutdown();
     es_hle_shutdown();
+    es_exit_shutdown();
     if (stuck) psp_out("emotionalsense: %d guest thread(s) would not end\n", stuck);
     fflush(stdout);
     return stuck && !es_exit_code ? 1 : es_exit_code;

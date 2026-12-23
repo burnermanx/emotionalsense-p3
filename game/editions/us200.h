@@ -17,6 +17,9 @@
 #define ES_FN_UMD_CHECK_LOG  00061CEC  /* the anti-copy check's log formatter */
 #define ES_FN_PLAYER_LEVEL   00054B88  /* the unlock lock: the player level query */
 #define ES_FN_SOUND_START_A  00077C10  /* the sound player starts: Respect sets the speed */
+#define ES_FN_CHART_PARSED   00078778
+#define ES_FN_SCENE_REQUEST  00015DF8
+#define ES_SONG_LIST         0x00135F50u
 #define ES_FN_SOUND_START_B  00077C78  /* the stub called from PSN 0x1F738, the counterpart of KR 0x1FB14 (jal 0x7718C); the match's 0x77C70 is the other stub (PSN 0x16B20 = KR 0x170A4). Only traces */
 #define ES_FN_MESSAGE        00001680  /* window message: the unlock notices -- no match (0.439): the PSN function takes one more argument (t1 & 0xFF, new sixth parameter); same body, same a0/a1/a2/a3/t0, and its 13 call sites follow the KR ones in order (KR 0x413A0.. = PSN 0x412A8..) */
 #define ES_FN_PLAY_MARK      0005528C  /* "this chart has a play mark" -- several identical routines, told apart by their callees */

@@ -56,6 +56,8 @@
     <string name="row_high_fps_fx">높은 프레임 레이트: 효과(판정과 콤보, 1프레임 지연)</string>
     <string name="row_bga">BGA 부드럽게</string>
     <string name="cb_subpixel">레인 서브픽셀</string>
+    <string name="btn_calibrate">오디오·비디오 보정</string>
+    <string name="hint_calibrate">소리와 노트에 맞춰 누른 뒤 결과를 시험합니다</string>
     <string name="lbl_audio_offset">오디오 오프셋(ms): 소리가 늦으면 양수</string>
     <string name="lbl_video_offset">비디오 오프셋(ms): 양수는 노트를 더 일찍 표시</string>
     <string name="row_audio_output">오디오 출력</string>
@@ -110,6 +112,9 @@
     <string name="invite_body">선택 사항입니다. 이 팩은 게임을 훨씬 선명하게 해 주며, 가지고 있는 디스크로 이 기기에서 만듭니다. 약 %1$d분이 걸립니다(이 기기 기준 추정). 앱을 열어 두고, 화면을 켜 두고, 충전기를 연결해 두세요. 취소했다가 나중에 멈춘 곳부터 이어서 할 수 있습니다. 인터넷으로는 아무것도 전송하지 않습니다. \'나중에\'를 선택해도 텍스처 탭에 버튼이 있습니다.</string>
     <string name="invite_now">지금 만들기</string>
     <string name="invite_later">나중에</string>
+    <string name="calib_invite_title">오디오·비디오를 보정할까요?</string>
+    <string name="calib_invite_body">짧은 보정(소리와 노트에 맞춰 탭)으로 이 화면과 스피커에 맞출 수 있습니다. 오디오 탭에서 언제든지 할 수 있습니다.</string>
+    <string name="calib_invite_now">지금 보정</string>
     <string name="log_pack_removed">텍스처 팩을 삭제했습니다.</string>
     <string name="log_module_not_ready">모듈이 준비되지 않았습니다(%1$s).</string>
     <string name="st_kit">키트: %1$s</string>

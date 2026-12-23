@@ -13,9 +13,15 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+- **Music now starts where a PSP starts it**, up to about a tenth of a second earlier than before.
+- **New: guided audio and video calibration.** "Calibrate audio and video" (Audio tab, in the game, in the launcher and on Android) has you tap to a sound, then to the notes, try the result, fine-tune it and save. You can also do only one of the two, and after preparing a game you are asked once whether to calibrate. The audio offset now goes up to 500 ms.
 - **New icon** on Windows, Linux and Android.
 - **Android: a new launcher and new touch controls.** The launcher was redrawn, and the on-screen controls now follow the key mode of the song. The classic pad is still there in the options.
 - **Android: the OK button on the result screen no longer covers your score.**
+- **The options menu no longer slows the picture down.** Moving through it made the game behind it stutter, most of all on a Steam Deck.
+- **Android: the progress bar follows the work again.** Preparing a game a second time showed 100% from the start, and installing the module kept showing the last 100%.
 - **New: audio and video offsets.** If the sound reaches you late, raise the audio offset and the notes wait for it; if your screen shows the picture late, raise the video offset and the notes are drawn earlier. Both are in the options menu (Audio tab), in the launcher and on Android, start at zero and also apply in Mission mode. The music itself never moves.
 - **"Restart the game" no longer closes the window (Linux).** The menu's restart reloads the game in the same window, and the options you changed before it are the ones the new run uses. Closing the menu after changing an option that needs a restart now asks "Restart to apply the changes?": RESTART restarts at once, CANCEL (the default) puts the old values back.
 - **The launcher window is now titled just "EmotionalSense-P3"**, in every language.
@@ -25,9 +31,13 @@ release notes on GitHub. The technical list under `###` headings stays here.
 - **Android: new textures are upscaled by default.** When you come back from the game, the textures it found are upscaled in the background (with the AI pack built), never while the game runs. You can still turn it off in Textures; if you changed it before, your choice stays.
 - **Notes and keys panned to one side no longer fade away on a single speaker.** The game pans some sounds by flipping one side, which cancels itself when both sides are mixed.
 - **New: audio output, stereo or mono.** On a device with a single speaker choose Mono, so that nothing on the other channel is lost. It also applies to headphones.
+- **Android: audio latency now starts at "Auto"**, which makes the sound reach you sooner. If you hear crackles, raise it in the Audio tab. A value you had chosen is kept.
 - **New: audio buffer option (PC), and "Auto" in the Android audio latency.** On Android the audio options now have their own tab.
 
 ### Added
+
+- Guided calibration in a real stage (`docs/calibration.md`): `--calibrate`, `EMOTIONALSENSE_CALIBRATE`, `ES_CALIB_AUTOTAP` (test aid). `audio_offset` range is now -200..500. Menu, fine adjustment on the result, finish early (START), a one-time offer after a preparation (`calib_prompted`); it also opens with no save yet. 
+- ATRAC3+ streams start where the music starts, as on a PSP (`game/atrac_skip.h`, `ctest` `atrac_skip`): `sceAtracDecodeData` drops the encoder delay (65 to 96 ms, per file, from the `fact` chunk) and returns a short first block; `GetNextSample`, `GetNextDecodePosition` and `ResetPlayPosition` follow. Before, the port played it as part of the music. See `docs/calibration.md`.
 
 - psprecomp `75353f8` (15 commits), and `psp_audio_mono` (the final mix as (L+R)/2, off by default).
 - `__sceSasSetVolume`: a negative volume keeps its magnitude (no phase inversion), registered by NID over the toolkit's handler.

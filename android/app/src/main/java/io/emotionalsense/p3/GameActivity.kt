@@ -52,6 +52,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_AUDIO_OUTPUT = "audio_output"
         const val EXTRA_AUDIO_OFFSET = "audio_offset"
         const val EXTRA_VIDEO_OFFSET = "video_offset"
+        const val EXTRA_CALIBRATE = "calibrate"
         const val EXTRA_VERBOSE = "verbose"
         const val EXTRA_PERF = "perf"
         const val EXTRA_AUDIO_DRIVER = "audio_driver"
@@ -327,7 +328,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val unlockItems = intent?.getBooleanExtra(EXTRA_UNLOCK_ITEMS, true) ?: true
         nativeSetenv("EMOTIONALSENSE_UNLOCK_ITEMS", if (unlockItems) "1" else "0")
 
-        val latencyMs = intent?.getIntExtra(EXTRA_AUDIO_LATENCY_MS, 70) ?: 70
+        val latencyMs = intent?.getIntExtra(EXTRA_AUDIO_LATENCY_MS, 0) ?: 0
         if (latencyMs > 0) {   // 0 = Auto: the toolkit's own buffer
             nativeSetenv("EMOTIONALSENSE_AUDIO_LATENCY_MS", latencyMs.coerceIn(10, 500).toString())
         }
@@ -578,6 +579,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             val ms = intent?.getIntExtra(extra, 0) ?: 0
             if (ms != 0) { args.add(arg); args.add(ms.toString()) }
         }
+        if (intent?.getBooleanExtra(EXTRA_CALIBRATE, false) == true) args.add("--calibrate")
         Keymap.normalize(intent?.getStringExtra(EXTRA_KEYMAP)).takeIf { it.isNotEmpty() }?.let {
             args.add("--keymap"); args.add(it)
         }
