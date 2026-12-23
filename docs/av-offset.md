@@ -43,6 +43,6 @@ lane's copy match kr100's by identical code.
 - With High frame rate on, the extra frames stop a unit at the judgment line when it is crossing it; a unit already below the
   line keeps moving (`psprecomp/src/hfps.c`, `hfps_shift`). With a positive video offset every note not yet judged crosses the
   line, so it can hold there for part of one guest frame. From reading the code, not measured.
-- A side track that the game plays by itself (an option of some modes) is moved with the player's notes, so its sounds would
-  be off by the offset. From reading the code, not measured.
+- The side tracks (1 and 16) are moved with the lanes: in every mode tried (4T, 6T, 4B, 3.2T, 4.2T, 6.2T) they are the
+  player's. No option that makes the game play them by itself was found or tried.
 - A positive offset moves the last notes toward the end of the song; 500 ms was not tried on every chart.

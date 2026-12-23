@@ -96,7 +96,8 @@ void es_av_chart(uint32_t chart)
         for (uint32_t i = 0; tr && i < n; i++) {
             const uint32_t e = tr + 4 + i * 20;
             const double tms = (psp_read32(e + 4) & 0xFFu) == 5 ? tick_ms_of(psp_read32(e + 8), beat) : 0;
-            if (tms <= 0 || n_map >= 64) continue;
+            if (tms <= 0) continue;
+            if (n_map >= 64) { psp_log("av_offset: more than 63 tempo changes, the rest ignored\n"); continue; }
             const double at = psp_read32(e);
             int k = n_map++;
             while (k > 1 && map[k - 1].tick > at) { map[k] = map[k - 1]; k--; }
