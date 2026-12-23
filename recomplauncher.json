@@ -127,12 +127,82 @@
       "defaults": { "triggers_2t": "\"stick\"" }
     },
     {
-      "id": "keymap", "label": "Keyboard keys", "group": "Gameplay",
-      "help": "Restores the default keyboard keys (Z X A S, Q W, Enter, Backspace, arrows). Choosing the keys is done in the game (Options, SELECT on the title) or in the launcher's own Options > Controls: this schema has no way to ask for a key.",
-      "choices": [
-        { "label": "Default keys", "set": { "keymap": "\"\"" } }
-      ],
-      "defaults": { "keymap": "\"\"" }
+      "id": "keys", "label": "Keyboard", "group": "Controls",
+      "help": "The keyboard key of each PSP button. 4B plays with Left, Up, Triangle and Circle. Esc, F9, F11, F12 and the mouse cannot be used.",
+      "bindings": {
+        "max": 1,
+        "actions": [
+          { "label": "Up", "key": "key_up" },
+          { "label": "Down", "key": "key_down" },
+          { "label": "Left", "key": "key_left" },
+          { "label": "Right", "key": "key_right" },
+          { "label": "Cross", "key": "key_cross" },
+          { "label": "Circle", "key": "key_circle" },
+          { "label": "Square", "key": "key_square" },
+          { "label": "Triangle", "key": "key_triangle" },
+          { "label": "L", "key": "key_l" },
+          { "label": "R", "key": "key_r" },
+          { "label": "START", "key": "key_start" },
+          { "label": "SELECT", "key": "key_select" },
+          { "label": "Stick left", "key": "key_stick_left" },
+          { "label": "Stick right", "key": "key_stick_right" },
+          { "label": "Trigger L", "key": "key_trigger_left" },
+          { "label": "Trigger R", "key": "key_trigger_right" }
+        ]
+      },
+      "defaults": {
+        "key_up": "Up",
+        "key_down": "Down",
+        "key_left": "Left",
+        "key_right": "Right",
+        "key_cross": "Z",
+        "key_circle": "X",
+        "key_square": "A",
+        "key_triangle": "S",
+        "key_l": "Q",
+        "key_r": "W",
+        "key_start": "Return",
+        "key_select": "Backspace",
+        "key_stick_left": "E",
+        "key_stick_right": "R",
+        "key_trigger_left": "",
+        "key_trigger_right": ""
+      }
+    },
+    {
+      "id": "pad", "label": "Controller", "group": "Controls",
+      "help": "The controller button of each PSP button, by position (A is the bottom one). Press a button of the controller, not a key.",
+      "bindings": {
+        "max": 1,
+        "actions": [
+          { "label": "Up", "key": "pad_up", "pad": true },
+          { "label": "Down", "key": "pad_down", "pad": true },
+          { "label": "Left", "key": "pad_left", "pad": true },
+          { "label": "Right", "key": "pad_right", "pad": true },
+          { "label": "Cross", "key": "pad_cross", "pad": true },
+          { "label": "Circle", "key": "pad_circle", "pad": true },
+          { "label": "Square", "key": "pad_square", "pad": true },
+          { "label": "Triangle", "key": "pad_triangle", "pad": true },
+          { "label": "L", "key": "pad_l", "pad": true },
+          { "label": "R", "key": "pad_r", "pad": true },
+          { "label": "START", "key": "pad_start", "pad": true },
+          { "label": "SELECT", "key": "pad_select", "pad": true }
+        ]
+      },
+      "defaults": {
+        "pad_up": "D-Pad Up",
+        "pad_down": "D-Pad Down",
+        "pad_left": "D-Pad Left",
+        "pad_right": "D-Pad Right",
+        "pad_cross": "A",
+        "pad_circle": "B",
+        "pad_square": "X",
+        "pad_triangle": "Y",
+        "pad_l": "LB",
+        "pad_r": "RB",
+        "pad_start": "Start",
+        "pad_select": "Back"
+      }
     },
     {
       "id": "app_update_check", "label": "Check for program updates", "group": "Advanced",

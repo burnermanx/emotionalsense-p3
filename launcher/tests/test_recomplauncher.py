@@ -48,10 +48,15 @@ class Manifest(unittest.TestCase):
                 self.assertIn(v, vals, sid)
             self.assertEqual(json.loads(self.by_id[sid]["defaults"][sid]), es_main.CONFIG_DEFAULTS[sid], sid)
 
-    def test_keymap_setting_only_restores_the_default(self):
-        # the schema cannot capture a key: the one choice sets keymap to "", the launcher's default
-        self.assertEqual([json.loads(c["set"]["keymap"]) for c in self.by_id["keymap"]["choices"]], [""])
-        self.assertEqual(json.loads(self.by_id["keymap"]["defaults"]["keymap"]), es_main.CONFIG_DEFAULTS["keymap"])
+    def test_key_and_controller_lists_match_the_launcher(self):
+        import es_keymap as km
+        written = km.to_file("", "")
+        for sid, prefix, actions, pad in (("keys", "key_", km.ACTIONS, False), ("pad", "pad_", km.PAD_ACTIONS, True)):
+            b, d = self.by_id[sid]["bindings"], self.by_id[sid]["defaults"]
+            self.assertEqual([a["key"] for a in b["actions"]], [prefix + a for a in actions])
+            self.assertEqual([a.get("pad", False) for a in b["actions"]], [pad] * len(actions))
+            self.assertEqual(d, {prefix + a: written[prefix + a] for a in actions})
+            self.assertEqual(b["max"], 1)
 
     def test_edition_setting_lists_every_edition_and_there_is_no_update_option(self):
         got = [json.loads(c["set"]["edition"]) for c in self.by_id["edition"]["choices"]]

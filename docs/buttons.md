@@ -154,7 +154,16 @@ letters are turned by `rot` from the direction of their stored text, so their or
   judge's weight sum (judge `+0x814`) is 206 with `stick` and 6 with `lr` (where the 180 speed steps show LT / RT being L / R); the E / R keys reach 106 and 206; in 4T LT is L whatever the option says (15 speed steps).
 
 
-## Keyboard map (round 53): `keymap` (`EMOTIONALSENSE_KEYMAP`, `--keymap`)
+## Keyboard map (round 53) and controller map (0.5.1)
+
+`launcher.json` keeps one string per action, `key_<action>` (a letter in upper case, a trigger with no key as `""`) and `pad_<action>`; the game's
+lists, the PC launcher and RecompLauncher all write these, and the game reads them at start (`es_inputmap_load`, `exit_dialog.c`). The `keymap` text
+of 0.5.0 and older is read first and replaced on the next save. `--keymap` / `EMOTIONALSENSE_KEYMAP` replace the file's keys.
+
+**Controller:** the first 12 actions (`up` .. `select`), one button each, by position: `A` `B` `X` `Y` `LB` `RB` `LT` `RT` `LS` `RS` `Back` `Start`
+`D-Pad Up/Down/Left/Right` (PlayStation names are accepted). A button another action holds swaps places. A trigger no action holds keeps its role
+(`triggers_2t`). The on-screen symbols follow the map for the four face actions; a face action moved to a non-face button keeps its symbol, and the
+START / SELECT / L / R pills do not change. The stick is not remapped. The Android launcher has no screen for it (the game's Options has).
 
 One key per action; the default is the one the game always had.
 
@@ -172,14 +181,15 @@ One key per action; the default is the one the game always had.
 * **Reserved:** Escape, F9, F11 and F12 are refused; Alt+Enter stays the full screen toggle (with START on Enter, Alt held does not press START).
 * **A key another action holds swaps places** with the action being changed (so nothing is left unbound by accident). Only the triggers may have no key.
 * **Where to set it:** PC launcher, Options > Controls > Keyboard (a list of the 16 actions; Enter, then the new key; Esc cancels; "Restore default keys");
-  the game, SELECT on the title > Keyboard (the same list, applied at once and written to `launcher.json` as `keymap`); Android launcher, Controls > Keyboard
+  the game, SELECT on the title > Keyboard (the same list, applied at once and written to `launcher.json`); the controller list is the row under it, in both; Android launcher, Controls > Keyboard
   (a USB or Bluetooth keyboard; the key codes are named as SDL names them); CLI `EmotionalSense-P3 --keymap cross=z,... | default`.
-  `launcher.json` keeps `keymap` as that text (a string, not an object: the game's editor of the file only handles flat keys).
-  `recomplauncher.json` has one choice, "Default keys", which restores the default (its schema cannot capture a key).
-* **The gamepad does not change**, nor does the launcher's own navigation (arrows, Enter, Esc, and Q / E for tabs).
+  `recomplauncher.json` has two `bindings` lists, Keyboard and Controller. A letter it captures is the key's position on a US keyboard, while the
+  game reads the letter of the player's layout.
+* **The keyboard map does not change the gamepad**, nor does the launcher's own navigation (arrows, Enter, Esc, and Q / E for tabs).
 * **How it works (psprecomp `window.c`):** `psp_window_set_key`, `psp_window_set_keymap`, `psp_window_get_keymap`, `psp_window_keymap_reset`; names are
   converted to scancodes when applied. For the game's list, `psp_window_capture(1)` makes the next key press go to `psp_window_capture_key` instead of
   the game or the reserved keys (the key stays hidden from the game until it is let go). `psp_window_keymap_bits` is the pure function the `keymap` ctest checks
   (a remapped press gives the right PSP button, the old key no longer does).
 * **Test:** `ctest` (`keymap`), `launcher/tests/test_keymap.py`, `scripts/check_scripts.sh` (`check_keymap`: the list opens by a scripted pad, `EMOTIONALSENSE_TEST_CAPTURE_KEY=k`
-  presses K when the host waits for a key, the log and `launcher.json` show `keymap`).
+  presses K when the host waits for a key, the log shows `keymap` and `launcher.json` `key_up`). The controller list has no scripted route: it was
+  checked with a `uinput` virtual pad.

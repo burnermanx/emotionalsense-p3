@@ -509,7 +509,19 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 for (k in listOf("audio_offset", "video_offset")) {
                     j.optString(k, "").toIntOrNull()?.takeIf { it in MS_OPTIONS.getValue(k).second }?.let { putInt(k, it) }
                 }
-                if (j.has("keymap")) putString("keymap", Keymap.normalize(j.optString("keymap", "")))
+                // the game writes one "key_<action>" per action (and "keymap": ""); the prefs keep the one text
+                if (j.has("keymap")) {
+                    val spec = StringBuilder(j.optString("keymap", ""))
+                    for (a in Keymap.ACTIONS) if (j.has("key_$a")) spec.append(",$a=").append(j.optString("key_$a").ifEmpty { "none" })
+                    putString("keymap", Keymap.normalize(spec.toString()))
+                }
+            }
+            // the controller map has no screen here: the game reads it from this file, so it stays
+            val pad = JSONObject()
+            for (k in j.keys()) if (k.startsWith("pad_")) pad.put(k, j.get(k))
+            if (pad.length() > 0) {
+                f.writeText(pad.toString())
+                return
             }
         } catch (_: Exception) {
         }

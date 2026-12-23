@@ -13,6 +13,13 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **New: you can now change the controller buttons**, in the game (Options, "Controller") and in the launcher ("Controller"). The button symbols on screen follow your choice.
+- **RecompLauncher: keyboard keys and controller buttons can be changed there** (it could only restore the default keys).
+
+### Changed
+
+- `launcher.json` keeps one entry per action (`key_*`, `pad_*`) instead of the `keymap` text, which is still read and converted.
+
 ## [0.5.0] - 2026-12-23
 
 - **Music now starts where a PSP starts it**, up to about a tenth of a second earlier than before.

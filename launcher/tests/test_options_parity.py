@@ -12,7 +12,8 @@ sys.path.insert(0, str(ROOT / "launcher"))
 import es_main  # noqa: E402
 
 # Options of OPTION_TABS the dialog has no value row for. "keymap" is the "Keyboard" row (its own list of keys, es_opt_kb_*), not a value.
-NOT_A_VALUE_ROW = {"keymap": "the Keyboard row: a list of 16 keys, tab and place from ES_OPT_KB_TAB / ES_OPT_KB_POS"}
+NOT_A_VALUE_ROW = {"keymap": "the Keyboard row: a list of 16 keys, tab and place from ES_OPT_KB_TAB / ES_OPT_KB_POS",
+                   "padmap": "the Controller row, right after the Keyboard one"}
 
 
 def option_tabs():

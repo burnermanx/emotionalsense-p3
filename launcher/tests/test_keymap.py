@@ -64,15 +64,36 @@ class Keymap(unittest.TestCase):
         with mock.patch.dict(os.environ), mock.patch.object(tempfile, "tempdir", None), tempfile.TemporaryDirectory() as td:
             base = ["--data", td, "--kit", td]
             self.assertEqual(es_main.main(base + ["--keymap", "cross=x,start=Escape"]), 0)
-            self.assertEqual(json.loads((Path(td) / "launcher.json").read_text())["keymap"], "cross=x,circle=z")
+            stored = json.loads((Path(td) / "launcher.json").read_text())
+            self.assertEqual((stored["keymap"], stored["key_cross"], stored["key_circle"], stored["key_start"]),
+                             ("", "X", "Z", "Return"))
+            self.assertEqual(es_main.load_config(Path(td))["keymap"], "cross=x,circle=z")
             self.assertEqual(es_main.main(base + ["--keymap", "default"]), 0)
-            self.assertEqual(json.loads((Path(td) / "launcher.json").read_text())["keymap"], "")
+            self.assertEqual(es_main.load_config(Path(td))["keymap"], "")
+
+    def test_file_entries(self):
+        # RecompLauncher's names, the old "keymap" text under the new entries, PlayStation button names
+        keys, pad = km.from_file({"keymap": "up=i,cross=k", "key_cross": "Shift", "key_r": "Numpad 1",
+                                  "pad_cross": "Circle", "pad_l": "L2", "pad_up": "Z"})
+        self.assertEqual(keys, "up=i,cross=Left Shift,r=Keypad 1")
+        self.assertEqual(pad, "cross=B,circle=A,l=LT")
+        self.assertEqual(km.from_file(km.to_file(keys, pad)), (keys, pad))
+        self.assertEqual(km.to_file("", "")["key_trigger_left"], "")
+
+    def test_save_keeps_the_controller_map(self):
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "launcher.json").write_text('{"pad_cross": "RB"}')
+            es_main.save_config(Path(td), es_main.load_config(Path(td)))
+            stored = json.loads((Path(td) / "launcher.json").read_text())
+            self.assertEqual((stored["pad_cross"], stored["pad_r"]), ("RB", "A"))
+            self.assertNotIn("padmap", stored)
 
     def test_locales_have_the_keys(self):
         for lang in es_i18n.LANGS:
             d = json.loads((Path(es_i18n.__file__).parent / "locales" / (lang + ".json")).read_text(encoding="utf-8"))
             for k in ("options.keyboard", "options.keyboard.reset", "options.keyboard.press", "options.keyboard.none",
-                      "options.keyboard.reserved", "options.hint_keyboard", "options.keyboard.default", "options.keyboard.custom"):
+                      "options.keyboard.reserved", "options.hint_keyboard", "options.keyboard.default", "options.keyboard.custom",
+                      "options.controller", "options.controller.reset", "options.controller.press", "options.hint_controller"):
                 self.assertIn(k, d, (lang, k))
 
 
@@ -90,12 +111,19 @@ class Screen(unittest.TestCase):
             self.assertTrue(ui.message)
             ui.km_got("k")
             self.assertEqual(es_keymap_parse(ui)["cross"], "k")
-            self.assertEqual(json.loads((Path(td) / "launcher.json").read_text())["keymap"], "up=x,cross=k,circle=Up")
+            self.assertEqual(es_main.load_config(Path(td))["keymap"], "up=x,cross=k,circle=Up")
             ui.sel["keymap"] = len(es_keymap_rows(ui)) - 1
             ui.key("ok", None)                  # restore
             self.assertEqual(ui.cfg["keymap"], "")
             from PIL import Image
             self.assertIsInstance(ui.compose(), Image.Image)    # the screen draws
+            ui.km_pad, ui.sel["keymap"] = True, 4              # the controller list: cross takes the right button
+            ui.km_got("B")
+            self.assertEqual(ui.cfg["padmap"], "cross=B,circle=A")
+            self.assertIsInstance(ui.compose(), Image.Image)
+            ui.sel["keymap"] = len(es_keymap_rows(ui)) - 1
+            ui.key("ok", None)
+            self.assertEqual(ui.cfg["padmap"], "")
 
 
 def es_keymap_parse(ui):

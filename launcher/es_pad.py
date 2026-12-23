@@ -175,6 +175,18 @@ class Pad:
         self._axis[(d, key)] = on
         return on
 
+    def down(self) -> set:
+        """The controller buttons held now, named as es_keymap.PAD_NAMES (triggers past half count)."""
+        if self.sdl is None:
+            return set()
+        names = ((0, "A"), (1, "B"), (2, "X"), (3, "Y"), (4, "Back"), (6, "Start"), (7, "LS"), (8, "RS"),
+                 (9, "LB"), (10, "RB"), (11, "D-Pad Up"), (12, "D-Pad Down"), (13, "D-Pad Left"), (14, "D-Pad Right"))
+        s, out = self.sdl, set()
+        for g in self.gcs:
+            out.update(n for b, n in names if s.SDL_GameControllerGetButton(g, b))
+            out.update(n for ax, n in ((AX_LT, "LT"), (AX_RT, "RT")) if s.SDL_GameControllerGetAxis(g, ax) > DEAD)
+        return out
+
     def poll(self) -> List[str]:
         if self.sdl is None:
             return []
