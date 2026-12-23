@@ -35,6 +35,9 @@ object PrepareJob {
         private set
     val busy: Boolean get() = kind != null
     val cancelRequested = AtomicBoolean(false)
+    /** Why the last module install failed, for the banner; null once a new job starts. */
+    @Volatile var installError: String? = null
+        private set
     @Volatile var progressFrac = 0f
         private set
     @Volatile var progressLabel = ""
@@ -76,6 +79,7 @@ object PrepareJob {
         val app = context.applicationContext
         kind = k
         cancelRequested.set(false)
+        installError = null
         // negative: nothing to measure (the installer reports no steps), the screen shows a moving bar
         progressFrac = if (k == Kind.INSTALL) -1f else 0f
         progressLabel = if (k == Kind.INSTALL) Txt.s(R.string.notif_install) else ""
@@ -90,6 +94,7 @@ object PrepareJob {
                 work(app)
             } catch (t: Throwable) {
                 failed = true
+                if (k == Kind.INSTALL) installError = t.message
                 log(if (k == Kind.INSTALL) "Install error: ${t.message}" else if (t is TexPack.Cancelled) Txt.s(R.string.log_cancelled) else "ERROR: ${t.message}")
                 t.printStackTrace()
             } finally {
@@ -143,6 +148,8 @@ object PrepareJob {
                 }
                 else -> {
                     log("Module install failed (status=$status): $msg")
+                    // the user's own "Cancel" needs no error on screen
+                    if (status != PackageInstaller.STATUS_FAILURE_ABORTED) installError = msg.ifEmpty { "status $status" }
                     finish(context.applicationContext)
                 }
             }

@@ -560,7 +560,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
 
         val banner = when (snap.readiness) {
             ReadinessState.READY -> Txt.s(R.string.ban_ready, shortStamp)
-            ReadinessState.NEEDS_INSTALL -> Txt.s(R.string.ban_module_ready, snap.targetVersionCode)
+            ReadinessState.NEEDS_INSTALL -> PrepareJob.installError?.let { Txt.s(R.string.ban_install_failed, it) }
+                ?: Txt.s(R.string.ban_module_ready, snap.targetVersionCode)
             ReadinessState.NEEDS_REPREPARE_LAUNCHER_UPDATED -> Txt.s(R.string.ban_updated)
             ReadinessState.NEEDS_PREPARE_FIRST -> Txt.s(R.string.ban_extracted)
             ReadinessState.NEEDS_ISO -> Txt.s(R.string.ban_pick)

@@ -128,6 +128,7 @@
     <string name="ban_extracted">추출된 디스크를 찾았습니다. \'준비\'를 눌러 모듈을 빌드하세요.</string>
     <string name="ban_updated">런처가 업데이트되었습니다. 게임 모듈을 다시 준비하고 설치해야 합니다.</string>
     <string name="ban_module_ready">모듈이 준비되었습니다(v%1$d). \'모듈 설치\'를 눌러 마무리하세요.</string>
+    <string name="ban_install_failed">게임 모듈이 설치되지 않았습니다: %1$s</string>
     <string name="ban_ready">플레이 준비 완료(키트 %1$s)</string>
     <string name="tex_na">이 버전에는 텍스처 확대 도구가 없습니다.</string>
     <string name="tex_busy">팩을 만드는 중: 게임이 백그라운드에서 한 번에 한 경로씩 실행됩니다. 앱을 열어 두고 화면을 켜 두세요.</string>

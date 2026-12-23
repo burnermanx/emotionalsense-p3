@@ -128,6 +128,7 @@
     <string name="ban_extracted">Disco extraído encontrado. Clique em Preparar para compilar o módulo.</string>
     <string name="ban_updated">O launcher foi atualizado. É necessário preparar e reinstalar o módulo do jogo novamente.</string>
     <string name="ban_module_ready">Módulo pronto (v%1$d). Clique em Instalar Módulo para concluir.</string>
+    <string name="ban_install_failed">O módulo do jogo não foi instalado: %1$s</string>
     <string name="ban_ready">Pronto para jogar (kit %1$s)</string>
     <string name="tex_na">Esta versão não traz o ampliador de texturas.</string>
     <string name="tex_busy">Montando o pacote: o jogo roda em segundo plano, uma rota por vez. Mantenha o app aberto e a tela ligada.</string>

@@ -129,6 +129,7 @@
     <string name="ban_extracted">Extracted disc found. Tap Prepare to build the module.</string>
     <string name="ban_updated">The launcher was updated. The game module has to be prepared and installed again.</string>
     <string name="ban_module_ready">Module ready (v%1$d). Tap Install module to finish.</string>
+    <string name="ban_install_failed">The game module was not installed: %1$s</string>
     <string name="ban_ready">Ready to play (kit %1$s)</string>
     <string name="tex_na">This version does not include the texture upscaler.</string>
     <string name="tex_busy">Building the pack: the game runs in the background, one route at a time. Keep the app open and the screen on.</string>
