@@ -28,6 +28,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 - **Android: new textures are upscaled by default.** When you come back from the game, the textures it found are upscaled in the background (with the AI pack built), never while the game runs. You can still turn it off in Textures; if you changed it before, your choice stays.
 - **Notes and keys panned to one side no longer fade away on a single speaker.** The game pans some sounds by flipping one side, which cancels itself when both sides are mixed.
 - **New: audio output, stereo or mono.** On a device with a single speaker choose Mono, so that nothing on the other channel is lost. It also applies to headphones.
+- **Android: audio latency now starts at "Auto"**, which makes the sound reach you sooner. If you hear crackles, raise it in the Audio tab. A value you had chosen is kept.
 - **New: audio buffer option (PC), and "Auto" in the Android audio latency.** On Android the audio options now have their own tab.
 
 ### Added

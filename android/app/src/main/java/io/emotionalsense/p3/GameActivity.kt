@@ -328,7 +328,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val unlockItems = intent?.getBooleanExtra(EXTRA_UNLOCK_ITEMS, true) ?: true
         nativeSetenv("EMOTIONALSENSE_UNLOCK_ITEMS", if (unlockItems) "1" else "0")
 
-        val latencyMs = intent?.getIntExtra(EXTRA_AUDIO_LATENCY_MS, 70) ?: 70
+        val latencyMs = intent?.getIntExtra(EXTRA_AUDIO_LATENCY_MS, 0) ?: 0
         if (latencyMs > 0) {   // 0 = Auto: the toolkit's own buffer
             nativeSetenv("EMOTIONALSENSE_AUDIO_LATENCY_MS", latencyMs.coerceIn(10, 500).toString())
         }
