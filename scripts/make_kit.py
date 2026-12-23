@@ -222,6 +222,11 @@ def main() -> int:
             shutil.copy2(f, deps / "lib" / f.name, follow_symlinks=False)
         if a.sdl3:
             shutil.copy2(a.sdl3, deps / "lib" / Path(a.sdl3).name, follow_symlinks=True)
+        # SDL2 needs libXss (screen saver), which a clean desktop (Fedora) may not have: ship it beside the game
+        xss = [p for d in ("/usr/lib", "/usr/lib64") for p in Path(d).glob("**/libXss.so.1")]
+        if not xss:
+            sys.exit("libXss.so.1 not found on the build machine (install libxss1 / libXScrnSaver)")
+        shutil.copy2(xss[0], deps / "lib" / "libXss.so.1", follow_symlinks=True)
         def solib(prefix):
             c = sorted(p.name for p in (deps / "lib").glob(prefix + ".so.*") if p.is_symlink() or True)
             return "deps/lib/" + prefix + ".so"
