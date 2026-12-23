@@ -257,7 +257,7 @@ def reload_config(data: Path, cfg: dict) -> None:
 
 def save_config(data: Path, cfg: dict) -> None:
     data.mkdir(parents=True, exist_ok=True)
-    out = {k: v for k, v in cfg.items() if k != "padmap"}
+    out = dict(cfg)
     out.update(es_keymap.to_file(str(cfg.get("keymap", "") or ""), str(cfg.get("padmap", "") or "")))
     (data / "launcher.json").write_text(json.dumps(out, indent=1))
 
@@ -674,6 +674,8 @@ def main(argv=None) -> int:
     data = a.data or es_prepare.user_data_dir()
     from es_pipeline import refuse_real_data
     refuse_real_data(data)
+    if a.run:
+        es_keymap.sync_file(data / "launcher.json")
     cfg = load_config(data)
     es_i18n.set_language(a.lang or cfg["language"])
     kit = a.kit or es_prepare.default_kit()

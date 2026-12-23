@@ -518,7 +518,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             }
             // the controller map has no screen here: the game reads it from this file, so it stays
             val pad = JSONObject()
-            for (k in j.keys()) if (k.startsWith("pad_")) pad.put(k, j.get(k))
+            for (k in j.keys()) if (k.startsWith("pad")) pad.put(k, j.get(k))
             if (pad.length() > 0) {
                 f.writeText(pad.toString())
                 return

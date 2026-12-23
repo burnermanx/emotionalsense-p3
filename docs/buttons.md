@@ -157,8 +157,10 @@ letters are turned by `rot` from the direction of their stored text, so their or
 ## Keyboard map (round 53) and controller map (0.5.1)
 
 `launcher.json` keeps one string per action, `key_<action>` (a letter in upper case, a trigger with no key as `""`) and `pad_<action>`; the game's
-lists, the PC launcher and RecompLauncher all write these, and the game reads them at start (`es_inputmap_load`, `exit_dialog.c`). The `keymap` text
-of 0.5.0 and older is read first and replaced on the next save. `--keymap` / `EMOTIONALSENSE_KEYMAP` replace the file's keys.
+lists, the PC launcher and RecompLauncher all write these, and the game reads them at start (`es_inputmap_load`, `exit_dialog.c`). `keymap` and
+`padmap` hold the last resolved maps (the `keymap` of 0.5.0 and older is the same text), and an entry counts only when it differs from them:
+RecompLauncher writes just the action the player changed, and the button it takes has to swap away from the action that held it. `--run` writes the
+result back (`es_keymap.sync_file`). `--keymap` / `EMOTIONALSENSE_KEYMAP` replace the file's keys.
 
 **Controller:** the first 12 actions (`up` .. `select`), one button each, by position: `A` `B` `X` `Y` `LB` `RB` `LT` `RT` `LS` `RS` `Back` `Start`
 `D-Pad Up/Down/Left/Right` (PlayStation names are accepted). A button another action holds swaps places. A trigger no action holds keeps its role

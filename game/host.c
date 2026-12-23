@@ -592,7 +592,9 @@ static void restart_options(const char *root, const char **fever, const char **s
     if ((v = json_opt(root, "speed", slot, &n))) *speed_mode = v;
     if ((v = json_opt(root, "button_style", slot, &n))) *buttons_mode = v;
     if ((v = json_opt(root, "triggers_2t", slot, &n))) *trig_mode = v;
-    *keymap = NULL;      /* the in-game lists may have changed the maps: launcher.json is read again */
+    {   char have[8];    /* launcher.json has the map (the in-game list may have changed it): it wins over what the shell was started with */
+        if (es_json_get(root, "keymap", have, sizeof have)) *keymap = NULL;
+    }
     if ((v = json_opt(root, "confirm", slot, &n))) *confirm = v;
     if ((v = json_opt(root, "start_mode", slot, &n))) *fullscreen = !strcmp(v, "window") ? "0" : !strcmp(v, "fullscreen") ? "1" : "auto";
     if ((v = json_opt(root, "renderer", slot, &n))) *renderer = !strcmp(v, "auto") ? NULL : v;

@@ -66,7 +66,7 @@ class Keymap(unittest.TestCase):
             self.assertEqual(es_main.main(base + ["--keymap", "cross=x,start=Escape"]), 0)
             stored = json.loads((Path(td) / "launcher.json").read_text())
             self.assertEqual((stored["keymap"], stored["key_cross"], stored["key_circle"], stored["key_start"]),
-                             ("", "X", "Z", "Return"))
+                             ("cross=x,circle=z", "X", "Z", "Return"))
             self.assertEqual(es_main.load_config(Path(td))["keymap"], "cross=x,circle=z")
             self.assertEqual(es_main.main(base + ["--keymap", "default"]), 0)
             self.assertEqual(es_main.load_config(Path(td))["keymap"], "")
@@ -80,13 +80,36 @@ class Keymap(unittest.TestCase):
         self.assertEqual(km.from_file(km.to_file(keys, pad)), (keys, pad))
         self.assertEqual(km.to_file("", "")["key_trigger_left"], "")
 
+    def test_one_changed_entry_swaps(self):
+        # RecompLauncher writes only the action the player changed, over a file that has every one
+        full = km.to_file("", "")
+        got = km.from_file({**full, "pad_cross": "B", "key_cross": "X"})
+        self.assertEqual(got, ("cross=x,circle=z", "cross=B,circle=A"))
+        swapped = km.to_file(*got)
+        self.assertEqual(km.from_file({**swapped, "pad_circle": "B"}), ("cross=x,circle=z", ""))
+        # its "Reset to Default" writes every default back
+        self.assertEqual(km.from_file({**swapped, "key_cross": "Z", "key_circle": "X", "pad_cross": "A", "pad_circle": "B"}), ("", ""))
+
+    def test_run_writes_the_swap_back(self):
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "launcher.json"
+            f.write_text(json.dumps({**km.to_file("", ""), "pad_cross": "B", "unlock": False}))
+            km.sync_file(f)
+            stored = json.loads(f.read_text())
+            self.assertEqual((stored["pad_cross"], stored["pad_circle"], stored["unlock"]), ("B", "A", False))
+
+    def test_mouse_is_refused(self):
+        m = dict(km.DEFAULTS)
+        for k in ("Mouse Left", "Wheel Up"):
+            self.assertEqual(km.set_key(m, "cross", k), km.UNKNOWN)
+
     def test_save_keeps_the_controller_map(self):
         with tempfile.TemporaryDirectory() as td:
             (Path(td) / "launcher.json").write_text('{"pad_cross": "RB"}')
             es_main.save_config(Path(td), es_main.load_config(Path(td)))
             stored = json.loads((Path(td) / "launcher.json").read_text())
             self.assertEqual((stored["pad_cross"], stored["pad_r"]), ("RB", "A"))
-            self.assertNotIn("padmap", stored)
+            self.assertEqual(stored["padmap"], "cross=RB,r=A")
 
     def test_locales_have_the_keys(self):
         for lang in es_i18n.LANGS:

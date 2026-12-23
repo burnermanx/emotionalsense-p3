@@ -29,6 +29,7 @@
 #include <string.h>
 
 #include "calib.h"
+#include <SDL_stdinc.h>
 #include "exit_text.h"
 #include "opt_json.h"
 #include "opt_text.h"
@@ -312,21 +313,34 @@ static int g_kb_wait;                    /* a capture just ended: ignore the pad
 static int opt_rows(void) { return g_nvis + 2 * g_launcher_row; }   /* "Restart the game" and "Open the launcher" end every tab */
 
 /* launcher.json keeps one key per action ("key_cross": "Z", "pad_cross": "A"), the names RecompLauncher writes too. */
+/* "keymap" / "padmap" hold the last resolved maps; a "key_*" / "pad_*" entry counts only when it differs from them, because
+ * RecompLauncher writes just the action the player changed (es_keymap.from_file is the same rule). */
 void es_inputmap_load(const char *root, int keys) {
+    static char spec[1100], base[KB_ACTIONS][64];
     char k[40], v[64];
-    if (keys) {      /* the old "keymap" text first: a launcher.json from 0.5.0 and older */
-        static char spec[1100];
+    if (keys) {
         psp_window_set_keymap(es_json_get(root, "keymap", spec, sizeof spec) ? spec : "");
+        for (int i = 0; i < KB_ACTIONS; i++) psp_window_key_name(psp_window_action_name(i), base[i], sizeof base[i]);
         for (int i = 0; i < KB_ACTIONS; i++) {
             snprintf(k, sizeof k, "key_%s", psp_window_action_name(i));
-            if (es_json_get(root, k, v, sizeof v) && psp_window_set_key(psp_window_action_name(i), v) != 0)
+            if (es_json_get(root, k, v, sizeof v) && SDL_strcasecmp(*v ? v : "none", base[i]) &&
+                psp_window_set_key(psp_window_action_name(i), v) != 0)
                 psp_log("emotionalsense: %s = '%s' refused\n", k, v);
         }
     }
     psp_window_padmap_reset();
+    if (es_json_get(root, "padmap", spec, sizeof spec))          /* "cross=B,up=Y" */
+        for (char *p = spec, *next; p && *p; p = next) {
+            next = strchr(p, ',');
+            if (next) *next++ = 0;
+            char *eq = strchr(p, '=');
+            if (eq) { *eq = 0; psp_window_set_pad_button(p, eq + 1); }
+        }
+    for (int i = 0; i < PSP_PAD_ACTIONS; i++) psp_window_pad_button_name(psp_window_action_name(i), base[i], sizeof base[i]);
     for (int i = 0; i < PSP_PAD_ACTIONS; i++) {
         snprintf(k, sizeof k, "pad_%s", psp_window_action_name(i));
-        if (es_json_get(root, k, v, sizeof v) && psp_window_set_pad_button(psp_window_action_name(i), v) != 0)
+        if (es_json_get(root, k, v, sizeof v) && SDL_strcasecmp(v, base[i]) &&
+            psp_window_set_pad_button(psp_window_action_name(i), v) != 0)
             psp_log("emotionalsense: %s = '%s' refused\n", k, v);
     }
 }
@@ -342,18 +356,25 @@ static int map_write(const char *prefix, const char *action, const char *value) 
 static void kb_save(void) {              /* the map is applied already; launcher.json keeps it for the next start and for the launchers */
     char spec[1100], nm[64];
     if (psp_window_get_keymap(spec, sizeof spec) != 0 || !g_root[0]) return;
-    int w = es_json_set(g_root, "keymap", "");      /* replaced by the keys below */
+    int w = es_json_set(g_root, "keymap", spec);
     for (int i = 0; i < KB_ACTIONS; i++)
         if (psp_window_key_name(psp_window_action_name(i), nm, sizeof nm) == 0) w |= map_write("key", psp_window_action_name(i), nm);
     psp_log("options: keymap = '%s' (%s)\n", spec, w == 0 ? "saved" : "not saved");
 }
 
 static void pad_save(void) {
-    char nm[64];
+    char nm[64], spec[400] = "";
+    static const char *const def[PSP_PAD_ACTIONS] = { "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right", "A", "B", "X", "Y", "LB", "RB", "Start", "Back" };
     if (!g_root[0]) return;
     int w = 0;
-    for (int i = 0; i < PSP_PAD_ACTIONS; i++)
-        if (psp_window_pad_button_name(psp_window_action_name(i), nm, sizeof nm) == 0) w |= map_write("pad", psp_window_action_name(i), nm);
+    for (int i = 0; i < PSP_PAD_ACTIONS; i++) {
+        const char *a = psp_window_action_name(i);
+        if (psp_window_pad_button_name(a, nm, sizeof nm) != 0) continue;
+        w |= map_write("pad", a, nm);
+        const size_t o = strlen(spec);
+        if (strcmp(nm, def[i])) snprintf(spec + o, sizeof spec - o, "%s%s=%s", o ? "," : "", a, nm);
+    }
+    w |= es_json_set(g_root, "padmap", spec);
     psp_log("options: controller map %s\n", w == 0 ? "saved" : "not saved");
 }
 

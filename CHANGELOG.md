@@ -18,7 +18,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Changed
 
-- `launcher.json` keeps one entry per action (`key_*`, `pad_*`) instead of the `keymap` text, which is still read and converted.
+- `launcher.json` keeps one entry per action (`key_*`, `pad_*`) besides the resolved `keymap` / `padmap` texts.
 
 ## [0.5.0] - 2026-12-23
 
