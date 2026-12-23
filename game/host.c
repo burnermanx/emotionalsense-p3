@@ -792,11 +792,6 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         for (int k = 0; k < 5; k++) if (!strcmp(buttons_mode, names[k])) { djmax_button_style = k; found = 1; }
         if (!found) psp_log("emotionalsense: unknown buttons style '%s', using auto\n", buttons_mode);
     }
-    es_inputmap_load(data, !(keymap && *keymap));   /* launcher.json's maps; a --keymap replaces the keys of the file */
-    if (keymap && *keymap) {                      /* before the window: the map is plain data */
-        int bad = psp_window_set_keymap(keymap);
-        if (bad) psp_log("emotionalsense: keymap: %d entries refused (unknown action or key, or a reserved key)\n", bad);
-    }
     djmax_triggers_stick = 1;                     /* the default */
     if (trig_mode && *trig_mode) {
         if (!strcmp(trig_mode, "lr")) djmax_triggers_stick = 0;
@@ -1041,6 +1036,12 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
          psp_window_start("EmotionalSense-P3", scale)) != 0) {
         psp_fatal("could not open a window\n");
         return 1;
+    }
+    /* After the window: a key name needs the video's keyboard map (empty before it, so Windows refused every key). */
+    es_inputmap_load(data, !(keymap && *keymap));   /* launcher.json's maps; a --keymap replaces the keys of the file */
+    if (keymap && *keymap) {
+        int bad = psp_window_set_keymap(keymap);
+        if (bad) psp_log("emotionalsense: keymap: %d entries refused (unknown action or key, or a reserved key)\n", bad);
     }
 #ifdef __ANDROID__
     /* Phones run auto at 1x: 2x and up multiply the GPU's work and slowed a mid-range Adreno (512) well

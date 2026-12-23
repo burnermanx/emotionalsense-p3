@@ -17,6 +17,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 - **New: you can now change the controller buttons**, in the game (Options, "Controller") and in the launcher ("Controller"). The button symbols on screen follow your choice.
 - **RecompLauncher: keyboard keys and controller buttons can be changed there** (it could only restore the default keys).
+- **Windows: changing the keyboard keys now works.** The game refused every change and kept the default keys.
 - **Music now starts where a PSP starts it**, up to about a tenth of a second earlier than before.
 - **New: guided audio and video calibration.** "Calibrate audio and video" (Audio tab, in the game, in the launcher and on Android) has you tap to a sound, then to the notes, try the result, fine-tune it and save. You can also do only one of the two, and after preparing a game you are asked once whether to calibrate. The audio offset now goes up to 500 ms.
 - **New icon** on Windows, Linux and Android.
