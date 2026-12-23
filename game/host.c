@@ -557,6 +557,7 @@ static int keep_png_skip(uint64_t key) {
     return psp_render_glyph_key(key);
 }
 
+void es_inputmap_load(const char *root, int keys);   /* exit_dialog.c */
 /* Library mode (the shell, Linux): es_game_run replaces main and returns instead of ending the process. */
 static int es_run(es_shell_api *shell, int argc, char **argv);
 #ifdef ES_SHELL_LIB
@@ -573,7 +574,6 @@ static int is_dir(const char *p) {
 
 /* A restart inside the shell: the options the in-game menu can change (launcher.json) win over what the shell was started with, so
  * what was changed before "Restart the game" is what the new run uses (precedence of a first run: CLI > env > launcher.json). */
-void es_inputmap_load(const char *root, int keys);   /* exit_dialog.c */
 static const char *json_opt(const char *root, const char *key, char slot[][96], int *n) {
     if (*n >= 32 || !es_json_get(root, key, slot[*n], 96)) return NULL;
     return slot[(*n)++];
