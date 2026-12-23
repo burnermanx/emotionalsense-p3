@@ -773,7 +773,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         savePref { putBoolean("tex_invite_pending", true) }
         val current = edition
         val started = PrepareJob.start(this, PrepareJob.Kind.PREPARE) { ctx ->
-            val n = (if (iso != null) 1 else 0) + (if (updateTree != null) 1 else 0)
+            // neither one: preparing the current edition again, still one stage (0 would make the progress infinite)
+            val n = maxOf(1, (if (iso != null) 1 else 0) + (if (updateTree != null) 1 else 0))
             var stage = 0
             fun run(spec: IsoExtractor.IsoSourceSpec?, ed: String?) {
                 val i = stage++

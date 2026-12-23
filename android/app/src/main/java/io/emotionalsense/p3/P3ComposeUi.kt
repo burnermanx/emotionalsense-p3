@@ -833,15 +833,17 @@ private fun LoadingScreen(state: P3UiState, bottomInset: Dp, onCancel: () -> Uni
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(text = "$pct%", color = P3Colors.Cyan, fontSize = 28.sp, fontWeight = FontWeight.Bold) // i18n-ok
+                    if (state.progressFrac >= 0f) {
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(text = "$pct%", color = P3Colors.Cyan, fontSize = 28.sp, fontWeight = FontWeight.Bold) // i18n-ok
+                    }
                 }
-                LinearProgressIndicator(
-                    progress = { frac },
-                    color = P3Colors.Green,
-                    trackColor = P3Colors.SurfaceBorder,
-                    modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)),
-                )
+                val barShape = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
+                if (state.progressFrac >= 0f) {
+                    LinearProgressIndicator(progress = { frac }, color = P3Colors.Green, trackColor = P3Colors.SurfaceBorder, modifier = barShape)
+                } else {
+                    LinearProgressIndicator(color = P3Colors.Green, trackColor = P3Colors.SurfaceBorder, modifier = barShape)
+                }
                 if (state.lastLog.isNotBlank()) {
                     Surface(shape = RoundedCornerShape(10.dp), color = Color(0x99050709), modifier = Modifier.fillMaxWidth()) {
                         Text(
