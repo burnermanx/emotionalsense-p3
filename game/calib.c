@@ -493,6 +493,8 @@ uint32_t es_calib_filter(uint32_t btns, int esc, int on_title)
         }
         if (j && (rising & PAD_TAP)) tap(judge_ms(j));
         if (stage == ES_CAL_TEST) return btns & ~(PAD_START | PAD_SELECT);   /* played for real */
+        /* the video stage's notes are on the second lane: any tap presses it, so the game shows its judgment */
+        if (stage == ES_CAL_VIDEO && (btns & PAD_TAP)) return PAD_UP;
     }
     return 0;
 }

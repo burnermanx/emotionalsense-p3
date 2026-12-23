@@ -29,7 +29,7 @@ nothing until "Save". A grey value was not measured in this run; the note "not e
 | Stage | Sound | Notes | Measured |
 |---|---|---|---|
 | Audio | clicks every 500 ms | none | `audio_offset` = median of (tap - beat), on the judgment clock |
-| Video | silence | one lane, every 500 ms | `video_offset` = median of (tap - note) |
+| Video | silence | one lane, every 500 ms; any tap hits the note, so the game shows its judgment | `video_offset` = median of (tap - note) |
 | Test | an original song, the game's most common keysound on the notes and alone on each bar | 4 lanes | average error with both values applied (shown, not saved) |
 
 4 warm-up beats, 16 counted taps, outliers past max(45 ms, 2.5 MAD) dropped; with fewer than 4 taps the value is kept.
@@ -37,8 +37,8 @@ The audio stage clicks until 16 taps: the song's music ends at about 114 s, so a
 taps. The video stage has 24 notes and ends after them.
 
 **START** ends the stage with what was tapped (a measuring stage needs 4 taps, else it goes on; the test goes to the result).
-**SELECT** or Esc drops the stage and goes to the result. Android shows both buttons on screen; "tap anywhere" counts only while
-a measuring stage runs, and the menu and result rows are tapped directly (-5, -1, +1, +5 on the value rows).
+**SELECT** or Esc drops the stage and goes to the result. Android shows both buttons on screen, plus one big
+tap button on the left in the measuring stages, and the menu and result rows are tapped directly (-5, -1, +1, +5 on the value rows).
 
 ## What runs in the game
 

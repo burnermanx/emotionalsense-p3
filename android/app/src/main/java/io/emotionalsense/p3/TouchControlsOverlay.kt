@@ -484,10 +484,11 @@ class TouchControlsOverlay(
             buildResultButton(w, h, u)
             return
         }
-        // A measuring stage: finish early and cancel on screen; while it runs, the rest of the screen is one button (onTouchEvent).
+        // A measuring stage: one big tap button on the left, finish early and cancel on the right.
         if (sceneKind == TouchTable.SCENE_CALIB_TAP || sceneKind == TouchTable.SCENE_CALIB_WAIT) {
             addRoundRect(B_SELECT, w - u * 0.300f, u * 0.085f, u * 0.170f, u * 0.090f, u * 0.026f, GlyphKind.SELECT_MODE)
             addRoundRect(B_START, w - u * 0.110f, u * 0.085f, u * 0.170f, u * 0.090f, u * 0.026f, GlyphKind.START_BTN)
+            addCircle(B_CROSS, u * 0.270f, h - u * 0.300f, u * 0.220f, GlyphKind.FACE_CROSS)
             return
         }
         if (sceneKind == TouchTable.SCENE_CALIB_DIALOG) return
@@ -967,7 +968,7 @@ class TouchControlsOverlay(
                     if (tt != null && updateTurntableMove(tt, px)) hapticNow = true
                 } else {
                     val hit = hitTestControl(px, py)
-                    newMask = newMask or if (hit == 0 && sceneKind == TouchTable.SCENE_CALIB_TAP) B_CROSS else hit
+                    newMask = newMask or hit
                 }
             }
         }
