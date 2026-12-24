@@ -11,7 +11,7 @@
     <string name="opt_original">Original (PSP)</string>
     <string name="opt_none">nenhuma</string>
     <string name="tex_lanczos_mem">Lanczos 4x (usa memória)</string>
-    <string name="high_fps_auto">Automático (padrão: liga em tela fixa acima de 60 Hz)</string>
+    <string name="high_fps_auto">Automático (padrão: liga em tela de taxa fixa)</string>
     <string name="bga_blend" formatted="false">Suave 50% (blend)</string>
     <string name="confirm_cross">Cruz (✕)</string>
     <string name="confirm_circle">Círculo (○)</string>

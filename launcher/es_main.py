@@ -33,7 +33,7 @@ CONFIG_DEFAULTS = {
     "present_filter": "sharp",  # final picture filter: sharp, nearest, linear
     "tex_upscale": "off",     # real-time upscale of textures the pack has no file for: off, lanczos
     "aa": "off",              # anti-aliasing: off, ssaa2, ssaa4
-    "high_fps": "auto",       # frames between the guest's 59.94 Hz ones, at the screen rate: auto (on for a fixed refresh screen above 62 Hz), off, on
+    "high_fps": "auto",       # frames between the guest's 59.94 Hz ones, at the screen rate: auto (on for a fixed refresh screen), off, on
     "high_fps_effects": "on", # with high_fps: the HUD effects (judgment, combo) drawn between two frames, one frame late: on, off
     "audio_offset": 0,        # ms, -200..500: positive delays notes and judgment against the music (docs/av-offset.md)
     "video_offset": 0,        # ms, -200..200: positive draws the notes earlier

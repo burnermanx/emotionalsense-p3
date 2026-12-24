@@ -15,6 +15,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 - **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Automatic" turns it on by itself again when your graphics driver allows it.
 - **Exact note position, a new option.** With high frame rate on, each note is drawn exactly where the song has it, so long notes and speed changes no longer shake. It is off by default: turn it on in the launcher or in the game's options.
+- **Smoother notes on 60 Hz screens and phones too.** High frame rate now also works there: each picture shows the notes where they are at that moment.
 
 ### Added
 
@@ -23,6 +24,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 ### Changed
 
 - Windows: high fps presents a frame only when the screen has shown the one before (`EMOTIONALSENSE_PRESENT_AHEAD`), and `auto` is on again when the driver has `present_wait`.
+- High fps also runs on a fixed 60 Hz screen, on PC and Android (`psp_render_high_fps_60`), and `auto` turns it on there.
 
 ## [0.5.0] - 2026-12-23
 

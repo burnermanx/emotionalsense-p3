@@ -959,7 +959,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         else if (strcmp(aa_opt, "off"))
             psp_log("emotionalsense: unknown --aa '%s', using off\n", aa_opt);
     }
-    /* High fps (round 42): auto|off|on (auto: on for a fixed refresh screen above 62 Hz). EMOTIONALSENSE_HFPS_MENUS=1 also extrapolates what moves steadily outside
+    /* High fps (round 42): auto|off|on (auto: on for a fixed refresh screen). EMOTIONALSENSE_HFPS_MENUS=1 also extrapolates what moves steadily outside
      * the lane (menus), see docs/high-fps.md. The renderer refuses it without the direct present. */
     if (!high_fps || !*high_fps) high_fps = "auto";
     else if (strcmp(high_fps, "on") && strcmp(high_fps, "off") && strcmp(high_fps, "auto")) {

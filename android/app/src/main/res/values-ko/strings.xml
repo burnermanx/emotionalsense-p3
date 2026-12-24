@@ -11,7 +11,7 @@
     <string name="opt_original">오리지널(PSP)</string>
     <string name="opt_none">없음</string>
     <string name="tex_lanczos_mem">Lanczos 4x(메모리 사용)</string>
-    <string name="high_fps_auto">자동(기본값: 60 Hz를 넘는 고정 주사율 화면에서 켜짐)</string>
+    <string name="high_fps_auto">자동(기본값: 고정 주사율 화면에서 켜짐)</string>
     <string name="bga_blend" formatted="false">부드럽게 50%(블렌드)</string>
     <string name="confirm_cross">엑스(✕)</string>
     <string name="confirm_circle">동그라미(○)</string>

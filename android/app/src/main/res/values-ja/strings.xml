@@ -11,7 +11,7 @@
     <string name="opt_original">オリジナル（PSP）</string>
     <string name="opt_none">なし</string>
     <string name="tex_lanczos_mem">Lanczos 4x（メモリを使用）</string>
-    <string name="high_fps_auto">自動（デフォルト：60 Hzを超える固定レートの画面でオン）</string>
+    <string name="high_fps_auto">自動（デフォルト：固定レートの画面でオン）</string>
     <string name="bga_blend" formatted="false">スムーズ50%（ブレンド）</string>
     <string name="confirm_cross">バツ（✕）</string>
     <string name="confirm_circle">マル（○）</string>

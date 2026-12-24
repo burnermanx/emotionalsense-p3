@@ -12,7 +12,7 @@
     <string name="opt_original">Original (PSP)</string>
     <string name="opt_none">none</string>
     <string name="tex_lanczos_mem">Lanczos 4x (uses memory)</string>
-    <string name="high_fps_auto">Automatic (default: on for a fixed-rate screen above 60 Hz)</string>
+    <string name="high_fps_auto">Automatic (default: on for a fixed-rate screen)</string>
     <string name="bga_blend" formatted="false">Smooth 50% (blend)</string>
     <string name="confirm_cross">Cross (✕)</string>
     <string name="confirm_circle">Circle (○)</string>
