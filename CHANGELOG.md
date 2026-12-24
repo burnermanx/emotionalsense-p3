@@ -13,6 +13,12 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Automatic" turns it on by itself again when your graphics driver allows it.
+
+### Changed
+
+- Windows: high fps presents a frame only when the screen has shown the one before (`EMOTIONALSENSE_PRESENT_AHEAD`), and `auto` is on again when the driver has `present_wait`.
+
 ## [0.5.0] - 2026-12-23
 
 - **New: you can now change the controller buttons**, in the game (Options, "Controller") and in the launcher ("Controller"). The button symbols on screen follow your choice.

@@ -126,7 +126,7 @@
  "options.tex_upscale.lanczos": "Lanczos 4x",
  "options.hint_tex_upscale": "Amplía las texturas del juego 4x con un filtro Lanczos, en un hilo auxiliar, las que no tienen archivo en el paquete de texturas (el paquete siempre gana). Los bordes salen más nítidos que con la textura original; cuesta memoria, unos 2,5 MB de memoria gráfica por textura, y la textura se cambia un instante después de aparecer por primera vez. Requiere el renderizador Vulkan. Desactivado por defecto.",
  "options.high_fps": "Tasa de cuadros alta",
- "options.hint_high_fps": "Dibuja cuadros extra entre los 60 por segundo del juego, para que las notas y los menús se muevan con fluidez en una pantalla de 75, 90, 120, 144 o 240 Hz. El juego, su tiempo y su puntuación no cambian y las notas no se retrasan. Requiere el renderizador Vulkan. Automático (por defecto) lo activa en una pantalla de frecuencia fija superior a 60 Hz y lo deja desactivado en una de 60 Hz o de frecuencia variable (VRR). En Windows, Automático lo deja desactivado por ahora.",
+ "options.hint_high_fps": "Dibuja cuadros extra entre los 60 por segundo del juego, para que las notas y los menús se muevan con fluidez en una pantalla de 75, 90, 120, 144 o 240 Hz. El juego, su tiempo y su puntuación no cambian y las notas no se retrasan. Requiere el renderizador Vulkan. Automático (por defecto) lo activa en una pantalla de frecuencia fija superior a 60 Hz y lo deja desactivado en una de 60 Hz o de frecuencia variable (VRR).",
  "options.calibrate": "Calibrar audio y vídeo",
  "options.hint_calibrate": "Pulsa al ritmo del sonido, luego con las notas, y prueba el resultado. Guarda los ajustes de audio y vídeo.",
  "options.audio_offset": "Ajuste de audio",

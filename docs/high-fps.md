@@ -1,9 +1,15 @@
 # High frame rate (`--high-fps`)
 
-`--high-fps auto|off|on` (`EMOTIONALSENSE_HIGH_FPS`, launcher "High frame rate"; default **auto** (off on Windows for now, `game/host.c`): on for a fixed refresh screen whose mode is above 62 Hz, off on a 60 Hz screen and on a VRR one, which already follows the guest; `renderer.log` has a `high fps:` line with the decision and why; decided before the window is made, from display 0's mode, `EMOTIONALSENSE_HIGH_FPS_RATE` overrides it, and the effects follow it). The game keeps running at the PSP's
+`--high-fps auto|off|on` (`EMOTIONALSENSE_HIGH_FPS`, launcher "High frame rate"; default **auto**: on for a fixed refresh screen whose mode is above 62 Hz, off on a 60 Hz screen and on a VRR one, which already follows the guest; `renderer.log` has a `high fps:` line with the decision and why; decided before the window is made, from display 0's mode, `EMOTIONALSENSE_HIGH_FPS_RATE` overrides it, and the effects follow it). The game keeps running at the PSP's
 59.94 Hz: its logic, its audio, its input timing, its judgment windows and its score do not change. What changes is the
 presentation. On a screen faster than 60 Hz (75, 90, 120, 144, 240) the presenter draws the frame **again at every refresh**
 between two guest vblanks, with what moves shifted to where it will be at that moment.
+
+**Windows (since 0.5.1).** One frame waiting for the screen held the game's own copy behind it on the single queue, and the game fell to
+38 of 60 fps on a 75 Hz screen. The presenter now sends a frame only when the screen has shown the one before
+(`EMOTIONALSENSE_PRESENT_AHEAD=<n>|off`, default 0 on Windows, off elsewhere). This needs `present_wait`: without it `auto` stays off, says so in
+`renderer.log`, and `on` can still slow the game. Measured on an RTX 3060 in a VM (59.7 game, 74.7 screen); not on AMD, Intel or Windows
+outside a VM.
 
 It is **extrapolation, not interpolation**: no frame is held back waiting for the next one, so there is no latency added. The
 frame shown at a refresh is the last real frame, moved on by (time since it) x (its speed).
