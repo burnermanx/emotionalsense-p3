@@ -75,10 +75,20 @@ class Keymap(unittest.TestCase):
         # RecompLauncher's names, the old "keymap" text under the new entries, PlayStation button names
         keys, pad = km.from_file({"keymap": "up=i,cross=k", "key_cross": "Shift", "key_r": "Numpad 1",
                                   "pad_cross": "Circle", "pad_l": "L2", "pad_up": "Z"})
-        self.assertEqual(keys, "up=i,cross=Left Shift,r=Keypad 1")
+        self.assertEqual(keys, "up=i,cross=Left Shift,r=Keypad 1,stick_left=k")
         self.assertEqual(pad, "cross=B,circle=A,l=LT")
         self.assertEqual(km.from_file(km.to_file(keys, pad)), (keys, pad))
         self.assertEqual(km.to_file("", "")["key_trigger_left"], "")
+
+    def test_turntable_is_on_the_shifts(self):
+        self.assertEqual((km.DEFAULTS["stick_left"], km.DEFAULTS["stick_right"]), ("Left Shift", "Right Shift"))
+        # 0.5.0 wrote its own defaults, E and R, in every file: they are not a choice of the player's
+        old = {k: v for k, v in km.to_file("", "").items() if k != "keymap_v"}
+        old.update(key_stick_left="E", key_stick_right="R")
+        self.assertEqual(km.from_file(old)[0], "")
+        self.assertEqual(km.from_file({**old, "key_stick_left": "F"})[0], "stick_left=f")
+        # chosen again in this version, they stay
+        self.assertEqual(km.from_file({**km.to_file("", ""), "key_stick_left": "E"})[0], "stick_left=e")
 
     def test_one_changed_entry_swaps(self):
         # RecompLauncher writes only the action the player changed, over a file that has every one

@@ -291,8 +291,8 @@
  "keymap.action.r": "R",
  "keymap.action.start": "START",
  "keymap.action.select": "SELECT",
- "keymap.action.stick_left": "Analógico izq.",
- "keymap.action.stick_right": "Analógico der.",
+ "keymap.action.stick_left": "Turntable izquierdo",
+ "keymap.action.stick_right": "Turntable derecho",
  "keymap.action.trigger_left": "Gatillo L (LT)",
  "keymap.action.trigger_right": "Gatillo R (RT)"
 }

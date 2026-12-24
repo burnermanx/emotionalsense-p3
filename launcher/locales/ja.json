@@ -291,8 +291,8 @@
  "keymap.action.r": "R",
  "keymap.action.start": "START",
  "keymap.action.select": "SELECT",
- "keymap.action.stick_left": "左スティック",
- "keymap.action.stick_right": "右スティック",
+ "keymap.action.stick_left": "左ターンテーブル",
+ "keymap.action.stick_right": "右ターンテーブル",
  "keymap.action.trigger_left": "左トリガー(LT)",
  "keymap.action.trigger_right": "右トリガー(RT)"
 }

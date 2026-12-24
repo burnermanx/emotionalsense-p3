@@ -11,11 +11,13 @@ ACTIONS = ("up", "down", "left", "right", "cross", "circle", "square", "triangle
            "start", "select", "stick_left", "stick_right", "trigger_left", "trigger_right")
 DEFAULTS = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "cross": "z", "circle": "x",
             "square": "a", "triangle": "s", "l": "q", "r": "w", "start": "Return", "select": "Backspace",
-            "stick_left": "e", "stick_right": "r", "trigger_left": "none", "trigger_right": "none"}
+            "stick_left": "Left Shift", "stick_right": "Right Shift", "trigger_left": "none", "trigger_right": "none"}
 LABELS = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "cross": "Cross", "circle": "Circle",
           "square": "Square", "triangle": "Triangle", "l": "L", "r": "R", "start": "START", "select": "SELECT",
-          "stick_left": "Stick left", "stick_right": "Stick right", "trigger_left": "Trigger L (LT)",
+          "stick_left": "Left turntable", "stick_right": "Right turntable", "trigger_left": "Trigger L (LT)",
           "trigger_right": "Trigger R (RT)"}
+# 0.5.0 wrote its default keys into every launcher.json; one of these without a "keymap_v" is that default, not a choice
+OLD_DEFAULTS = {"stick_left": "e", "stick_right": "r"}
 RESERVED = ("escape", "f9", "f11", "f12")
 PRESSED, OK, RESERVED_KEY, UNKNOWN = "pressed", "ok", "reserved", "unknown"
 
@@ -149,8 +151,11 @@ def from_file(data: dict) -> Tuple[str, str]:
     button it takes must swap away from the action that held it). The "keymap" of 0.5.0 and older is the same text."""
     base_k, base_p = parse(str(data.get("keymap", "") or "")), pad_parse(str(data.get("padmap", "") or ""))
     keys, pad = dict(base_k), dict(base_p)
+    old = "keymap_v" not in data and "key_up" in data
     for a in ACTIONS:
         v = data.get("key_" + a)
+        if old and a in OLD_DEFAULTS and str(v).lower() == OLD_DEFAULTS[a] and a + "=" not in str(data.get("keymap", "")):
+            continue
         if isinstance(v, str) and canon(v or "none").lower() != base_k[a].lower():
             set_key(keys, a, v or "none")
     for a in PAD_ACTIONS:
@@ -164,7 +169,7 @@ def to_file(keymap: str, padmap: str) -> dict:
     """The entries to write: the resolved maps, and every action (a letter in upper case, as RecompLauncher writes it,
     no key as "")."""
     keys, pad = parse(keymap), pad_parse(padmap)
-    out = {"keymap": serialize(keys), "padmap": pad_serialize(pad)}
+    out = {"keymap": serialize(keys), "padmap": pad_serialize(pad), "keymap_v": "2"}
     for a in ACTIONS:
         k = keys[a]
         out["key_" + a] = "" if k == "none" else k.upper() if len(k) == 1 else k

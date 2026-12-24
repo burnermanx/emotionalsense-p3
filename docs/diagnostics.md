@@ -91,7 +91,7 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.4.1-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_TRACE_INPUT` | bits the script injected, and every change of the pressed triggers with the answer of the 2T trigger hook | |
 | `EMOTIONALSENSE_TRACE_MSG` | every message window the game opens (vblank, id, call site, shown or skipped) | the result screen's notices, `docs/unlock-table.md` |
 | `EMOTIONALSENSE_SHOW_NOTICES` | `1` keeps every result-screen notice even with the unlock on | test aid: the same run with and without the skip |
-| (script masks above 16 bits) | `0x10000` left trigger, `0x20000` right trigger, `0x40000` the E key (stick left), `0x80000` the R key (stick right) | test routes for the 2T triggers; `EMOTIONALSENSE_TRACE_CTRL` prints the stick X (`ax=`) |
+| (script masks above 16 bits) | `0x10000` left trigger, `0x20000` right trigger, `0x40000` the stick left key, `0x80000` the stick right key, `0x100000` the stick spinning (one direction per read) | test routes for the 2T triggers; `EMOTIONALSENSE_TRACE_CTRL` prints the stick X (`ax=`) |
 | `EMOTIONALSENSE_TRACE_UMD` | registration of the UMD callback and the verdict of the anti-copy check | see `anti-copy.md` |
 | `EMOTIONALSENSE_TRACE_UTIL` | `sceUtilityGetSystemParamInt` and `SavedataInitStart` | |
 | `EMOTIONALSENSE_TRACE_CB` | callback notification/delivery | |

@@ -144,8 +144,8 @@
           { "label": "R", "key": "key_r" },
           { "label": "START", "key": "key_start" },
           { "label": "SELECT", "key": "key_select" },
-          { "label": "Stick left", "key": "key_stick_left" },
-          { "label": "Stick right", "key": "key_stick_right" },
+          { "label": "Left turntable", "key": "key_stick_left" },
+          { "label": "Right turntable", "key": "key_stick_right" },
           { "label": "Trigger L", "key": "key_trigger_left" },
           { "label": "Trigger R", "key": "key_trigger_right" }
         ]
@@ -163,8 +163,8 @@
         "key_r": "W",
         "key_start": "Return",
         "key_select": "Backspace",
-        "key_stick_left": "E",
-        "key_stick_right": "R",
+        "key_stick_left": "Left Shift",
+        "key_stick_right": "Right Shift",
         "key_trigger_left": "",
         "key_trigger_right": ""
       }

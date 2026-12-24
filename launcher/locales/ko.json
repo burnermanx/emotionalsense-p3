@@ -291,8 +291,8 @@
  "keymap.action.r": "R",
  "keymap.action.start": "START",
  "keymap.action.select": "SELECT",
- "keymap.action.stick_left": "왼쪽 스틱",
- "keymap.action.stick_right": "오른쪽 스틱",
+ "keymap.action.stick_left": "왼쪽 턴테이블",
+ "keymap.action.stick_right": "오른쪽 턴테이블",
  "keymap.action.trigger_left": "왼쪽 트리거(LT)",
  "keymap.action.trigger_right": "오른쪽 트리거(RT)"
 }

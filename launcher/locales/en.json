@@ -291,8 +291,8 @@
  "keymap.action.r": "R",
  "keymap.action.start": "START",
  "keymap.action.select": "SELECT",
- "keymap.action.stick_left": "Left stick",
- "keymap.action.stick_right": "Right stick",
+ "keymap.action.stick_left": "Left turntable",
+ "keymap.action.stick_right": "Right turntable",
  "keymap.action.trigger_left": "Trigger L (LT)",
  "keymap.action.trigger_right": "Trigger R (RT)"
 }
