@@ -31,6 +31,10 @@ release notes on GitHub. The technical list under `###` headings stays here.
 - Windows: high fps presents a frame only when the screen has shown the one before (`EMOTIONALSENSE_PRESENT_AHEAD`), and `auto` is on again when the driver has `present_wait`.
 - High fps also runs on a fixed 60 Hz screen, on PC and Android (`psp_render_high_fps_60`), and `auto` turns it on there.
 
+### Fixed
+
+- `sceKernelGetThreadExitStatus` returns the thread's status, as on the PSP or that it is still running (it returned 0), so the Lounge's video list and image gallery wait for a picture still loading.
+
 ## [0.5.0] - 2026-12-23
 
 - **New: you can now change the controller buttons**, in the game (Options, "Controller") and in the launcher ("Controller"). The button symbols on screen follow your choice.
