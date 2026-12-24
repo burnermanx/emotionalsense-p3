@@ -52,6 +52,7 @@
 #define ES_RA_LANE_SPRITE    0x00018710u  /* in the sprite draw, called ... */
 #define ES_RA_LANE_NOTE      0x00019AE4u  /* ... by the note draw */
 #define ES_RA_LANE_BAR       0x00018690u  /* a bar line */
+#define ES_RA_LANE_BARS      0x00018E98u  /* the first call of each round of the bar line loop */
 #define ES_RA_LANE_HOLD      0x00019EACu  /* a long note: its far end; the body, the near end and the side track piece are 0xAC, 0x160 and 0x1F4 after */
 
 /* ---- globals (.data/.bss) ---- */

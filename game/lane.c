@@ -2,7 +2,7 @@
  * exact time (psprecomp/hfps.h), so the presenter does not guess which draws are notes. The game places them from its tick with the fraction,
  *   y = line - (tick - elapsed) * speed * 48 / ticks per beat,
  * so what it writes is already exact for the millisecond the song's clock last read: only that time, the speed and the limits are added here.
- * Judging and score are not touched, nor the draws, but for notes about to come in at the top, which are drawn a little earlier (ES_FN_LANE_NOTE).
+ * Judging and score are not touched, nor the draws, but for notes and bar lines about to come in at the top, which are drawn a little earlier (LEAD).
  *
  * EMOTIONALSENSE_LANE_LOG=<file> writes what is behind each quad (scripts/measure_lane.py): "K vb clock_us clock_ms elapsed tick_ms" once per frame with
  * notes, then "N vb vaddr kind part start end cap speed tpb line clip x0 y0 x1 y1" (kind T note, H long note, S its side track piece, B bar line). */
@@ -10,6 +10,7 @@
 #include "lane.h"
 
 #include <psprecomp/cpu.h>
+#include <psprecomp/dispatch.h>
 #include <psprecomp/hfps.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
@@ -62,7 +63,24 @@ static FILE *probe(void)
     return g_f;
 }
 
-void es_lane_exact(int on) { g_on = hfps_exact = on; }
+/* The game draws a note or a bar line once it is on the screen, and the presenter shows it up to 3 vblanks further down: it would come up below the top.
+ * One that arrives within LEAD vblanks is drawn above the screen. The bar line loop ends at the first line above f26, which it keeps at 0. */
+#define LEAD 4.0
+static int guest_call(psp_fn_t fn, uint32_t ra)
+{
+    (void)fn;
+    if (ra == ES_RA_LANE_BARS && g_judge && g_on && g_ok) {
+        const uint32_t lane = psp_cpu.r[PSP_REG_S0];
+        psp_cpu.f[26] = (float)(-LEAD * (1001.0 / 60.0) / g_tick_ms * (double)rf(lane + ES_O_LANE_SPEED) * 48.0 / (double)psp_read32(lane + LANE_TPB));
+    }
+    return 0;
+}
+
+void es_lane_exact(int on)
+{
+    g_on = hfps_exact = on;
+    if (on) psp_set_guest_call_hook(guest_call);      /* never taken off: another thread may be about to call it */
+}
 
 void es_lane_begin(uint32_t judge)
 {
@@ -122,9 +140,7 @@ static void wf(uint32_t a, float f)
     psp_write32(a, b);
 }
 
-/* The game draws a note once it is on the screen, and the presenter shows it up to 3 vblanks further down: it would come up below the top. One that
- * arrives within LEAD vblanks is moved down past the game's test here, and its rectangle back up in ES_FN_LANE_RECT. */
-#define LEAD 4.0
+/* A note due within LEAD is moved down past the game's test here, and its rectangle back up in ES_FN_LANE_RECT. */
 void ES_REAL(ES_FN_LANE_NOTE)(void);
 void ES_WRAP(ES_FN_LANE_NOTE)(void)
 {
