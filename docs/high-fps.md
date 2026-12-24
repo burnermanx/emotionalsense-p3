@@ -28,8 +28,11 @@ and marks each quad (`hfps_mark`, `psprecomp/hfps.h`), found by the caller's ret
 - The game already places the notes from its tick **with the fraction** (`judge+40`, a double): `y = line - (tick - elapsed) * speed * 48 / ticks per beat`. What it
   writes is therefore exact for the millisecond its clock last read (`judge+8`, the system time cut to ms), and only that time has to be added. For a long note
   the uncut ends are computed again, since the game cuts them at the top of the screen and below the line.
-- The mark is made when the vertices are allocated, before the GE thread can draw them, and counts only if the drawn rectangle is the same. Nothing is written
-  to the guest's memory. While the song's clock stands still (a pause) nothing is marked.
+- The mark is made when the vertices are allocated, before the GE thread can draw them, and counts only if the drawn rectangle is the same.
+  While the song's clock stands still (a pause) nothing is marked.
+- **Short notes at the top.** The game draws a short note only once its bottom edge is on the screen, and the picture shown is up to 3 vblanks further on: the note
+  came up about 11 px down, not at the top. `ES_FN_LANE_NOTE` moves a note due within 4 vblanks down past the game's test, and the wrap of `ES_FN_LANE_RECT` puts its
+  rectangle back, above the screen. Measured at 280 px/s and 90 Hz: the first picture has its bottom edge at 1.8 px (11.0 before). Bar lines have the same test and are as they were.
 - The lane keeps the average delay it had against the music (`xj_mark_delay`), so `audio_offset` and `video_offset` stay right.
 - Measured on 2026-12-24 (kr100, Linux, headless gamescope at 75, 120 and 144 Hz; 4T with long notes, 4.2T and 6.2T with the side tracks, speed changed in play, one pause):
   every quad found, error 0.000 px median and p99, delay against the guessed lane +0.03 ms. Without the option 2 to 4 % of the presents have something more than 2 px off

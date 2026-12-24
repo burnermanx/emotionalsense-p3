@@ -14,7 +14,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 ## [Unreleased]
 
 - **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Automatic" turns it on by itself again when your graphics driver allows it.
-- **Exact note position, a new option.** With high frame rate on, each note is drawn exactly where the song has it, so long notes and speed changes no longer shake. It is off by default: turn it on in the launcher or in the game's options.
+- **Exact note position, a new option.** With high frame rate on, each note is drawn exactly where the song has it, so long notes and speed changes no longer shake, and short notes come in from the very top of the lane instead of popping up a little below it. It is off by default: turn it on in the launcher or in the game's options.
 - **Smoother notes on 60 Hz screens and phones too.** High frame rate now also works there: each picture shows the notes where they are at that moment.
 
 ### Added

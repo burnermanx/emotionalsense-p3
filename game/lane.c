@@ -2,7 +2,7 @@
  * exact time (psprecomp/hfps.h), so the presenter does not guess which draws are notes. The game places them from its tick with the fraction,
  *   y = line - (tick - elapsed) * speed * 48 / ticks per beat,
  * so what it writes is already exact for the millisecond the song's clock last read: only that time, the speed and the limits are added here.
- * Judging, score and the draws themselves are not touched, and nothing is written to the guest's memory.
+ * Judging and score are not touched, nor the draws, but for notes about to come in at the top, which are drawn a little earlier (ES_FN_LANE_NOTE).
  *
  * EMOTIONALSENSE_LANE_LOG=<file> writes what is behind each quad (scripts/measure_lane.py): "K vb clock_us clock_ms elapsed tick_ms" once per frame with
  * notes, then "N vb vaddr kind part start end cap speed tpb line clip x0 y0 x1 y1" (kind T note, H long note, S its side track piece, B bar line). */
@@ -32,6 +32,7 @@ static char g_kind;                          /* the rectangle being drawn, 0 = n
 static int g_part, g_ok;
 static double g_start, g_end, g_tick_ms;     /* ticks from now to the note and to its end */
 static float g_cap;
+static float g_lead;                         /* how far down a note still above the screen was moved, to be drawn all the same */
 static uint64_t g_us;
 
 static float rf(uint32_t a)
@@ -114,6 +115,38 @@ void ES_WRAP(ES_FN_GU_GETMEM)(void)
     g_kind = 0;
 }
 
+static void wf(uint32_t a, float f)
+{
+    uint32_t b;
+    memcpy(&b, &f, sizeof b);
+    psp_write32(a, b);
+}
+
+/* The game draws a note once it is on the screen, and the presenter shows it up to 3 vblanks further down: it would come up below the top. One that
+ * arrives within LEAD vblanks is moved down past the game's test here, and its rectangle back up in ES_FN_LANE_RECT. */
+#define LEAD 4.0
+void ES_REAL(ES_FN_LANE_NOTE)(void);
+void ES_WRAP(ES_FN_LANE_NOTE)(void)
+{
+    if (g_judge && g_on && g_ok) {
+        const uint32_t lane = psp_cpu.r[PSP_REG_A0];
+        const double px = (double)rf(lane + ES_O_LANE_SPEED) * 48.0 / (double)psp_read32(lane + LANE_TPB), ticks = LEAD * (1001.0 / 60.0) / g_tick_ms;
+        uint64_t b = psp_cpu.r[PSP_REG_A2] | (uint64_t)psp_cpu.r[PSP_REG_A3] << 32;
+        double away;
+        memcpy(&away, &b, sizeof away);
+        const double y = (double)rf(lane + ES_O_LANE_LINE) - away * px;
+        if (y < 0 && y >= -ticks * px) {
+            g_lead = (float)(ticks * px);
+            away -= ticks;
+            memcpy(&b, &away, sizeof b);
+            psp_cpu.r[PSP_REG_A2] = (uint32_t)b;
+            psp_cpu.r[PSP_REG_A3] = (uint32_t)(b >> 32);
+        }
+    }
+    ES_REAL(ES_FN_LANE_NOTE)();
+    g_lead = 0.f;
+}
+
 void ES_REAL(ES_FN_LANE_RECT)(void);
 void ES_WRAP(ES_FN_LANE_RECT)(void)
 {
@@ -131,7 +164,11 @@ void ES_WRAP(ES_FN_LANE_RECT)(void)
         g_lane = psp_read32(g_judge + ES_O_JUDGE_LANE);
         g_rect = psp_cpu.r[PSP_REG_A1];
     }
+    const uint32_t rect = psp_cpu.r[PSP_REG_A1];
+    const float lead = g_kind == 'T' ? g_lead : 0.f, y0 = lead ? rf(rect + 4) : 0.f, y1 = lead ? rf(rect + 12) : 0.f;
+    if (lead) { wf(rect + 4, y0 - lead); wf(rect + 12, y1 - lead); }
     ES_REAL(ES_FN_LANE_RECT)();
+    if (lead) { wf(rect + 4, y0); wf(rect + 12, y1); }
     g_kind = 0;
 }
 #else

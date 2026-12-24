@@ -36,6 +36,7 @@
 #define ES_FN_SET_NUMBER     000420A0  /* setNumber(obj, value, digits, slot, ...) */
 #define ES_FN_SCORE_DRAW     00020B78   /* draw of the score player's notes and bar lines [match from kr100: unique] */
 #define ES_FN_LANE_RECT      0006DC38   /* draws one textured rectangle(texture, {x0,y0,x1,y1}, uv, colour) */
+#define ES_FN_LANE_NOTE      000198D8   /* draws one short note(lane, track, f64 ticks from now) */
 #define ES_FN_GU_GETMEM      0009B914   /* sceGuGetMemory */
 
 /* ---- the score player (the judge object): audio/video offsets ---- */
