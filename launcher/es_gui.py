@@ -506,7 +506,7 @@ class Ui:
             ("tex_upscale", t("options.tex_upscale"), t("options.tex_upscale." + str(c.get("tex_upscale", "off")))),
             ("high_fps", t("options.high_fps"), t("options." + str(c.get("high_fps", "auto")))),
             ("high_fps_effects", t("options.high_fps_effects"), on(c.get("high_fps_effects", "on") == "on")),
-            ("exact_notes", t("options.exact_notes"), on(c.get("exact_notes", "off") == "on")),
+            ("exact_notes", t("options.exact_notes"), on(c.get("exact_notes", "on") == "on")),
             ("audio_offset", t("options.audio_offset"), self.offset_label("audio_offset")),
             ("video_offset", t("options.video_offset"), self.offset_label("video_offset")),
             ("vrr", t("options.vrr"), t("options." + str(c.get("vrr", "auto")))),
@@ -1074,7 +1074,7 @@ class Ui:
         elif key == "high_fps_effects":
             c[key] = cyc(list(self.es_main.HIGH_FPS_VALUES), str(c.get(key, "on")))
         elif key == "exact_notes":
-            c[key] = cyc(list(self.es_main.HIGH_FPS_VALUES), str(c.get(key, "off")))
+            c[key] = cyc(list(self.es_main.HIGH_FPS_VALUES), str(c.get(key, "on")))
         elif key == "vrr":
             c[key] = cyc(list(self.es_main.VRR_VALUES), str(c.get(key, "auto")))
         elif key == "bga_smooth":

@@ -22,6 +22,14 @@ class Confirm(unittest.TestCase):
         self.assertEqual(es_main.resolve_confirm("circle", "en"), "circle")
         self.assertEqual(es_main.resolve_confirm("cross", "ja"), "cross")
 
+    def test_exact_notes_is_on_unless_turned_off(self):
+        for saved, want in ((None, "on"), ("on", "on"), ("off", "off"), ("x", "on")):
+            cfg = dict(es_main.CONFIG_DEFAULTS)
+            if saved is not None:
+                cfg["exact_notes"] = saved
+            argv, _env = es_main.game_command(Path("/x/game"), Path("/d"), cfg)
+            self.assertEqual(argv[argv.index("--exact-notes") + 1], want)
+
     def test_game_command_passes_the_resolved_value(self):
         es_i18n.set_language("ko")
         argv, env = es_main.game_command(Path("/x/game"), Path("/d"), dict(es_main.CONFIG_DEFAULTS))

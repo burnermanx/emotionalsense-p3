@@ -19,9 +19,9 @@ outside a VM.
 It is **extrapolation, not interpolation**: no frame is held back waiting for the next one, so there is no latency added. The
 frame shown at a refresh is the last real frame, moved on by (time since it) x (its speed).
 
-## Exact note position (`--exact-notes on`, since 0.5.1)
+## Exact note position (`--exact-notes`, on by default since 0.5.1)
 
-`--exact-notes off|on` (`EMOTIONALSENSE_EXACT_NOTES`, `exact_notes`, default **off**; changes at once in the options dialog). Without it the presenter **guesses**
+`--exact-notes on|off` (`EMOTIONALSENSE_EXACT_NOTES`, `exact_notes`, default **on**; changes at once in the options dialog). Without it the presenter **guesses**
 which draws are notes by comparing two frames (next section). With it the game says so: `game/lane.c` wraps the function that draws every rectangle of the lane
 and marks each quad (`hfps_mark`, `psprecomp/hfps.h`), found by the caller's return address, with the place of its edges, its speed and the time they are for.
 

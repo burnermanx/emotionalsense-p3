@@ -146,7 +146,7 @@
  "options.high_fps_effects": "Tasa de cuadros alta: efectos",
  "options.hint_high_fps_effects": "Con la tasa de cuadros alta activada: el juicio, el combo y otros efectos que crecen, se mueven o se desvanecen también se dibujan con fluidez entre los cuadros del juego. Aparecen un cuadro (17 ms) tarde; las notas no. Desactivado, se quedan en los 60 por segundo del juego. Activado por defecto.",
  "options.exact_notes": "Posición exacta de las notas",
- "options.hint_exact_notes": "Con la tasa de cuadros alta activada: cada nota aparece justo donde la marca la canción, y las notas largas y los cambios de velocidad dejan de temblar. El juego, el ritmo y la puntuación no cambian. Predeterminado: no.",
+ "options.hint_exact_notes": "Con la tasa de cuadros alta activada: cada nota aparece justo donde la marca la canción, y las notas largas y los cambios de velocidad dejan de temblar. El juego, el ritmo y la puntuación no cambian. Predeterminado: sí.",
  "options.vrr": "Frecuencia de actualización variable (VRR)",
  "options.hint_vrr": "Para pantallas FreeSync, G-Sync y otras de frecuencia variable, con el VRR activado en el sistema: cada cuadro del juego se muestra en cuanto está listo, sin repetir ninguno, y la pantalla funciona a los 59,94 Hz del juego. Con la tasa de cuadros alta activada, los cuadros extra se mantienen en la frecuencia máxima de la pantalla. Automático lo detecta donde el sistema lo informa (GNOME en Linux); Sí indica que hay VRR; No trata la pantalla como fija. Cambia poco en una pantalla fija, así que Automático es seguro.",
  "update.removed": "Actualización {edition} quitada ({count} elementos). Las partidas guardadas y las puntuaciones se conservan.",

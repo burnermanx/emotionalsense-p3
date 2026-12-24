@@ -552,7 +552,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val texUpscale = intent?.getStringExtra(EXTRA_TEX_UPSCALE) ?: "off"
         val highFps = intent?.getStringExtra(EXTRA_HIGH_FPS) ?: "auto"
         val highFpsEffects = intent?.getStringExtra(EXTRA_HIGH_FPS_EFFECTS) ?: "on"
-        val exactNotes = intent?.getStringExtra(EXTRA_EXACT_NOTES) ?: "off"
+        val exactNotes = intent?.getStringExtra(EXTRA_EXACT_NOTES) ?: "on"
         val confirm = intent?.getStringExtra(EXTRA_CONFIRM) ?: "auto"
         val fever = intent?.getStringExtra(EXTRA_FEVER) ?: "respect"
         val speed = intent?.getStringExtra(EXTRA_SPEED) ?: "respect"

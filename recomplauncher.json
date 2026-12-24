@@ -377,12 +377,12 @@
     },
     {
       "id": "exact_notes", "label": "Exact note position", "group": "Video",
-      "help": "With High frame rate on, each note is drawn exactly where the song has it: long notes and speed changes no longer shake. New: off by default.",
+      "help": "With High frame rate on, each note is drawn exactly where the song has it: long notes and speed changes no longer shake.",
       "choices": [
-        { "label": "Off", "set": { "exact_notes": "\"off\"" } },
-        { "label": "On", "set": { "exact_notes": "\"on\"" } }
+        { "label": "On", "set": { "exact_notes": "\"on\"" } },
+        { "label": "Off", "set": { "exact_notes": "\"off\"" } }
       ],
-      "defaults": { "exact_notes": "\"off\"" }
+      "defaults": { "exact_notes": "\"on\"" }
     },
     {
       "id": "vrr", "label": "Variable refresh rate (VRR)", "group": "Video",

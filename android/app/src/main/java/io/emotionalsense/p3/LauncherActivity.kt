@@ -55,7 +55,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         private val TEX_UPSCALE_VALUES = listOf("off", "lanczos")
         private val HIGH_FPS_VALUES = listOf("auto", "off", "on")
         private val HIGH_FPS_FX_VALUES = listOf("on", "off")
-        private val EXACT_NOTES_VALUES = listOf("off", "on")
+        private val EXACT_NOTES_VALUES = listOf("on", "off")
         private val BGA_VALUES = listOf("0", "blend")
         /* the options stepped in ms: preference key to (default, range) */
         private val MS_OPTIONS = mapOf(
@@ -619,7 +619,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             texUpscale = prefs.getString("tex_upscale", "off") ?: "off",
             highFps = prefs.getString("high_fps", "auto") ?: "auto",
             highFpsEffects = prefs.getString("high_fps_effects", "on") ?: "on",
-            exactNotes = prefs.getString("exact_notes", "off") ?: "off",
+            exactNotes = prefs.getString("exact_notes", "on") ?: "on",
             bgaSmooth = prefs.getString("bga_smooth", "0") ?: "0",
             subpixel = prefs.getBoolean("subpixel", true),
             drawWarn = computeDrawWarn(scale, aa),
@@ -992,7 +992,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             putExtra(GameActivity.EXTRA_HIGH_FPS, prefs.getString("high_fps", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_TEX_UPSCALE, prefs.getString("tex_upscale", "off") ?: "off")
             putExtra(GameActivity.EXTRA_HIGH_FPS_EFFECTS, prefs.getString("high_fps_effects", "on") ?: "on")
-            putExtra(GameActivity.EXTRA_EXACT_NOTES, prefs.getString("exact_notes", "off") ?: "off")
+            putExtra(GameActivity.EXTRA_EXACT_NOTES, prefs.getString("exact_notes", "on") ?: "on")
             putExtra(GameActivity.EXTRA_BGA_SMOOTH, prefs.getString("bga_smooth", "0") ?: "0")
             putExtra(GameActivity.EXTRA_SUBPIXEL, prefs.getBoolean("subpixel", true))
             putExtra(GameActivity.EXTRA_CONFIRM, prefs.getString("confirm", "auto") ?: "auto")

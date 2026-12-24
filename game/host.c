@@ -737,7 +737,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--exact-notes off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--audio-offset -200..500] [--video-offset -200..200] [--calibrate] [--audio-output stereo|mono] [--audio-buf auto|low|normal|high|ms] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--exact-notes on|off] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--audio-offset -200..500] [--video-offset -200..200] [--calibrate] [--audio-output stereo|mono] [--audio-buf auto|low|normal|high|ms] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
@@ -979,10 +979,10 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
                 else if (strcmp(hf_effects, "on"))
                     psp_log("emotionalsense: unknown --high-fps-effects '%s', using on\n", hf_effects);
             }
-            /* the notes from their exact place, not guessed (lane.c): off unless asked */
+            /* the notes from their exact place, not guessed (lane.c): on unless asked off */
             if (exact_notes && *exact_notes && strcmp(exact_notes, "on") && strcmp(exact_notes, "off"))
-                psp_log("emotionalsense: unknown --exact-notes '%s', using off\n", exact_notes);
-            es_lane_exact(exact_notes && !strcmp(exact_notes, "on"));
+                psp_log("emotionalsense: unknown --exact-notes '%s', using on\n", exact_notes);
+            es_lane_exact(!exact_notes || strcmp(exact_notes, "off"));
         }
     }
     /* Variable refresh rate (round 42d): auto detects where the platform says so (psprecomp window.c) */

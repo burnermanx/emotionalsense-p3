@@ -121,7 +121,7 @@ OPTS = [
     ("aa", "options.aa", [("off", loc("options.aa.off")), ("ssaa2", loc("options.aa.ssaa2")), ("ssaa4", loc("options.aa.ssaa4"))], 0, 0, 0),
     ("high_fps", "options.high_fps", [("auto", loc("options.auto")), ("off", loc("options.off")), ("on", loc("options.on"))], 0, 0, 0),
     ("high_fps_effects", "options.high_fps_effects", [("on", loc("options.on")), ("off", loc("options.off"))], 0, 0, 0),
-    ("exact_notes", "options.exact_notes", [("off", loc("options.off")), ("on", loc("options.on"))], 1, 0, 0),
+    ("exact_notes", "options.exact_notes", [("on", loc("options.on")), ("off", loc("options.off"))], 1, 0, 0),
     ("vrr", "options.vrr", [("auto", loc("options.auto")), ("on", loc("options.on")), ("off", loc("options.off"))], 0, -1, 0),
     ("bga_smooth", "options.bga", [("0", loc("options.bga.0")), ("blend", loc("options.bga.blend"))], 0, 0, 0),
     ("audio_offset", "options.audio_offset", (-200, 500, 5), 0, 0, K_NUM),
