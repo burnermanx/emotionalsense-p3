@@ -35,6 +35,8 @@
 #define ES_FN_GET_SCORE      0005565C  /* getScore(db, style, song, difficulty) -- several identical routines, told apart by their callees */
 #define ES_FN_SET_NUMBER     00041F7C  /* setNumber(obj, value, digits, slot, ...) */
 #define ES_FN_SCORE_DRAW     00020754   /* draw of the score player's notes and bar lines [match from kr100: unique] */
+#define ES_FN_LANE_RECT      0006E750   /* draws one textured rectangle(texture, {x0,y0,x1,y1}, uv, colour) */
+#define ES_FN_GU_GETMEM      0009C55C   /* sceGuGetMemory */
 
 /* ---- the score player (the judge object): audio/video offsets ---- */
 #define ES_RA_SOUND_RESUME   0x00077C90u  /* return address of the resume's call to SOUND_START_A [match from kr100: unique, call context ok] */
@@ -43,6 +45,11 @@
 #define ES_SCORE_OFF_ELAPSED 40u          /* double: tick with its fraction, where the notes are drawn */
 #define ES_SCORE_OFF_TICK    48u          /* u32: current tick */
 #define ES_LANE_OFF_ELAPSED  0x1920u      /* lane: its copy of the elapsed ticks (bar lines) */
+/* the lane's calls to ES_FN_LANE_RECT (exact notes, lane.c): return addresses */
+#define ES_RA_LANE_SPRITE    0x000181F4u  /* in the sprite draw, called ... */
+#define ES_RA_LANE_NOTE      0x000195C8u  /* ... by the note draw */
+#define ES_RA_LANE_BAR       0x00018174u  /* a bar line */
+#define ES_RA_LANE_HOLD      0x00019990u  /* a long note: its far end; the body, the near end and the side track piece are 0xAC, 0x160 and 0x1F4 after */
 
 /* ---- globals (.data/.bss) ---- */
 #define ES_SONG_TABLE        0x00132290u  /* 100 songs x 5 styles x 3 levels x 10 bytes */

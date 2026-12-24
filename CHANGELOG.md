@@ -14,6 +14,11 @@ release notes on GitHub. The technical list under `###` headings stays here.
 ## [Unreleased]
 
 - **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Automatic" turns it on by itself again when your graphics driver allows it.
+- **Exact note position, a new option.** With high frame rate on, each note is drawn exactly where the song has it, so long notes and speed changes no longer shake. It is off by default: turn it on in the launcher or in the game's options.
+
+### Added
+
+- `exact_notes` option (`--exact-notes off|on`, `EMOTIONALSENSE_EXACT_NOTES`), also live in the options dialog, on Android and in RecompLauncher: high fps places notes, long notes and bar lines from the song's clock (`game/lane.c`), not by matching frames. All six editions.
 
 ### Changed
 

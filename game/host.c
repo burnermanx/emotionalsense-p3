@@ -18,6 +18,7 @@
  * screen, F11 full screen at the chosen rate. */
 
 #include "av_offset.h"
+#include "lane.h"
 #include "calib.h"
 #include "edition.h"
 #include <psprecomp/cpu.h>
@@ -582,7 +583,7 @@ static const char *json_opt(const char *root, const char *key, char slot[][96], 
 static void restart_options(const char *root, const char **fever, const char **score_mode, const char **speed_mode, const char **buttons_mode,
                             const char **trig_mode, const char **keymap, const char **confirm, const char **fullscreen, const char **renderer,
                             const char **scale_str, int *internal_scale, int *native, const char **present_filter, const char **aa_opt,
-                            const char **high_fps, const char **hf_effects, const char **vrr_opt, const char **tex_upscale, int *unlock,
+                            const char **high_fps, const char **hf_effects, const char **exact_notes, const char **vrr_opt, const char **tex_upscale, int *unlock,
                             const char **audio_offset, const char **video_offset, const char **audio_output, const char **audio_buf) {
     static char slot[32][96];
     int n = 0;
@@ -603,6 +604,7 @@ static void restart_options(const char *root, const char **fever, const char **s
     if ((v = json_opt(root, "aa", slot, &n))) *aa_opt = v;
     if ((v = json_opt(root, "high_fps", slot, &n))) *high_fps = v;
     if ((v = json_opt(root, "high_fps_effects", slot, &n))) *hf_effects = v;
+    if ((v = json_opt(root, "exact_notes", slot, &n))) *exact_notes = v;
     if ((v = json_opt(root, "vrr", slot, &n))) *vrr_opt = v;
     if ((v = json_opt(root, "tex_upscale", slot, &n))) *tex_upscale = v;
     if ((v = json_opt(root, "unlock", slot, &n))) *unlock = strcmp(v, "false") != 0;
@@ -657,6 +659,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     const char *aa_opt = getenv("EMOTIONALSENSE_AA");
     const char *high_fps = getenv("EMOTIONALSENSE_HIGH_FPS");
     const char *hf_effects = getenv("EMOTIONALSENSE_HIGH_FPS_EFFECTS");
+    const char *exact_notes = getenv("EMOTIONALSENSE_EXACT_NOTES");
     const char *vrr_opt = getenv("EMOTIONALSENSE_VRR");
     const char *unlock_env = getenv("EMOTIONALSENSE_UNLOCK");
     int unlock = !(unlock_env && !strcmp(unlock_env, "0"));
@@ -712,6 +715,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         else if (!strcmp(argv[i], "--aa") && i + 1 < argc) aa_opt = argv[++i];
         else if (!strcmp(argv[i], "--high-fps") && i + 1 < argc) high_fps = argv[++i];
         else if (!strcmp(argv[i], "--high-fps-effects") && i + 1 < argc) hf_effects = argv[++i];
+        else if (!strcmp(argv[i], "--exact-notes") && i + 1 < argc) exact_notes = argv[++i];
         else if (!strcmp(argv[i], "--vrr") && i + 1 < argc) vrr_opt = argv[++i];
         else if (!strcmp(argv[i], "--confirm") && i + 1 < argc)  confirm = argv[++i];
         else if (!strcmp(argv[i], "--fullscreen") && i + 1 < argc) fullscreen = argv[++i];
@@ -733,7 +737,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--audio-offset -200..500] [--video-offset -200..200] [--calibrate] [--audio-output stereo|mono] [--audio-buf auto|low|normal|high|ms] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--exact-notes off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--audio-offset -200..500] [--video-offset -200..200] [--calibrate] [--audio-output stereo|mono] [--audio-buf auto|low|normal|high|ms] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
@@ -741,7 +745,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     if (shell && shell->restarted)
         calibrate = 0,               /* the same argv again: the calibration already had its turn */
         restart_options(data, &fever, &score_mode, &speed_mode, &buttons_mode, &trig_mode, &keymap, &confirm, &fullscreen, &renderer, &scale_str,
-                        &internal_scale, &native, &present_filter, &aa_opt, &high_fps, &hf_effects, &vrr_opt, &tex_upscale, &unlock, &audio_offset, &video_offset,
+                        &internal_scale, &native, &present_filter, &aa_opt, &high_fps, &hf_effects, &exact_notes, &vrr_opt, &tex_upscale, &unlock, &audio_offset, &video_offset,
                         &audio_output, &audio_buf);
 #endif
     if (target_fps >= 0) {
@@ -810,7 +814,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         es_opt_seed("fever", fever); es_opt_seed("score", score_mode); es_opt_seed("speed", speed_mode);
         es_opt_seed("button_style", buttons_mode); es_opt_seed("triggers_2t", trig_mode); es_opt_seed("confirm", confirm);
         es_opt_seed("scale", scale_str); es_opt_seed("present_filter", present_filter); es_opt_seed("aa", aa_opt);
-        es_opt_seed("high_fps", high_fps); es_opt_seed("high_fps_effects", hf_effects); es_opt_seed("vrr", vrr_opt);
+        es_opt_seed("high_fps", high_fps); es_opt_seed("high_fps_effects", hf_effects); es_opt_seed("exact_notes", exact_notes); es_opt_seed("vrr", vrr_opt);
         es_opt_seed("renderer", renderer);
         es_opt_seed("audio_offset", audio_offset); es_opt_seed("video_offset", video_offset);
         es_opt_seed("audio_output", audio_output); es_opt_seed("audio_buf", audio_buf);
@@ -975,6 +979,10 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
                 else if (strcmp(hf_effects, "on"))
                     psp_log("emotionalsense: unknown --high-fps-effects '%s', using on\n", hf_effects);
             }
+            /* the notes from their exact place, not guessed (lane.c): off unless asked */
+            if (exact_notes && *exact_notes && strcmp(exact_notes, "on") && strcmp(exact_notes, "off"))
+                psp_log("emotionalsense: unknown --exact-notes '%s', using off\n", exact_notes);
+            es_lane_exact(exact_notes && !strcmp(exact_notes, "on"));
         }
     }
     /* Variable refresh rate (round 42d): auto detects where the platform says so (psprecomp window.c) */

@@ -31,6 +31,7 @@
 #include "calib.h"
 #include <SDL_stdinc.h>
 #include "exit_text.h"
+#include "lane.h"
 #include "opt_json.h"
 #include "opt_text.h"
 #include "speed_glyphs.h"
@@ -407,6 +408,7 @@ static void opt_set(int o, int i) {
     }
     if (g_root[0]) w = d->kind == ES_OPT_K_BOOL ? es_json_set_raw(g_root, d->key, d->val[i]) : es_json_set(g_root, d->key, d->val[i]);
     if (d->live == 1 && !strcmp(d->key, "button_style")) djmax_button_style = i;      /* index = BS_* */
+    if (d->live == 1 && !strcmp(d->key, "exact_notes")) es_lane_exact(i);
     if (d->kind == ES_OPT_K_LANG) g_lang = i == 0 ? pick_lang_from(0) : i - 1;         /* "auto" is the system's; the others are in LANGS order */
     psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live == 1 ? "live" : d->live == 2 ? "launcher only" : "after a restart",
             w == 0 ? "saved" : "not saved");

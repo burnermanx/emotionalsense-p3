@@ -110,7 +110,7 @@ def draw_psp_symbol(d, act: str, x: int, y: int, s: int, col) -> None:
 
 # The option tabs (round 41e): name, rows. LB/RB and LT/RT (pad), Q/E or Ctrl+Tab (keyboard) switch.
 OPTION_TABS = (
-    ("video", ("scale", "present_filter", "aa", "start_mode", "refresh", "vrr", "high_fps", "high_fps_effects",
+    ("video", ("scale", "present_filter", "aa", "start_mode", "refresh", "vrr", "high_fps", "high_fps_effects", "exact_notes",
                "bga_smooth", "renderer")),
     ("audio", ("audio_output", "audio_buf", "audio_offset", "video_offset", "calibrate")),
     ("textures", ("texpack", "texpack_model", "texpack_auto", "tex_upscale")),
@@ -506,6 +506,7 @@ class Ui:
             ("tex_upscale", t("options.tex_upscale"), t("options.tex_upscale." + str(c.get("tex_upscale", "off")))),
             ("high_fps", t("options.high_fps"), t("options." + str(c.get("high_fps", "auto")))),
             ("high_fps_effects", t("options.high_fps_effects"), on(c.get("high_fps_effects", "on") == "on")),
+            ("exact_notes", t("options.exact_notes"), on(c.get("exact_notes", "off") == "on")),
             ("audio_offset", t("options.audio_offset"), self.offset_label("audio_offset")),
             ("video_offset", t("options.video_offset"), self.offset_label("video_offset")),
             ("vrr", t("options.vrr"), t("options." + str(c.get("vrr", "auto")))),
@@ -709,6 +710,7 @@ class Ui:
                 else t("options.hint_tex_upscale") if key == "tex_upscale"
                 else t("options.hint_high_fps") if key == "high_fps"
                 else t("options.hint_high_fps_effects") if key == "high_fps_effects"
+                else t("options.hint_exact_notes") if key == "exact_notes"
                 else t("options.hint_vrr") if key == "vrr"
                 else t("options.hint_calibrate") if key == "calibrate"
                 else t("options.hint_audio_offset") if key == "audio_offset"
@@ -1071,6 +1073,8 @@ class Ui:
             c[key] = cyc(list(self.es_main.HIGH_FPS_MODES), str(c.get(key, "auto")))
         elif key == "high_fps_effects":
             c[key] = cyc(list(self.es_main.HIGH_FPS_VALUES), str(c.get(key, "on")))
+        elif key == "exact_notes":
+            c[key] = cyc(list(self.es_main.HIGH_FPS_VALUES), str(c.get(key, "off")))
         elif key == "vrr":
             c[key] = cyc(list(self.es_main.VRR_VALUES), str(c.get(key, "auto")))
         elif key == "bga_smooth":

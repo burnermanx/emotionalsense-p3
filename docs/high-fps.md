@@ -14,6 +14,24 @@ outside a VM.
 It is **extrapolation, not interpolation**: no frame is held back waiting for the next one, so there is no latency added. The
 frame shown at a refresh is the last real frame, moved on by (time since it) x (its speed).
 
+## Exact note position (`--exact-notes on`, since 0.5.1)
+
+`--exact-notes off|on` (`EMOTIONALSENSE_EXACT_NOTES`, `exact_notes`, default **off**; changes at once in the options dialog). Without it the presenter **guesses**
+which draws are notes by comparing two frames (next section). With it the game says so: `game/lane.c` wraps the function that draws every rectangle of the lane
+and marks each quad (`hfps_mark`, `psprecomp/hfps.h`), found by the caller's return address, with the place of its edges, its speed and the time they are for.
+
+- The game already places the notes from its tick **with the fraction** (`judge+40`, a double): `y = line - (tick - elapsed) * speed * 48 / ticks per beat`. What it
+  writes is therefore exact for the millisecond its clock last read (`judge+8`, the system time cut to ms), and only that time has to be added. For a long note
+  the uncut ends are computed again, since the game cuts them at the top of the screen and below the line.
+- The mark is made when the vertices are allocated, before the GE thread can draw them, and counts only if the drawn rectangle is the same. Nothing is written
+  to the guest's memory. While the song's clock stands still (a pause) nothing is marked.
+- The lane keeps the average delay it had against the music (`xj_mark_delay`), so `audio_offset` and `video_offset` stay right.
+- Measured on 2026-12-24 (kr100, Linux, headless gamescope at 75, 120 and 144 Hz; 4T with long notes, 4.2T and 6.2T with the side tracks, speed changed in play, one pause):
+  every quad found, error 0.000 px median and p99, delay against the guessed lane +0.03 ms. Without the option 2 to 4 % of the presents have something more than 2 px off
+  (4 to 5 % of the long note bodies), and up to a quarter of the draws while the speed changes.
+- Check: `EMOTIONALSENSE_LANE_LOG`, `EMOTIONALSENSE_HFPS_LOG` with `EMOTIONALSENSE_HFPS_LOG_ALL=1` and `EMOTIONALSENSE_PHASE_LOG` in one folder (`lane.txt`, `hfps.txt`,
+  `phase.txt`), then `scripts/measure_lane.py <folder>`.
+
 ## What moves, and how it is found
 
 **The lane (notes and bar lines).** The game draws the lane with ordinary draws of a sprite batch, not a marked block, and the

@@ -39,6 +39,7 @@ CONFIG_DEFAULTS = {
     "video_offset": 0,        # ms, -200..200: positive draws the notes earlier
     "audio_output": "stereo",  # stereo, or mono: (L+R)/2 on both channels, for devices with one speaker
     "audio_buf": "auto",      # audio buffer: auto (the game's choice), low, normal, high or ms (docs/audio.md)
+    "exact_notes": "off",     # with high_fps: the notes from their exact place in the chart, not guessed from the picture: off, on
     "vrr": "auto",            # variable refresh rate (FreeSync, G-Sync): auto (detected where the system says), on, off
     "unlock": True,
     "unlock_items": True,
@@ -370,6 +371,7 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
     argv += ["--high-fps", hf if hf in HIGH_FPS_MODES else "auto"]
     hfe = str(cfg.get("high_fps_effects", "on"))
     argv += ["--high-fps-effects", hfe if hfe in HIGH_FPS_VALUES else "on"]
+    argv += ["--exact-notes", "on" if str(cfg.get("exact_notes", "off")) == "on" else "off"]
     vrr = str(cfg.get("vrr", "auto"))
     argv += ["--vrr", vrr if vrr in VRR_VALUES else "auto"]
     for key in OFFSET_RANGES:

@@ -36,6 +36,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_TEX_UPSCALE = "tex_upscale"
         const val EXTRA_HIGH_FPS = "high_fps"
         const val EXTRA_HIGH_FPS_EFFECTS = "high_fps_effects"
+        const val EXTRA_EXACT_NOTES = "exact_notes"
         const val EXTRA_HIGH_FPS_RATE = "high_fps_rate"
         const val EXTRA_BGA_SMOOTH = "bga_smooth"
         const val EXTRA_SUBPIXEL = "subpixel"
@@ -551,6 +552,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         val texUpscale = intent?.getStringExtra(EXTRA_TEX_UPSCALE) ?: "off"
         val highFps = intent?.getStringExtra(EXTRA_HIGH_FPS) ?: "auto"
         val highFpsEffects = intent?.getStringExtra(EXTRA_HIGH_FPS_EFFECTS) ?: "on"
+        val exactNotes = intent?.getStringExtra(EXTRA_EXACT_NOTES) ?: "off"
         val confirm = intent?.getStringExtra(EXTRA_CONFIRM) ?: "auto"
         val fever = intent?.getStringExtra(EXTRA_FEVER) ?: "respect"
         val speed = intent?.getStringExtra(EXTRA_SPEED) ?: "respect"
@@ -567,6 +569,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "--tex-upscale", texUpscale,
             "--high-fps", highFps,
             "--high-fps-effects", highFpsEffects,
+            "--exact-notes", exactNotes,
             "--confirm", confirm,
             "--fever", fever,
             "--speed", speed,
