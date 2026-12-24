@@ -61,6 +61,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_TOUCH_MODE = "touch_mode"
         const val EXTRA_TOUCH_LAYOUT = "touch_layout"
         const val EXTRA_TOUCH_HAPTICS = "touch_haptics"
+        const val EXTRA_TOUCH_HEIGHT = "touch_height"
+        const val EXTRA_TOUCH_SIDE = "touch_side"
 
         // Texture dump extras (TexPack.kt)
         const val EXTRA_DUMP_DATA = "dump_data"
@@ -218,6 +220,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                     }
                 }
                 touchOverlay = overlay
+                overlay.raise = intent?.getIntExtra(EXTRA_TOUCH_HEIGHT, 0) ?: 0
+                overlay.side = intent?.getIntExtra(EXTRA_TOUCH_SIDE, 0) ?: 0
                 mLayout.addView(
                     overlay,
                     RelativeLayout.LayoutParams(

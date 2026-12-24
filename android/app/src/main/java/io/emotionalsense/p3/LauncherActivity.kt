@@ -197,6 +197,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 },
                 onTexBuild = { onTexBuildClicked() },
                 onTexRemove = { removeTexPack() },
+                onTouchPosition = { startActivity(Intent(this, TouchPositionActivity::class.java)) },
                 onOpenKeymap = { showKeymapDialog = true; syncUiState() },
                 onKeymapPick = { act, lbl -> keymapCapture = act to lbl; keymapMessage = ""; syncUiState() },
                 onKeymapRestore = { savePref { putString("keymap", "") }; syncUiState() },
@@ -513,8 +514,11 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 }
                 // the game writes one "key_<action>" per action (and "keymap": ""); the prefs keep the one text
                 if (j.has("keymap")) {
-                    val spec = StringBuilder(j.optString("keymap", ""))
-                    for (a in Keymap.ACTIONS) if (j.has("key_$a")) spec.append(",$a=").append(j.optString("key_$a").ifEmpty { "none" })
+                    val base = j.optString("keymap", "")
+                    val spec = StringBuilder(base)
+                    // 0.5.0 wrote its default E / R into every file: not a choice (OLD_DEFAULTS of es_keymap.py)
+                    val old = if (j.has("keymap_v")) emptyMap() else mapOf("stick_left" to "E", "stick_right" to "R")
+                    for (a in Keymap.ACTIONS) if (j.has("key_$a") && (old[a] != j.optString("key_$a") || "$a=" in base)) spec.append(",$a=").append(j.optString("key_$a").ifEmpty { "none" })
                     putString("keymap", Keymap.normalize(spec.toString()))
                 }
             }
@@ -1010,6 +1014,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             putExtra(GameActivity.EXTRA_VIDEO_OFFSET, msPref("video_offset"))
             putExtra(GameActivity.EXTRA_TOUCH_MODE, prefs.getString("touch_mode", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_TOUCH_LAYOUT, prefs.getString("touch_layout", "adaptive") ?: "adaptive")
+            putExtra(GameActivity.EXTRA_TOUCH_HEIGHT, prefs.getInt("touch_height", 0))
+            putExtra(GameActivity.EXTRA_TOUCH_SIDE, prefs.getInt("touch_side", 0))
             putExtra(GameActivity.EXTRA_TOUCH_HAPTICS, prefs.getString("touch_haptics", "medium") ?: "medium")
             putExtra(GameActivity.EXTRA_VERBOSE, prefs.getBoolean("verbose", false))
             putExtra(GameActivity.EXTRA_AUDIO_DRIVER, prefs.getString("audio_driver", "auto") ?: "auto")

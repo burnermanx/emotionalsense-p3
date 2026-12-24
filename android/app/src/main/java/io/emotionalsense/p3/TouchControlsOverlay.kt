@@ -57,6 +57,9 @@ class TouchControlsOverlay(
 ) : SurfaceView(context), SurfaceHolder.Callback {
 
     companion object {
+        const val MAX_RAISE = 25
+        const val MIN_SIDE = -8
+        const val MAX_SIDE = 16
         const val B_SELECT = 0x0001
         const val B_START = 0x0008
         const val B_UP = 0x0010
@@ -134,6 +137,12 @@ class TouchControlsOverlay(
         var radius = 0f
         var corner = 0f
         var hitPad = 0f
+
+        fun moveX(d: Float) {
+            cx += d
+            rect.offset(d, 0f)
+            path.offset(d, 0f)
+        }
     }
 
     var onStateChanged: ((buttons: Int, lx: Int, ly: Int, triggers: Int) -> Unit)? = null
@@ -330,6 +339,25 @@ class TouchControlsOverlay(
         isHapticFeedbackEnabled = true
     }
 
+    /** How far the lower buttons are lifted, in percent of the screen's height (0..MAX_RAISE); the ones at the top stay. */
+    var raise = 0
+        set(v) {
+            field = v.coerceIn(0, MAX_RAISE)
+            if (viewW > 0 && viewH > 0) rebuildLayout()
+            requestRender(force = true)
+        }
+
+    /** Extra distance between the buttons and the two side edges, in percent of the screen's width: below 0 = nearer the edges. */
+    var side = 0
+        set(v) {
+            field = v.coerceIn(MIN_SIDE, MAX_SIDE)
+            if (viewW > 0 && viewH > 0) rebuildLayout()
+            requestRender(force = true)
+        }
+
+    /** Drawn under the buttons: the preview's lane (TouchPositionActivity). */
+    var backdrop: ((Canvas) -> Unit)? = null
+
     fun setHapticsLevel(level: Int) {
         hapticsLevel = level.coerceIn(0, 3)
     }
@@ -451,6 +479,7 @@ class TouchControlsOverlay(
                 val sx = canvas.width.toFloat() / viewW.toFloat()
                 val sy = canvas.height.toFloat() / viewH.toFloat()
                 canvas.scale(sx, sy)
+                backdrop?.invoke(canvas)
                 drawControls(canvas, hintAlpha)
             }
             lastRenderedKey = key
@@ -477,11 +506,11 @@ class TouchControlsOverlay(
         controls.clear()
         ttControl = null
         val w = viewW.toFloat()
-        val h = viewH.toFloat()
-        val u = min(w, h)
+        val u = min(w, viewH.toFloat())
+        val h = viewH * (1f - raise / 100f)      // the lower buttons hang from here
 
         if (sceneKind == TouchTable.SCENE_RESULT) {
-            buildResultButton(w, h, u)
+            buildResultButton(w, viewH.toFloat(), u)
             return
         }
         // A measuring stage: one big tap button on the left, finish early and cancel on the right.
@@ -495,15 +524,32 @@ class TouchControlsOverlay(
 
         if (touchLayout == "classic") {
             buildClassicLayout(w, h, u)      // has START and SELECT already
+            placeSides(w)
             return
         }
 
         if (sceneKind == TouchTable.SCENE_GAMEPLAY_ACTIVE) {
             buildAdaptiveGameplay(w, h, u)
+            placeSides(w)
             if (calibTest) addRoundRect(B_SELECT, w - u * 0.240f, u * 0.078f, u * 0.170f, u * 0.090f, u * 0.022f, GlyphKind.SELECT_MODE)
         } else {
             buildAdaptiveMenu(w, h, u)
+            placeSides(w)
         }
+    }
+
+    /** Moves the left and right groups, mirrored, so that both are at the same distance from their edge; neither crosses the middle. */
+    private fun placeSides(w: Float) {
+        val sides = controls.filter { it.glyph != GlyphKind.PAUSE_ICON && kotlin.math.abs(it.cx - w / 2f) > w * 0.1f }
+        val (left, right) = sides.partition { it.cx < w / 2f }
+        if (left.isEmpty() || right.isEmpty()) return
+        val gapL = left.minOf { it.rect.left }
+        val gapR = w - right.maxOf { it.rect.right }
+        val room = min(w / 2f - left.maxOf { it.rect.right } + gapL, right.minOf { it.rect.left } - w / 2f + gapR)
+        val base = min(gapL, gapR)
+        val gap = min(base + w * side / 100f, room).coerceAtLeast(min(base, 0f))
+        left.forEach { it.moveX(gap - gapL) }
+        right.forEach { it.moveX(gapR - gap) }
     }
 
     private fun buildAdaptiveGameplay(w: Float, h: Float, u: Float) {

@@ -146,8 +146,8 @@
     <string name="km_close">Close</string>
     <string name="km_press">Press a keyboard key (Esc cancels). Esc, F9, F11 and F12 are reserved; a key that another button already uses swaps places with it.</string>
     <string name="km_bad">That key cannot be used (%1$s). Try another, or Esc to cancel.</string>
-    <string name="km_stick_left">Left stick</string>
-    <string name="km_stick_right">Right stick</string>
+    <string name="km_stick_left">Left turntable</string>
+    <string name="km_stick_right">Right turntable</string>
     <string name="km_trigger_left">Trigger L (LT)</string>
     <string name="km_trigger_right">Trigger R (RT)</string>
     <string name="au_title">Version %1$s is available (you have %2$s)</string>
@@ -209,6 +209,13 @@
     <string name="touch_adaptive">Adaptive</string>
     <string name="touch_classic">Classic</string>
     <string name="row_touch_haptics">Touch vibration</string>
+    <string name="touch_position_title">Button position</string>
+    <string name="touch_position_height">Height</string>
+    <string name="touch_position_side">Distance from the sides</string>
+    <string name="touch_position">Adjust</string>
+    <string name="touch_position_menu">Menu</string>
+    <string name="touch_position_default">Default</string>
+    <string name="touch_position_done">Done</string>
     <string name="haptics_off">Off</string>
     <string name="haptics_low">Low</string>
     <string name="haptics_medium">Medium</string>

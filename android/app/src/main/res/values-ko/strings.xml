@@ -145,8 +145,8 @@
     <string name="km_close">닫기</string>
     <string name="km_press">키보드 키를 누르세요(Esc로 취소). Esc, F9, F11, F12는 예약되어 있습니다. 다른 버튼이 이미 쓰는 키는 그 버튼과 서로 바뀝니다.</string>
     <string name="km_bad">이 키는 사용할 수 없습니다(%1$s). 다른 키를 시도하거나 Esc로 취소하세요.</string>
-    <string name="km_stick_left">왼쪽 스틱</string>
-    <string name="km_stick_right">오른쪽 스틱</string>
+    <string name="km_stick_left">왼쪽 턴테이블</string>
+    <string name="km_stick_right">오른쪽 턴테이블</string>
     <string name="km_trigger_left">왼쪽 트리거(LT)</string>
     <string name="km_trigger_right">오른쪽 트리거(RT)</string>
     <string name="au_title">버전 %1$s을(를) 사용할 수 있습니다(현재 %2$s)</string>
@@ -204,6 +204,13 @@
     <string name="touch_adaptive">적응형</string>
     <string name="touch_classic">클래식</string>
     <string name="row_touch_haptics">터치 진동</string>
+    <string name="touch_position_title">버튼 위치</string>
+    <string name="touch_position_height">높이</string>
+    <string name="touch_position_side">가장자리와의 거리</string>
+    <string name="touch_position">조정</string>
+    <string name="touch_position_menu">메뉴</string>
+    <string name="touch_position_default">기본값</string>
+    <string name="touch_position_done">완료</string>
     <string name="haptics_off">끄기</string>
     <string name="haptics_low">약함</string>
     <string name="haptics_medium">보통</string>

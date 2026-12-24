@@ -165,6 +165,7 @@ fun P3LauncherScreen(
     onStepMs: (String, Int) -> Unit,
     onTexBuild: () -> Unit,
     onTexRemove: () -> Unit,
+    onTouchPosition: () -> Unit,
     onOpenKeymap: () -> Unit,
     onKeymapPick: (String, String) -> Unit,
     onKeymapRestore: () -> Unit,
@@ -330,6 +331,7 @@ fun P3LauncherScreen(
                             onStepMs = onStepMs,
                             onTexBuild = onTexBuild,
                             onTexRemove = onTexRemove,
+                            onTouchPosition = onTouchPosition,
                             onOpenKeymap = onOpenKeymap,
                             onRestoreDefaults = onRestoreDefaults,
                             onCalibrate = onCalibrate,
@@ -885,6 +887,7 @@ private fun OptionsScreen(
     onStepMs: (String, Int) -> Unit,
     onTexBuild: () -> Unit,
     onTexRemove: () -> Unit,
+    onTouchPosition: () -> Unit,
     onOpenKeymap: () -> Unit,
     onRestoreDefaults: () -> Unit,
     onCalibrate: () -> Unit,
@@ -1085,6 +1088,9 @@ private fun OptionsScreen(
                             ),
                             state.touchHaptics,
                         ) { onSetString("touch_haptics", it) }
+                    }
+                    item {
+                        ActionCard(Txt.s(R.string.touch_position_title), Txt.s(R.string.touch_position), P3Colors.Cyan, onTouchPosition)
                     }
                     item {
                         OptionChipsCard(
