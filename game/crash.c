@@ -440,6 +440,13 @@ static void *tee_thread(void *arg)
     char buf[4096], line[LOG_COLS * 2];
     size_t ll = 0;
     for (;;) {
+#ifdef _WIN32
+        /* Windows serialises I/O on a pipe handle: a read left waiting blocks wait_tee()'s PeekNamedPipe for good, and the
+         * game never exited. Read only when there is something to read. */
+        DWORD avail = 0;
+        if (!PeekNamedPipe((HANDLE)_get_osfhandle(t->rd), NULL, 0, NULL, &avail, NULL)) break;
+        if (!avail) { Sleep(10); continue; }
+#endif
         int n = (int)TEE_READ(t->rd, buf, sizeof buf);
         if (n <= 0) break;
         int off = 0;

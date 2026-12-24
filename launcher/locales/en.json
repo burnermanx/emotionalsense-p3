@@ -126,7 +126,7 @@
  "options.tex_upscale.lanczos": "Lanczos 4x",
  "options.hint_tex_upscale": "Enlarges the game's textures 4x with a Lanczos filter, on a helper thread, for the ones that have no file in the texture pack (a texture pack always wins). Edges come out sharper than with the plain texture; it costs memory, about 2.5 MB of graphics memory per texture, and a texture is swapped in a moment after it first shows. Needs the Vulkan renderer. Off by default.",
  "options.high_fps": "High frame rate",
- "options.hint_high_fps": "Draws extra frames between the game's own 60 per second, so notes and menus move smoothly on a 75, 90, 120, 144 or 240 Hz screen. The game itself, its timing and its score stay as they are, and the notes are not delayed. Needs the Vulkan renderer. Automatic (default) turns it on for a fixed refresh screen above 60 Hz, and leaves it off on a 60 Hz or variable refresh (VRR) screen.",
+ "options.hint_high_fps": "Draws extra frames between the game's own 60 per second, so notes and menus move smoothly on a 75, 90, 120, 144 or 240 Hz screen. The game itself, its timing and its score stay as they are, and the notes are not delayed. Needs the Vulkan renderer. Automatic (default) turns it on for a fixed refresh screen above 60 Hz, and leaves it off on a 60 Hz or variable refresh (VRR) screen. On Windows, Automatic leaves it off for now.",
  "options.calibrate": "Calibrate audio and video",
  "options.hint_calibrate": "Tap to the sound, then to the notes, then try the result. Saves the audio and video offsets.",
  "options.audio_offset": "Audio offset",
