@@ -35,6 +35,8 @@
 #include "lane.h"
 #include "opt_json.h"
 #include "opt_text.h"
+#include "button_style.h"
+bs_look djmax_button_for_action(int confirm);   /* buttons.c */
 #include "speed_glyphs.h"
 #include "version.h"
 #include "psprecomp/log.h"
@@ -950,7 +952,7 @@ static void draw_options(uint32_t *px, int w, int h) {
         const unsigned col = on ? 0xFFFFFF : 0xB0B0B0;
         if (g_kb) {                        /* the keyboard list: an action and its key, or "Restore default" */
             if (vi >= LIST_ACTIONS) { draw_text_left(px, w, h, opt_text(g_kb == 2 ? ES_OPT_PAD_RESET : ES_OPT_KB_RESET), left + 18.0f * S, cy, s, col, 1.0f); continue; }
-            draw_text_left(px, w, h, opt_text(es_opt_kb_act[vi]), left + 18.0f * S, cy, s, col, 1.0f);
+            draw_text_left(px, w, h, opt_text((g_kb == 2 ? es_opt_pad_act : es_opt_kb_act)[vi]), left + 18.0f * S, cy, s, col, 1.0f);
             char nm[64];
             list_value(vi, nm, sizeof nm);
             const char *shown = (on && g_kb_cap) ? "..." : nm;
@@ -1158,7 +1160,7 @@ static float draw_select_symbol(uint32_t *px, int w, int h, float x, float cy, f
         }
         return 2.0f * r;
     }
-    const es_exit_text *t = opt_text(ES_OPT_HINT_SELECT);   /* the pill: dark grey, the word on it */
+    const es_exit_text *t = opt_text(style == 5 ? ES_OPT_HINT_BKSP : ES_OPT_HINT_SELECT);   /* the pill: dark grey, the word (or the key) on it */
     const float tw = t ? (float)t->w * S * 0.5f : 24.0f * S, pw = tw + 5.0f * S;
     fill_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0x585858, 1.0f);
     ring_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0.5f * S, 0xB0B0B0);
@@ -1181,7 +1183,7 @@ static void draw_hint(uint32_t *px, int w, int h) {
         else px_ += 0;
         if (!pass) {                              /* the shadow needs the symbol's width too */
             const int st = djmax_button_effective_style();
-            const es_exit_text *t = opt_text(ES_OPT_HINT_SELECT);
+            const es_exit_text *t = opt_text(st == 5 ? ES_OPT_HINT_BKSP : ES_OPT_HINT_SELECT);
             px_ += (st >= 2 && st <= 4) ? 9.2f * s : (t ? (float)t->w * s * 0.5f : 24.0f * s) + 5.0f * s;
         }
         if (b) draw_text_left(px, w, h, b, px_ + 2.0f * s, cy + o, s, col, pass ? 0.95f : 0.8f);
@@ -1240,6 +1242,64 @@ static void draw_fit_left(uint32_t *px, int w, int h, int id, float x, float cy,
     draw_text_left(px, w, h, t, x, cy, fit < s ? fit : s, rgb, 1.0f);
 }
 
+/* The picture of the button that does `what` (0 confirm, 1 cancel, 2 START, 3 SELECT) in the style in use: the keyboard's key
+ * in a keycap, the controller's face button, or its START / SELECT. Left edge at x, centred on cy; returns its width. `draw` 0 only
+ * measures. */
+static float draw_button(uint32_t *px, int w, int h, int what, float x, float cy, float s, int draw) {
+    const int style = djmax_button_effective_style();
+    const float r = 6.5f * s;
+    const char *word = NULL;
+    if (style == 5) word = what == 0 || what == 2 ? "Enter" : "Esc";                 /* the fixed keys of the menus */
+    else if (what >= 2 && style == 1) word = what == 2 ? "START" : "SELECT";        /* the PSP's pills */
+    if (word) {
+        const float tw = draw_ascii(px, w, h, word, 0, cy, s * 0.85f, 0xFFFFFF, 1.0f, 0), bw = tw + 8.0f * s;
+        if (draw) {
+            fill_rrect(px, w, h, x + bw * 0.5f, cy, bw * 0.5f, r, style == 5 ? 2.5f * s : r, 0x505050, 1.0f);
+            ring_rrect(px, w, h, x + bw * 0.5f, cy, bw * 0.5f, r, style == 5 ? 2.5f * s : r, 0.7f * s, 0xC0C0C0);
+            draw_ascii(px, w, h, word, x + 4.0f * s, cy, s * 0.85f, 0xFFFFFF, 1.0f, 1);
+        }
+        return bw;
+    }
+    if (!draw) return 2.0f * r;
+    const float cx = x + r;
+    fill_rrect(px, w, h, cx, cy, r, r, r, 0x383838, 1.0f);
+    ring_rrect(px, w, h, cx, cy, r, r, r, 0.7f * s, 0xC0C0C0);
+    if (what == 3 && style == 4) fill_rrect(px, w, h, cx, cy, 3.0f * s, 0.7f * s, 0.3f * s, 0xFFFFFF, 1.0f);            /* Switch - */
+    else if (what == 2 && style == 4) {                                                                               /* Switch + */
+        fill_rrect(px, w, h, cx, cy, 3.0f * s, 0.7f * s, 0.3f * s, 0xFFFFFF, 1.0f);
+        fill_rrect(px, w, h, cx, cy, 0.7f * s, 3.0f * s, 0.3f * s, 0xFFFFFF, 1.0f);
+    } else if (what == 2) {                                                                                           /* Menu */
+        for (int i = -1; i <= 1; i++) fill_rrect(px, w, h, cx, cy + 2.2f * s * (float)i, 3.0f * s, 0.55f * s, 0.3f * s, 0xFFFFFF, 1.0f);
+    } else if (what == 3) {                                                                                           /* View */
+        ring_rrect(px, w, h, cx - 1.2f * s, cy + 1.2f * s, 2.2f * s, 2.2f * s, 0.3f * s, 0.8f * s, 0xFFFFFF);
+        ring_rrect(px, w, h, cx + 1.2f * s, cy - 1.2f * s, 2.2f * s, 2.2f * s, 0.3f * s, 0.8f * s, 0xFFFFFF);
+    } else {
+        const bs_look l = djmax_button_for_action(what == 0);
+        if (l.letter) {
+            const char letter[2] = { l.letter == 'x' ? 'X' : l.letter, 0 };
+            const float tw = draw_ascii(px, w, h, letter, 0, cy, s, l.rgb, 1.0f, 0);
+            draw_ascii(px, w, h, letter, cx - tw * 0.5f, cy, s, l.rgb, 1.0f, 1);
+        } else if (l.shows == 'o') ring_rrect(px, w, h, cx, cy, 3.6f * s, 3.6f * s, 3.6f * s, 1.3f * s, 0xE8453C);
+        else for (int y = (int)(cy - r); y <= (int)(cy + r); y++)                                                     /* the PSP's cross */
+            for (int xx = (int)(cx - r); xx <= (int)(cx + r); xx++) {
+                const float dx = (float)xx + 0.5f - cx, dy = (float)y + 0.5f - cy;
+                const float d = fminf(fabsf(dx - dy), fabsf(dx + dy)) * 0.7071f;
+                if (xx < 0 || y < 0 || xx >= w || y >= h || fabsf(dx) > 3.4f * s || fabsf(dy) > 3.4f * s) continue;
+                const float c = fminf(fmaxf(0.65f * s + 0.5f - d, 0.0f), 1.0f);
+                if (c > 0.0f) put(px, w, xx, y, 124.0f, 178.0f, 232.0f, c);
+            }
+    }
+    return 2.0f * r;
+}
+
+/* a button's picture and what it does; returns the width of the two. `draw` 0 only measures. */
+static float draw_button_text(uint32_t *px, int w, int h, int what, int id, float x, float cy, float s, int draw) {
+    const es_exit_text *t = opt_text(id);
+    const float bw = draw_button(px, w, h, what, x, cy, s, draw), gap = 4.0f * s;
+    if (t && draw) draw_text_left(px, w, h, t, x + bw + gap, cy, s, 0xB0B0B0, 1.0f);
+    return bw + (t ? gap + (float)t->w * s * 0.5f : 0.0f);
+}
+
 /* the menu and the result screen, rows at ES_CAL_ROW_Y (es_exit_touch hits the same places) */
 static void draw_calib_screen(uint32_t *px, int w, int h, const es_calib_view *v, float s) {
     static const int hub[ES_CAL_ROWS] = { ES_OPT_CAL_FULL, ES_OPT_CAL_ONLY_AUDIO, ES_OPT_CAL_ONLY_VIDEO, ES_OPT_CAL_TRY, ES_OPT_CAL_ZERO, ES_OPT_CAL_EXIT };
@@ -1290,24 +1350,28 @@ static void draw_calib(uint32_t *px, int w, int h) {
     char num[32];
     if (v.state == ES_CAL_HUB || v.state == ES_CAL_RESULT) { draw_calib_screen(px, w, h, &v, s); return; }
     if (v.state == ES_CAL_LOADING || v.state == ES_CAL_RUNNING) {     /* a small box in the top left: the lanes stay clear */
-        const float x = 8.0f * s, y = 8.0f * s, bw = 150.0f * s, bh = 66.0f * s;
+        const float x = 8.0f * s, y = 8.0f * s, bw = 150.0f * s, bh = 68.0f * s;
         fill_rrect(px, w, h, x + bw * 0.5f, y + bh * 0.5f, bw * 0.5f, bh * 0.5f, 5.0f * s, 0x101010, 0.9f);
         draw_fit_left(px, w, h, title, x + 6.0f * s, y + 11.0f * s, s, 138.0f, 0xFFFFFF);
         if (v.stage != ES_CAL_TEST) {
             snprintf(num, sizeof num, "%d/%d", v.done, v.total);
             draw_ascii(px, w, h, num, x + 6.0f * s, y + 27.0f * s, s, 0xE08A00, 1.0f, 1);
         }
-        draw_fit_left(px, w, h, ES_OPT_CAL_STOP, x + 6.0f * s, y + 42.0f * s, s, 138.0f, 0xB0B0B0);
-        draw_fit_left(px, w, h, ES_OPT_CAL_DROP, x + 6.0f * s, y + 55.0f * s, s, 138.0f, 0xB0B0B0);
+        draw_button_text(px, w, h, 2, ES_OPT_CAL_STOP, x + 6.0f * s, y + 40.0f * s, s, 1);
+        draw_button_text(px, w, h, 3, ES_OPT_CAL_DROP, x + 6.0f * s, y + 56.0f * s, s, 1);
         return;
     }
     fill_rrect(px, w, h, cx, cy, 232.0f * s, 82.0f * s, 6.0f * s, 0xE08A00, 1.0f);
     fill_rrect(px, w, h, cx, cy, 230.0f * s, 80.0f * s, 5.0f * s, 0x000000, 1.0f);
     if (v.state == ES_CAL_LEAVING) { draw_centred(px, w, h, title, cx, cy, s, 0xFFFFFF); return; }
     draw_centred(px, w, h, title, cx, cy - 48.0f * s, s, 0xE08A00);
-    draw_centred(px, w, h, v.stage == ES_CAL_AUDIO ? ES_OPT_CAL_HOW_AUDIO : v.stage == ES_CAL_VIDEO ? ES_OPT_CAL_HOW_VIDEO : ES_OPT_CAL_HOW_TEST,
+    draw_centred(px, w, h, v.stage == ES_CAL_AUDIO ? (djmax_button_effective_style() == 5 ? ES_OPT_CAL_HOW_AUDIO_KB : ES_OPT_CAL_HOW_AUDIO) : v.stage == ES_CAL_VIDEO ? (djmax_button_effective_style() == 5 ? ES_OPT_CAL_HOW_VIDEO_KB : ES_OPT_CAL_HOW_VIDEO) : ES_OPT_CAL_HOW_TEST,
                  cx, cy - 8.0f * s, s, 0xFFFFFF);
-    draw_centred(px, w, h, ES_OPT_CAL_GO, cx, cy + 48.0f * s, s, 0xB0B0B0);
+    const float gap = 18.0f * s;
+    const float go = draw_button_text(px, w, h, 0, ES_OPT_CAL_GO, 0, 0, s, 0), back = draw_button_text(px, w, h, 1, ES_OPT_CAL_BACK, 0, 0, s, 0);
+    const float left = cx - (go + gap + back) * 0.5f;
+    draw_button_text(px, w, h, 0, ES_OPT_CAL_GO, left, cy + 48.0f * s, s, 1);
+    draw_button_text(px, w, h, 1, ES_OPT_CAL_BACK, left + go + gap, cy + 48.0f * s, s, 1);
 }
 
 /* ---- the texture upscaler (round 64): the scene out to the launcher, its progress in as a toast ------------------------------

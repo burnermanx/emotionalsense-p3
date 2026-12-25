@@ -35,6 +35,8 @@ void es_calib_set_root(const char *root) { snprintf(g_root, sizeof g_root, "%s",
 void es_calib_set_ms(const char *ms) { snprintf(g_ms, sizeof g_ms, "%s", ms); }
 void es_calib_request(void) { atomic_store(&g_request, 1); }
 int es_calib_active(void) { return atomic_load(&g_state) != ES_CAL_OFF; }
+/* 1 while the audio or video stage takes taps: a song to the game, a menu to the keyboard (the test stage is played). */
+int es_calib_tapping(void) { return atomic_load(&g_state) == ES_CAL_RUNNING && atomic_load(&g_stage) != ES_CAL_TEST; }
 
 #ifdef ES_FN_CHART_PARSED
 

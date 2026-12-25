@@ -561,7 +561,7 @@ class Ui:
         m = es_keymap.parse(str(self.cfg.get("keymap", "")))
         rows = []
         for a in es_keymap.ACTIONS:
-            lab = t("keymap.action." + a)
+            lab = t("keymap.play." + a)          # what the key does in a song: menus have fixed keys
             rows.append((a, lab, t("options.keyboard.none") if m[a] == "none" else m[a]))
         rows.append(("reset", t("options.keyboard.reset"), ""))
         return rows
@@ -1294,7 +1294,7 @@ class App:
             if ev.keysym == "Escape":
                 self.ui.km_capture = False
             else:
-                self.ui.km_got(es_keymap.from_tk(ev.keysym, ev.char))
+                self.ui.km_got(es_keymap.from_tk(ev.keysym, ev.char, ev.keycode))
             self.ui.dirty = True
             self.root.after_idle(self.redraw)
             return

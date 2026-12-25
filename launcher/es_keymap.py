@@ -5,6 +5,7 @@ lists write too. In memory the launcher (and --keymap) uses the text "cross=z,ci
 (`SDL_GetKeyName`: "z", "Return", "Left", "Left Shift"), the same rules as psprecomp/src/window.c. Escape, F9, F11 and
 F12 are reserved; a key another action holds swaps places; only the triggers may have no key."""
 import json
+import sys
 from typing import Dict, Optional, Tuple
 
 ACTIONS = ("up", "down", "left", "right", "cross", "circle", "square", "triangle", "l", "r",
@@ -49,8 +50,17 @@ TK_TO_SDL.update({"F%d" % i: "F%d" % i for i in range(1, 13)})
 TK_TO_SDL.update({"KP_%d" % i: "Keypad %d" % i for i in range(10)})
 
 
-def from_tk(keysym: str, char: str = "") -> Optional[str]:
+# The number pad. NumLock off, X11 names the key by what it does; Windows names a digit like the top row's (only the code tells).
+TK_TO_SDL.update({"KP_" + n: "Keypad %s" % d for n, d in (("Insert", 0), ("End", 1), ("Down", 2), ("Next", 3), ("Left", 4), ("Begin", 5),
+                                                         ("Right", 6), ("Home", 7), ("Up", 8), ("Prior", 9), ("Delete", "."))})
+_WIN_PAD = {96 + i: "Keypad %d" % i for i in range(10)}
+_WIN_PAD.update({106: "Keypad *", 107: "Keypad +", 109: "Keypad -", 110: "Keypad .", 111: "Keypad /"})
+
+
+def from_tk(keysym: str, char: str = "", keycode: int = 0, windows: bool = sys.platform == "win32") -> Optional[str]:
     """The SDL name of the key Tk reports (event.keysym, event.char), None when it has none we know."""
+    if windows and keycode in _WIN_PAD:
+        return _WIN_PAD[keycode]
     if keysym in TK_TO_SDL:
         return TK_TO_SDL[keysym]
     if len(keysym) == 1:                        # letters and digits: the layout's own character
