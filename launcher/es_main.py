@@ -40,6 +40,7 @@ CONFIG_DEFAULTS = {
     "audio_output": "stereo",  # stereo, or mono: (L+R)/2 on both channels, for devices with one speaker
     "audio_buf": "auto",      # audio buffer: auto (the game's choice), low, normal, high or ms (docs/audio.md)
     "exact_notes": "on",      # with high_fps: the notes from their exact place in the chart, not guessed from the picture: on, off
+    "high_fps_migrated": True,  # absent before 0.5.1: an "off" of high_fps / exact_notes goes back to the default once
     "vrr": "auto",            # variable refresh rate (FreeSync, G-Sync): auto (detected where the system says), on, off
     "unlock": True,
     "unlock_items": True,
@@ -118,6 +119,13 @@ def load_config(data: Path) -> dict:
     cfg = dict(CONFIG_DEFAULTS)
     try:
         stored = json.loads((data / "launcher.json").read_text())
+        if "high_fps_migrated" not in stored:       # 0.5.1: once, so that updating shows the smoother notes
+            stored.update({k: v for k, v in (("high_fps", "auto"), ("exact_notes", "on")) if stored.get(k) == "off"})
+            stored["high_fps_migrated"] = True
+            try:                                    # written back: the game's own dialog reads this file
+                (data / "launcher.json").write_text(json.dumps(stored, indent=1))
+            except OSError:
+                pass
         cfg.update({k: v for k, v in stored.items() if k in CONFIG_DEFAULTS})
         cfg["keymap"], cfg["padmap"] = es_keymap.from_file(stored)
     except (OSError, ValueError, AttributeError):

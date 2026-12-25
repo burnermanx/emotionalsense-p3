@@ -26,6 +26,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Changed
 
+- **Updating turns the smoother notes on.** If High frame rate or Exact note position was off, the first run of
+  this version sets it back to the default. You can turn it off again in the options; it then stays off.
 - Keyboard: `stick_left` / `stick_right` default to Left Shift / Right Shift (were E / R). The E / R that 0.5.0 stored as defaults follow; `keymap_v` marks the new files.
 - Windows: the Sticky, Toggle and Filter Keys shortcuts are off while the game has the focus.
 - Windows: high fps presents a frame only when the screen has shown the one before (`EMOTIONALSENSE_PRESENT_AHEAD`), and `auto` is on again when the driver has `present_wait`.

@@ -132,6 +132,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             val migrated = TouchTable.migrateLegacyTouchLayout(this)
             prefs.edit().putString("touch_layout", migrated).apply()
         }
+        migrateHighFps(prefs)
         edition = prefs.getString("edition", Edition.DEFAULT) ?: Edition.DEFAULT
         onBackPressedDispatcher.addCallback(this, backCallback)
 
@@ -464,7 +465,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
 
     private fun restoreDefaults() {
         val prompted = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean("calib_prompted", false)
-        savePref { clear().putBoolean("calib_prompted", prompted) }   // state, not an option
+        savePref { clear().putBoolean("calib_prompted", prompted).putBoolean("high_fps_migrated", true) }   // state, not options
         appendLog(Txt.s(R.string.log_defaults_restored))
         syncUiState()
     }
@@ -472,6 +473,23 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     private fun msPref(key: String): Int {
         val (def, range) = MS_OPTIONS.getValue(key)
         return getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getInt(key, def).coerceIn(range)
+    }
+
+    /** 0.5.1, once: an "off" of high_fps / exact_notes goes back to the default, so that updating shows the smoother notes. */
+    private fun migrateHighFps(prefs: SharedPreferences) {
+        val f = File(filesDir, "launcher.json")     // the game's dialog writes it, and it is imported into the prefs
+        try {
+            val j = JSONObject(f.readText())
+            if (!j.has("high_fps_migrated")) {
+                for (k in listOf("high_fps", "exact_notes")) if (j.optString(k) == "off") j.remove(k)
+                f.writeText(j.put("high_fps_migrated", true).toString(1))
+            }
+        } catch (_: Exception) {}                   // no file: nothing to migrate there
+        if (prefs.getBoolean("high_fps_migrated", false)) return
+        savePref {
+            for (k in listOf("high_fps", "exact_notes")) if (prefs.getString(k, null) == "off") remove(k)
+            putBoolean("high_fps_migrated", true)
+        }
     }
 
     private fun applyGameOptionChanges() {

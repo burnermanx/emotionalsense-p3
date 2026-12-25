@@ -415,6 +415,8 @@ static void opt_set(int o, int i) {
         return;
     }
     if (g_root[0]) w = d->kind == ES_OPT_K_BOOL ? es_json_set_raw(g_root, d->key, d->val[i]) : es_json_set(g_root, d->key, d->val[i]);
+    /* a choice made here is the player's: without the mark the launcher would undo an "off" once */
+    if (g_root[0] && (!strcmp(d->key, "high_fps") || !strcmp(d->key, "exact_notes"))) es_json_set_raw(g_root, "high_fps_migrated", "true");
     if (d->live == 1 && !strcmp(d->key, "button_style")) djmax_button_style = i;      /* index = BS_* */
     if (d->live == 1 && !strcmp(d->key, "exact_notes")) es_lane_exact(!i);          /* the first value is "on" */
     if (d->kind == ES_OPT_K_LANG) g_lang = i == 0 ? pick_lang_from(0) : i - 1;         /* "auto" is the system's; the others are in LANGS order */
