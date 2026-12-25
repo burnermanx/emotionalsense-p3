@@ -65,7 +65,7 @@ class Keymap(unittest.TestCase):
             base = ["--data", td, "--kit", td]
             self.assertEqual(es_main.main(base + ["--keymap", "cross=x,start=Escape"]), 0)
             stored = json.loads((Path(td) / "launcher.json").read_text())
-            self.assertEqual((stored["keymap"], stored["key_cross"], stored["key_circle"], stored["key_start"]),
+            self.assertEqual((stored["kbmap"], stored["kb_cross"], stored["kb_circle"], stored["kb_start"]),
                              ("cross=x,circle=z", "X", "Z", "Return"))
             self.assertEqual(es_main.load_config(Path(td))["keymap"], "cross=x,circle=z")
             self.assertEqual(es_main.main(base + ["--keymap", "default"]), 0)
@@ -73,32 +73,27 @@ class Keymap(unittest.TestCase):
 
     def test_file_entries(self):
         # RecompLauncher's names, the old "keymap" text under the new entries, PlayStation button names
-        keys, pad = km.from_file({"keymap": "up=i,cross=k", "key_cross": "Shift", "key_r": "Numpad 1",
+        keys, pad = km.from_file({"kbmap": "up=i,cross=k", "kb_cross": "Shift", "kb_r": "Numpad 1",
                                   "pad_cross": "Circle", "pad_l": "L2", "pad_up": "Z"})
         self.assertEqual(keys, "up=i,cross=Left Shift,r=Keypad 1,stick_left=k")
         self.assertEqual(pad, "cross=B,circle=A,l=LT")
         self.assertEqual(km.from_file(km.to_file(keys, pad)), (keys, pad))
-        self.assertEqual(km.to_file("", "")["key_trigger_left"], "")
+        self.assertEqual(km.to_file("", "")["kb_trigger_left"], "")
 
     def test_turntable_is_on_the_shifts(self):
         self.assertEqual((km.DEFAULTS["stick_left"], km.DEFAULTS["stick_right"]), ("Left Shift", "Right Shift"))
-        # 0.5.0 wrote its own defaults, E and R, in every file: they are not a choice of the player's
-        old = {k: v for k, v in km.to_file("", "").items() if k != "keymap_v"}
-        old.update(key_stick_left="E", key_stick_right="R")
-        self.assertEqual(km.from_file(old)[0], "")
-        self.assertEqual(km.from_file({**old, "key_stick_left": "F"})[0], "stick_left=f")
-        # chosen again in this version, they stay
-        self.assertEqual(km.from_file({**km.to_file("", ""), "key_stick_left": "E"})[0], "stick_left=e")
+        # the names before the menus had fixed keys are not read: the keyboard starts over
+        self.assertEqual(km.from_file({"keymap": "up=i", "key_stick_left": "E"})[0], "")
 
     def test_one_changed_entry_swaps(self):
         # RecompLauncher writes only the action the player changed, over a file that has every one
         full = km.to_file("", "")
-        got = km.from_file({**full, "pad_cross": "B", "key_cross": "X"})
+        got = km.from_file({**full, "pad_cross": "B", "kb_cross": "X"})
         self.assertEqual(got, ("cross=x,circle=z", "cross=B,circle=A"))
         swapped = km.to_file(*got)
         self.assertEqual(km.from_file({**swapped, "pad_circle": "B"}), ("cross=x,circle=z", ""))
         # its "Reset to Default" writes every default back
-        self.assertEqual(km.from_file({**swapped, "key_cross": "Z", "key_circle": "X", "pad_cross": "A", "pad_circle": "B"}), ("", ""))
+        self.assertEqual(km.from_file({**swapped, "kb_cross": "Z", "kb_circle": "X", "pad_cross": "A", "pad_circle": "B"}), ("", ""))
 
     def test_run_writes_the_swap_back(self):
         with tempfile.TemporaryDirectory() as td:

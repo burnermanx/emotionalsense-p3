@@ -200,7 +200,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 onTouchPosition = { startActivity(Intent(this, TouchPositionActivity::class.java)) },
                 onOpenKeymap = { showKeymapDialog = true; syncUiState() },
                 onKeymapPick = { act, lbl -> keymapCapture = act to lbl; keymapMessage = ""; syncUiState() },
-                onKeymapRestore = { savePref { putString("keymap", "") }; syncUiState() },
+                onKeymapRestore = { savePref { putString("kbmap", "") }; syncUiState() },
                 onKeymapDismiss = { showKeymapDialog = false; keymapCapture = null; syncUiState() },
                 onKeymapCancelCapture = { keymapCapture = null; keymapMessage = ""; syncUiState() },
                 onRestoreDefaults = { restoreDefaults() },
@@ -417,13 +417,13 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 return true
             }
             val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-            val current = Keymap.parse(prefs.getString("keymap", "") ?: "")
+            val current = Keymap.parse(prefs.getString("kbmap", "") ?: "")
             if (!Keymap.set(current, cap.first, keyName)) {
                 keymapMessage = Txt.s(R.string.km_bad, keyName)
                 syncUiState()
                 return true
             }
-            savePref { putString("keymap", Keymap.serialize(current)) }
+            savePref { putString("kbmap", Keymap.serialize(current)) }
             keymapCapture = null
             keymapMessage = ""
             syncUiState()
@@ -529,14 +529,11 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 for (k in listOf("audio_offset", "video_offset")) {
                     j.optString(k, "").toIntOrNull()?.takeIf { it in MS_OPTIONS.getValue(k).second }?.let { putInt(k, it) }
                 }
-                // the game writes one "key_<action>" per action (and "keymap": ""); the prefs keep the one text
-                if (j.has("keymap")) {
-                    val base = j.optString("keymap", "")
-                    val spec = StringBuilder(base)
-                    // 0.5.0 wrote its default E / R into every file: not a choice (OLD_DEFAULTS of es_keymap.py)
-                    val old = if (j.has("keymap_v")) emptyMap() else mapOf("stick_left" to "E", "stick_right" to "R")
-                    for (a in Keymap.ACTIONS) if (j.has("key_$a") && (old[a] != j.optString("key_$a") || "$a=" in base)) spec.append(",$a=").append(j.optString("key_$a").ifEmpty { "none" })
-                    putString("keymap", Keymap.normalize(spec.toString()))
+                // the game writes one "kb_<action>" per action (and "kbmap": ""); the prefs keep the one text
+                if (j.has("kbmap")) {
+                    val spec = StringBuilder(j.optString("kbmap", ""))
+                    for (a in Keymap.ACTIONS) if (j.has("kb_$a")) spec.append(",$a=").append(j.optString("kb_$a").ifEmpty { "none" })
+                    putString("kbmap", Keymap.normalize(spec.toString()))
                 }
             }
             // the controller map has no screen here: the game reads it from this file, so it stays
@@ -559,7 +556,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
     }
 
     private fun keymapDisplayList(prefs: SharedPreferences): List<Pair<String, String>> {
-        val map = Keymap.parse(prefs.getString("keymap", "") ?: "")
+        val map = Keymap.parse(prefs.getString("kbmap", "") ?: "")
         return Keymap.ACTIONS.map { act ->
             val label = when (act) {
                 "stick_left" -> Txt.s(R.string.km_stick_left)
@@ -1022,7 +1019,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             putExtra(GameActivity.EXTRA_SCORE, prefs.getString("score", "respect") ?: "respect")
             putExtra(GameActivity.EXTRA_BUTTONS, prefs.getString("buttons", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_TRIGGERS_2T, prefs.getString("triggers_2t", "stick") ?: "stick")
-            putExtra(GameActivity.EXTRA_KEYMAP, Keymap.normalize(prefs.getString("keymap", "")))
+            putExtra(GameActivity.EXTRA_KEYMAP, Keymap.normalize(prefs.getString("kbmap", "")))
             putExtra(GameActivity.EXTRA_UNLOCK, prefs.getBoolean("unlock", true))
             putExtra(GameActivity.EXTRA_UNLOCK_ITEMS, prefs.getBoolean("unlock_items", true))
             putExtra(GameActivity.EXTRA_AUDIO_LATENCY_MS, msPref("audio_latency_ms"))

@@ -316,8 +316,8 @@ static int g_kb_wait;                    /* a capture just ended: ignore the pad
 
 static int opt_rows(void) { return g_nvis + 2 * g_launcher_row; }   /* "Restart the game" and "Open the launcher" end every tab */
 
-/* launcher.json keeps one key per action ("key_cross": "Z", "pad_cross": "A"), the names RecompLauncher writes too. */
-/* "keymap" / "padmap" hold the last resolved maps; a "key_*" / "pad_*" entry counts only when it differs from them, because
+/* launcher.json keeps one key per action ("kb_cross": "Z", "pad_cross": "A"), the names RecompLauncher writes too. */
+/* "kbmap" / "padmap" hold the last resolved maps; a "kb_*" / "pad_*" entry counts only when it differs from them, because
  * RecompLauncher writes just the action the player changed (es_keymap.from_file is the same rule). */
 void es_inputmap_load(const char *root, int keys) {
     static char spec[1100], base[KB_ACTIONS][64];
@@ -326,15 +326,11 @@ void es_inputmap_load(const char *root, int keys) {
     psp_window_set_default_key("stick_right", "Right Shift");
     psp_window_keymap_reset();
     if (keys) {
-        if (!es_json_get(root, "keymap", spec, sizeof spec)) spec[0] = 0;
+        if (!es_json_get(root, "kbmap", spec, sizeof spec)) spec[0] = 0;
         psp_window_set_keymap(spec);
-        const int old = !es_json_get(root, "keymap_v", v, sizeof v) && es_json_get(root, "key_up", v, sizeof v);
         for (int i = 0; i < KB_ACTIONS; i++) psp_window_key_name(psp_window_action_name(i), base[i], sizeof base[i]);
         for (int i = 0; i < KB_ACTIONS; i++) {
-            snprintf(k, sizeof k, "key_%s", psp_window_action_name(i));
-            /* 0.5.0 wrote its default E / R into every file: not a choice (OLD_DEFAULTS of es_keymap.py) */
-            if (old && !strncmp(k, "key_stick_", 10) && !strstr(spec, k + 4) && es_json_get(root, k, v, sizeof v) &&
-                !SDL_strcasecmp(v, strcmp(k, "key_stick_left") ? "r" : "e")) continue;
+            snprintf(k, sizeof k, "kb_%s", psp_window_action_name(i));
             if (es_json_get(root, k, v, sizeof v) && SDL_strcasecmp(*v ? v : "none", base[i]) &&
                 psp_window_set_key(psp_window_action_name(i), v) != 0)
                 psp_log("emotionalsense: %s = '%s' refused\n", k, v);
@@ -368,9 +364,9 @@ static int map_write(const char *prefix, const char *action, const char *value) 
 static void kb_save(void) {              /* the map is applied already; launcher.json keeps it for the next start and for the launchers */
     char spec[1100], nm[64];
     if (psp_window_get_keymap(spec, sizeof spec) != 0 || !g_root[0]) return;
-    int w = es_json_set(g_root, "keymap", spec) | es_json_set(g_root, "keymap_v", "2");
+    int w = es_json_set(g_root, "kbmap", spec);
     for (int i = 0; i < KB_ACTIONS; i++)
-        if (psp_window_key_name(psp_window_action_name(i), nm, sizeof nm) == 0) w |= map_write("key", psp_window_action_name(i), nm);
+        if (psp_window_key_name(psp_window_action_name(i), nm, sizeof nm) == 0) w |= map_write("kb", psp_window_action_name(i), nm);
     psp_log("options: keymap = '%s' (%s)\n", spec, w == 0 ? "saved" : "not saved");
 }
 

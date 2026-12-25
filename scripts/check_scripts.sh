@@ -248,7 +248,7 @@ check_keymap() {
     grep -q "options: keyboard list opened" "$log" || ok=0
     grep -q "options: keymap = 'up=k' (saved)" "$log" || ok=0
     grep -q "options: keymap = '' (saved)" "$log" || ok=0
-    grep -q '"key_up": "Up"' "$tmp/launcher.json" || ok=0
+    grep -q '"kb_up": "Up"' "$tmp/launcher.json" || ok=0
     # confirm stayed down 50 frames after the capture ended (round 53b): one capture only, the held key does not reopen it
     [ "$(grep -c 'options: keymap = .up=k. (saved)' "$log")" = 1 ] || ok=0
     if [ "$ok" != 1 ]; then echo "FAIL: keyboard map in the options dialog (rc=$rc)" >&2; grep -E 'options:|title:' "$log" | tail -8 >&2; rm -f "$log"; return 1; fi

@@ -1,6 +1,6 @@
 """Keyboard and controller maps: the key and the controller button of each PSP action.
 
-launcher.json keeps one string per action ("key_cross": "Z", "pad_cross": "A"), which RecompLauncher and the game's own
+launcher.json keeps one string per action ("kb_cross": "Z", "pad_cross": "A"), which RecompLauncher and the game's own
 lists write too. In memory the launcher (and --keymap) uses the text "cross=z,circle=x": only what differs from the default, key names as SDL names them for the player's layout
 (`SDL_GetKeyName`: "z", "Return", "Left", "Left Shift"), the same rules as psprecomp/src/window.c. Escape, F9, F11 and
 F12 are reserved; a key another action holds swaps places; only the triggers may have no key."""
@@ -17,8 +17,6 @@ LABELS = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "cross":
           "square": "Square", "triangle": "Triangle", "l": "L", "r": "R", "start": "START", "select": "SELECT",
           "stick_left": "Left turntable", "stick_right": "Right turntable", "trigger_left": "Trigger L (LT)",
           "trigger_right": "Trigger R (RT)"}
-# 0.5.0 wrote its default keys into every launcher.json; one of these without a "keymap_v" is that default, not a choice
-OLD_DEFAULTS = {"stick_left": "e", "stick_right": "r"}
 RESERVED = ("escape", "f9", "f11", "f12")
 PRESSED, OK, RESERVED_KEY, UNKNOWN = "pressed", "ok", "reserved", "unknown"
 
@@ -156,16 +154,14 @@ def pad_serialize(m: Dict[str, str]) -> str:
 
 
 def from_file(data: dict) -> Tuple[str, str]:
-    """launcher.json -> (keymap text, padmap text). "keymap" / "padmap" hold the last resolved maps; a "key_*" / "pad_*"
+    """launcher.json -> (keymap text, padmap text). "kbmap" / "padmap" hold the last resolved maps; a "kb_*" / "pad_*"
     entry counts only when it differs from them, because RecompLauncher writes just the action the player changed (the
-    button it takes must swap away from the action that held it). The "keymap" of 0.5.0 and older is the same text."""
-    base_k, base_p = parse(str(data.get("keymap", "") or "")), pad_parse(str(data.get("padmap", "") or ""))
+    button it takes must swap away from the action that held it). The names are new in 0.6.0, so a map saved before the menus had fixed keys
+    is not read: the keyboard starts over."""
+    base_k, base_p = parse(str(data.get("kbmap", "") or "")), pad_parse(str(data.get("padmap", "") or ""))
     keys, pad = dict(base_k), dict(base_p)
-    old = "keymap_v" not in data and "key_up" in data
     for a in ACTIONS:
-        v = data.get("key_" + a)
-        if old and a in OLD_DEFAULTS and str(v).lower() == OLD_DEFAULTS[a] and a + "=" not in str(data.get("keymap", "")):
-            continue
+        v = data.get("kb_" + a)
         if isinstance(v, str) and canon(v or "none").lower() != base_k[a].lower():
             set_key(keys, a, v or "none")
     for a in PAD_ACTIONS:
@@ -179,10 +175,10 @@ def to_file(keymap: str, padmap: str) -> dict:
     """The entries to write: the resolved maps, and every action (a letter in upper case, as RecompLauncher writes it,
     no key as "")."""
     keys, pad = parse(keymap), pad_parse(padmap)
-    out = {"keymap": serialize(keys), "padmap": pad_serialize(pad), "keymap_v": "2"}
+    out = {"kbmap": serialize(keys), "padmap": pad_serialize(pad)}
     for a in ACTIONS:
         k = keys[a]
-        out["key_" + a] = "" if k == "none" else k.upper() if len(k) == 1 else k
+        out["kb_" + a] = "" if k == "none" else k.upper() if len(k) == 1 else k
     out.update({"pad_" + a: pad[a] for a in PAD_ACTIONS})
     return out
 
@@ -192,7 +188,7 @@ def sync_file(path) -> None:
     two actions on one key. Every other entry is kept."""
     try:
         data = json.loads(path.read_text())
-        if not any(k == "keymap" or k.startswith(("key_", "pad_")) for k in data):
+        if not any(k == "kbmap" or k.startswith(("kb_", "pad_")) for k in data):
             return
         new = dict(data, **to_file(*from_file(data)))
         if new != data:
