@@ -97,3 +97,12 @@ strings are in `gen_opt_text.py` (`not_built`, `texpack_hint`, `model_hint`, `re
 `live` in `es_opt_def`: 1 applied at once, 0 after a restart (the note shows), 2 only the launcher uses it (no note). Restore writes the defaults of
 the options in the dialog (not `texture_pack`, `edition` or the update notices; the launcher's restore resets those too) and resets the keyboard and controller maps; language stays.
 Not measured live: whether any of the new options could be applied without a restart (none was tried; they keep the restart note).
+
+## Keyboard: menu keys and song keys
+- Menus have fixed keys, whatever the map says (`psp_window_set_menu_keys`): arrows = d-pad, Enter = confirm, Esc = back, Left/Right Shift = L/R,
+  Tab = triangle, Ctrl = square, Backspace = SELECT. Enter is START too, except in the pause (START resumes).
+- In a song the configured map applies and Esc is START (pause). The key list names what each key does in a song.
+- In a calibration Space taps, Enter finishes and Esc cancels.
+- The Enter of Alt+Enter (full screen) is never a button.
+- With the keyboard as the last thing used, "Button symbols: Automatic" shows ENT, ESC, TAB, CTL, Backspace and the Shift arrows.
+- Test aid: `EMOTIONALSENSE_TEST_KEYS="600:Return,700:Escape"` (vblank:SDL key name, held 6 vblanks).
