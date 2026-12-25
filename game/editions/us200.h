@@ -23,6 +23,7 @@
 #define ES_FN_SOUND_START_B  00077C78  /* the stub called from PSN 0x1F738, the counterpart of KR 0x1FB14 (jal 0x7718C); the match's 0x77C70 is the other stub (PSN 0x16B20 = KR 0x170A4). Only traces */
 #define ES_FN_MESSAGE        00001680  /* window message: the unlock notices -- no match (0.439): the PSN function takes one more argument (t1 & 0xFF, new sixth parameter); same body, same a0/a1/a2/a3/t0, and its 13 call sites follow the KR ones in order (KR 0x413A0.. = PSN 0x412A8..) */
 #define ES_FN_PLAY_MARK      0005528C  /* "this chart has a play mark" -- several identical routines, told apart by their callees */
+#define ES_FN_LEVELUP_SHOW   00040818  /* (dialog, on): starts or ends the level up dialog of the result screen */
 #define ES_FN_HAS_PATTERN    000562D0  /* "the song has this pattern" */
 #define ES_FN_AES_BLOCK      00081DAC  /* the AES block decrypt (native replacement) */
 #define ES_FN_JUDGE_INIT     0001AEF0  /* judge initialisation: Respect forgets the Fever steps -- only relocated immediates differ from KR (checked by disassembly) */

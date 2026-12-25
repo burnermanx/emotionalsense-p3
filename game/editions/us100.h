@@ -23,6 +23,7 @@
 #define ES_FN_SOUND_START_B  000770F0  /* KR 0x7718C is the 2-instruction stub right before the thunk that calls the sound start (KR 0x77194 jal 0x77124); same position here (thunk 0x770F8 calls 0x77088). The match picked 0x770E8, the stub before it (KR's other stub, called from KR 0x170A4 = US 0x17094). Call sites: KR 0x1FB14 = US 0x1FB48. Only traces, no behaviour */
 #define ES_FN_MESSAGE        0000163C  /* window message: the unlock notices */
 #define ES_FN_PLAY_MARK      00054EB4  /* "this chart has a play mark" -- several identical routines, told apart by their callees */
+#define ES_FN_LEVELUP_SHOW   00040950  /* (dialog, on): starts or ends the level up dialog of the result screen */
 #define ES_FN_HAS_PATTERN    00055EB4  /* "the song has this pattern" */
 #define ES_FN_AES_BLOCK      00081168  /* the AES block decrypt (native replacement) */
 #define ES_FN_JUDGE_INIT     0001B440  /* judge initialisation: Respect forgets the Fever steps -- only relocated immediates differ from KR (checked by disassembly) */

@@ -632,7 +632,7 @@ check_speed_list
 # game does, and the SD.BIN of a skipped and a shown run (same inputs, same copy of the save) is byte for byte the same.
 check_unlock_notices() {
     prof=$(printf '0x%X' $(( ((300 << 11) | (1 << 4)) ^ 0xC34F931B )))
-    d1=$(fresh_data); d2=$(fresh_data); d3=$(fresh_data); l1=$(mktemp); l2=$(mktemp); l3=$(mktemp)
+    d1=$(fresh_data); d2=$(fresh_data); d3=$(fresh_data); d4=$(fresh_data); l1=$(mktemp); l2=$(mktemp); l3=$(mktemp); l4=$(mktemp)
     run_notices() {   # datadir log env
         env $3 EMOTIONALSENSE_TRACE_MSG=1 EMOTIONALSENSE_POKE="<$(da 0x130EAC):$prof,${J}+0x7FC:0x42C80000,${J}+0x560*+0x10:0x7f:1" \
         EMOTIONALSENSE_POLL=scene EMOTIONALSENSE_CONFIRM=circle EMOTIONALSENSE_SCRIPT="@$root/scripts/unlock_notices.script" \
@@ -641,21 +641,25 @@ check_unlock_notices() {
     run_notices "$d1" "$l1" EMOTIONALSENSE_UNLOCK=1 &
     run_notices "$d2" "$l2" EMOTIONALSENSE_SHOW_NOTICES=1 &
     run_notices "$d3" "$l3" EMOTIONALSENSE_UNLOCK=0 &
+    run_notices "$d4" "$l4" EMOTIONALSENSE_UNLOCK_ITEMS=0 &
     wait
     ok=1
     for id in 0xC 0x1D; do
-        grep -q "msg: .* id=$id .* skipped" "$l1" || ok=0                    # unlock on: not opened
+        ! grep -q "msg: .* id=$id .* shown" "$l1" || ok=0                      # unlock on: not opened
         grep -q "msg: .* id=$id .* shown" "$l2" || ok=0                      # SHOW_NOTICES: opened
         grep -q "msg: .* id=$id .* shown" "$l3" || ok=0                      # unlock off: opened as before
     done
+    grep -q "msg: .* level up dialog skipped" "$l1" || ok=0                  # everything unlocked: no level up dialog
+    for l in "$l2" "$l3" "$l4"; do ! grep -q "level up dialog skipped" "$l" || ok=0; done
+    grep -q "msg: .* id=0xC .* shown" "$l4" || ok=0                          # items still locked: the dialog gives one
     grep -q "msg: .* id=0x12 .* shown" "$l1" || ok=0                         # the special mission is not unlocked by us
-    grep -q 'poll\[[0-9]*\]: 0x0805E874 = 0x0000000A' "$l1" || ok=0         # still goes through the level-up scene
+    grep -q 'poll\[[0-9]*\]: 0x0805E874 = 0x0000000A' "$l1" || ok=0         # the result screen goes through
     grep 'poll\[' "$l1" | grep -A1 '0x0805E874 = 0x0000000A' | grep -q '0x0805E874 = 0x00000002' || ok=0   # and back to the list
     sd1=$(md5sum "$(edir "$d1")"/ms/PSP/SAVEDATA/*/SD.BIN | cut -d' ' -f1); sd2=$(md5sum "$(edir "$d2")"/ms/PSP/SAVEDATA/*/SD.BIN | cut -d' ' -f1)
     [ "$sd1" = "$sd2" ] || ok=0
-    if [ "$ok" != 1 ]; then echo "FAIL: unlock notices (SD.BIN $sd1 / $sd2)" >&2; grep -h 'msg:' "$l1" "$l2" "$l3" >&2; rm -rf "$d1" "$d2" "$d3" "$l1" "$l2" "$l3"; return 1; fi
-    rm -rf "$d1" "$d2" "$d3" "$l1" "$l2" "$l3"
-    echo "OK: unlock notices: box item and 3.2T notice skipped with the unlock on, shown with it off; special mission kept; SD.BIN identical"
+    if [ "$ok" != 1 ]; then echo "FAIL: unlock notices (SD.BIN $sd1 / $sd2)" >&2; grep -H 'msg:' "$l1" "$l2" "$l3" "$l4" >&2; rm -rf "$d1" "$d2" "$d3" "$d4" "$l1" "$l2" "$l3" "$l4"; return 1; fi
+    rm -rf "$d1" "$d2" "$d3" "$d4" "$l1" "$l2" "$l3" "$l4"
+    echo "OK: unlock notices: no level up dialog with everything unlocked, shown with the unlock or the item unlock off; special mission kept; SD.BIN identical"
 }
 check_unlock_notices
 

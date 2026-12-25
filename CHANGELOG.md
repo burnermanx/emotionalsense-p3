@@ -13,6 +13,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **No level up prize screen with everything unlocked.** With nothing left to win, the game kept handing out "Player Male" after a song; the level up dialog no longer opens (the level still goes up and is saved). With the item unlock off it appears as before.
 - **The keyboard no longer locks you out of the menus.** Menus always use the arrows, Enter, Esc, Shift, Tab, Ctrl and Backspace, shown on screen; the keys you set are only for the songs, and the number pad can be set too. Because of this, keyboard keys changed before this version go back to the default once (also those set in RecompLauncher).
 - **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Automatic" turns it on by itself again when your graphics driver allows it.
 - **Exact note position, always.** Each note is drawn exactly where the song has it, so long notes and speed changes no longer shake, and short notes and bar lines come in from the very top of the lane. It works whenever the high frame rate is on.
@@ -572,7 +573,7 @@ the .2T modes, ZSO images, RecompLauncher support and in-place AppImage updates.
 - **No repeated "new content" notices with everything unlocked.** The result screen used to announce, after the level up,
   "You have acquired a new character / SS pattern ..." and "3.2 Trax / 4.2T unlocked" even though the unlock options had made
   all of it available from the start (the game decides "new" from the player's level and the rows of its unlock table, not
-  from the unlock bits). With the unlock on those windows are not opened; the level-up window and the item-box reveal stay,
+  from the unlock bits). With the unlock on those windows are not opened,
   and so does the special-mission notice (missions are not part of the unlock). With `EMOTIONALSENSE_UNLOCK=0` the game's notices
   appear as before (`EMOTIONALSENSE_UNLOCK_ITEMS=0` keeps the item notices). The "You have acquired a new HD / SS pattern"
   window of the first play of a chart is skipped too (the unlock already had the pattern). The special-mission notice stays: the

@@ -24,6 +24,7 @@
 #define ES_FN_SOUND_START_B  00078150  /* JP: the jal target of JP 0x1FED8, the counterpart of PSN 0x1F738 (jal 0x77C78); the match's order pick 0x78148 is the other stub. Only traces */
 #define ES_FN_MESSAGE        00001674  /* window message: the unlock notices [JP: match from us200: unique] */
 #define ES_FN_PLAY_MARK      00055A38  /* "this chart has a play mark" [JP: match from us200: context, 1.0] */
+#define ES_FN_LEVELUP_SHOW   00041008  /* (dialog, on): starts or ends the level up dialog of the result screen */
 #define ES_FN_HAS_PATTERN    00056A7C  /* "the song has this pattern" [JP: match from us200: unique] */
 #define ES_FN_AES_BLOCK      000822C8  /* the AES block decrypt (native replacement) [JP: match from us200: unique] */
 #define ES_FN_JUDGE_INIT     0001B690  /* judge initialisation: Respect forgets the Fever steps [JP: match from us200: similar, 1.0] */

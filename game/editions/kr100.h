@@ -25,6 +25,7 @@
 #define ES_FN_SOUND_START_B  0007718C
 #define ES_FN_MESSAGE        0000163C   /* window message: the unlock notices */
 #define ES_FN_PLAY_MARK      00054EF4   /* "this chart has a play mark" */
+#define ES_FN_LEVELUP_SHOW   00040914  /* (dialog, on): starts or ends the level up dialog of the result screen */
 #define ES_FN_HAS_PATTERN    00055EF4   /* "the song has this pattern" */
 #define ES_FN_AES_BLOCK      00081294   /* the AES block decrypt (native replacement) */
 #define ES_FN_JUDGE_INIT     0001B40C   /* judge initialisation: Respect forgets the Fever steps */
