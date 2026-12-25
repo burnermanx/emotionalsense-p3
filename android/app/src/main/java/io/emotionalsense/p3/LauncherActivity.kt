@@ -55,7 +55,6 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         private val TEX_UPSCALE_VALUES = listOf("off", "lanczos")
         private val HIGH_FPS_VALUES = listOf("auto", "off", "on")
         private val HIGH_FPS_FX_VALUES = listOf("on", "off")
-        private val EXACT_NOTES_VALUES = listOf("on", "off")
         private val BGA_VALUES = listOf("0", "blend")
         /* the options stepped in ms: preference key to (default, range) */
         private val MS_OPTIONS = mapOf(
@@ -475,19 +474,19 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         return getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getInt(key, def).coerceIn(range)
     }
 
-    /** 0.5.1, once: an "off" of high_fps / exact_notes goes back to the default, so that updating shows the smoother notes. */
+    /** 0.6.0, once: an "off" of high_fps goes back to the default, so that updating shows the smoother notes. */
     private fun migrateHighFps(prefs: SharedPreferences) {
         val f = File(filesDir, "launcher.json")     // the game's dialog writes it, and it is imported into the prefs
         try {
             val j = JSONObject(f.readText())
             if (!j.has("high_fps_migrated")) {
-                for (k in listOf("high_fps", "exact_notes")) if (j.optString(k) == "off") j.remove(k)
+                if (j.optString("high_fps") == "off") j.remove("high_fps")
                 f.writeText(j.put("high_fps_migrated", true).toString(1))
             }
         } catch (_: Exception) {}                   // no file: nothing to migrate there
         if (prefs.getBoolean("high_fps_migrated", false)) return
         savePref {
-            for (k in listOf("high_fps", "exact_notes")) if (prefs.getString(k, null) == "off") remove(k)
+            if (prefs.getString("high_fps", null) == "off") remove("high_fps")
             putBoolean("high_fps_migrated", true)
         }
     }
@@ -509,8 +508,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 "aa" to Pair("aa", AA_VALUES),
                 "high_fps" to Pair("high_fps", HIGH_FPS_VALUES),
                 "high_fps_effects" to Pair("high_fps_effects", HIGH_FPS_FX_VALUES),
-                "exact_notes" to Pair("exact_notes", EXACT_NOTES_VALUES),
-                "video_upscale" to Pair("video_upscale", EXACT_NOTES_VALUES),
+                "video_upscale" to Pair("video_upscale", listOf("on", "off")),
                 "bga_smooth" to Pair("bga_smooth", BGA_VALUES),
                 "renderer" to Pair("renderer", RENDERER_VALUES),
                 "tex_upscale" to Pair("tex_upscale", TEX_UPSCALE_VALUES),
@@ -642,7 +640,6 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             texUpscale = prefs.getString("tex_upscale", "off") ?: "off",
             highFps = prefs.getString("high_fps", "auto") ?: "auto",
             highFpsEffects = prefs.getString("high_fps_effects", "on") ?: "on",
-            exactNotes = prefs.getString("exact_notes", "on") ?: "on",
             bgaSmooth = prefs.getString("bga_smooth", "0") ?: "0",
             videoUpscale = prefs.getString("video_upscale", "on") ?: "on",
             subpixel = prefs.getBoolean("subpixel", true),
@@ -1016,7 +1013,6 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             putExtra(GameActivity.EXTRA_HIGH_FPS, prefs.getString("high_fps", "auto") ?: "auto")
             putExtra(GameActivity.EXTRA_TEX_UPSCALE, prefs.getString("tex_upscale", "off") ?: "off")
             putExtra(GameActivity.EXTRA_HIGH_FPS_EFFECTS, prefs.getString("high_fps_effects", "on") ?: "on")
-            putExtra(GameActivity.EXTRA_EXACT_NOTES, prefs.getString("exact_notes", "on") ?: "on")
             putExtra(GameActivity.EXTRA_VIDEO_UPSCALE, prefs.getString("video_upscale", "on") ?: "on")
             putExtra(GameActivity.EXTRA_BGA_SMOOTH, prefs.getString("bga_smooth", "0") ?: "0")
             putExtra(GameActivity.EXTRA_SUBPIXEL, prefs.getBoolean("subpixel", true))

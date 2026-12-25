@@ -54,7 +54,6 @@
     <string name="cb_tex_auto">ゲームから戻ったとき新しいテクスチャを拡大（バックグラウンド）</string>
     <string name="row_high_fps">高フレームレート（90 Hz以上の画面）</string>
     <string name="row_high_fps_fx">高フレームレート：エフェクト（判定とコンボ、1フレーム遅れ）</string>
-    <string name="row_exact_notes">ノーツの正確な位置</string>
     <string name="row_video_upscale">動画のアップスケール</string>
     <string name="row_bga">BGAのなめらか化</string>
     <string name="cb_subpixel">レーンのサブピクセル</string>

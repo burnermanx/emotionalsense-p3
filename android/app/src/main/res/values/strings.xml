@@ -55,7 +55,6 @@
     <string name="cb_tex_auto">Upscale new textures when you leave the game (in the background)</string>
     <string name="row_high_fps">High frame rate (90 Hz screens or more)</string>
     <string name="row_high_fps_fx">High frame rate: effects (judgment and combo, 1 frame late)</string>
-    <string name="row_exact_notes">Exact note position</string>
     <string name="row_video_upscale">Video upscaling</string>
     <string name="row_bga">BGA smoothing</string>
     <string name="cb_subpixel">Lane subpixel</string>

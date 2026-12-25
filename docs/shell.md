@@ -19,7 +19,7 @@ Windows and Android are as they were (the executable and `libemotionalsense_game
 The first run takes its options as always (command line, then environment; `launcher.json` only fills what the menu shows). The shell does not
 re-send anything on a restart, and the host (`game/host.c` `restart_options`, only when `es_shell_api.restarted` is 1) reads `launcher.json` for
 every option the menu can change, **over** the command line and the environment the process was started with: `fever`, `score`, `speed`,
-`button_style`, `triggers_2t`, `keymap`, `confirm`, `start_mode`, `renderer`, `scale`, `present_filter`, `aa`, `high_fps`, `high_fps_effects`, `exact_notes`,
+`button_style`, `triggers_2t`, `keymap`, `confirm`, `start_mode`, `renderer`, `scale`, `present_filter`, `aa`, `high_fps`, `high_fps_effects`,
 `vrr`, `tex_upscale`, `unlock`, `unlock_items`, `bga_smooth`, `key_trim`, `refresh`, `language` and the AI pack (`texpack`, `texture_pack`:
 `EMOTIONALSENSE_TEX_PACK`/`TEX_QUEUE` as `es_texpack.pack_env` sets them). Not re-read: `texpack_auto` (the launcher's background upscaler
 decides it while the game runs), `app_update_check`, the launcher-only keys. `confirm` "auto" is the host's own auto (system language), not the

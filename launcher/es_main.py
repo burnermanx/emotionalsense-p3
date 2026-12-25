@@ -39,8 +39,7 @@ CONFIG_DEFAULTS = {
     "video_offset": 0,        # ms, -200..200: positive draws the notes earlier
     "audio_output": "stereo",  # stereo, or mono: (L+R)/2 on both channels, for devices with one speaker
     "audio_buf": "auto",      # audio buffer: auto (the game's choice), low, normal, high or ms (docs/audio.md)
-    "exact_notes": "on",      # with high_fps: the notes from their exact place in the chart, not guessed from the picture: on, off
-    "high_fps_migrated": True,  # absent before 0.5.1: an "off" of high_fps / exact_notes goes back to the default once
+    "high_fps_migrated": True,  # absent before 0.6.0: an "off" of high_fps goes back to the default once
     "vrr": "auto",            # variable refresh rate (FreeSync, G-Sync): auto (detected where the system says), on, off
     "unlock": True,
     "unlock_items": True,
@@ -120,8 +119,8 @@ def load_config(data: Path) -> dict:
     cfg = dict(CONFIG_DEFAULTS)
     try:
         stored = json.loads((data / "launcher.json").read_text())
-        if "high_fps_migrated" not in stored:       # 0.5.1: once, so that updating shows the smoother notes
-            stored.update({k: v for k, v in (("high_fps", "auto"), ("exact_notes", "on")) if stored.get(k) == "off"})
+        if "high_fps_migrated" not in stored:       # 0.6.0: once, so that updating shows the smoother notes
+            stored.update({"high_fps": "auto"} if stored.get("high_fps") == "off" else {})
             stored["high_fps_migrated"] = True
             try:                                    # written back: the game's own dialog reads this file
                 (data / "launcher.json").write_text(json.dumps(stored, indent=1))
@@ -380,7 +379,6 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
     argv += ["--high-fps", hf if hf in HIGH_FPS_MODES else "auto"]
     hfe = str(cfg.get("high_fps_effects", "on"))
     argv += ["--high-fps-effects", hfe if hfe in HIGH_FPS_VALUES else "on"]
-    argv += ["--exact-notes", "off" if str(cfg.get("exact_notes", "on")) == "off" else "on"]
     vrr = str(cfg.get("vrr", "auto"))
     argv += ["--vrr", vrr if vrr in VRR_VALUES else "auto"]
     for key in OFFSET_RANGES:

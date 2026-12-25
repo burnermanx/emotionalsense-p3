@@ -54,7 +54,6 @@
     <string name="cb_tex_auto">Ampliar texturas nuevas al volver del juego (en segundo plano)</string>
     <string name="row_high_fps">Tasa de cuadros alta (pantallas de 90 Hz o más)</string>
     <string name="row_high_fps_fx">Tasa de cuadros alta: efectos (juicio y combo, 1 cuadro de retraso)</string>
-    <string name="row_exact_notes">Posición exacta de las notas</string>
     <string name="row_video_upscale">Escalado de los vídeos</string>
     <string name="row_bga">Suavizado del BGA</string>
     <string name="cb_subpixel">Subpíxel de los carriles</string>

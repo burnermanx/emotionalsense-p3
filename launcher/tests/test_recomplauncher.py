@@ -19,7 +19,7 @@ VALUES = {"fever": es_main.FEVER_VALUES, "score": es_main.SCORE_VALUES, "speed":
           "audio_output": es_main.AUDIO_OUTPUT_VALUES, "audio_buf": es_main.AUDIO_BUF_VALUES,
           "start_mode": es_main.START_MODE_VALUES, "bga_smooth": es_main.BGA_VALUES, "video_upscale": ("on", "off"),
           "present_filter": es_main.PRESENT_FILTER_VALUES, "aa": es_main.AA_VALUES, "tex_upscale": es_main.TEX_UPSCALE_VALUES, "high_fps": es_main.HIGH_FPS_MODES,
-          "high_fps_effects": es_main.HIGH_FPS_VALUES, "exact_notes": es_main.HIGH_FPS_VALUES, "texpack": ("off", "on"), "texpack_model": es_main.TEXPACK_MODEL_VALUES, "texpack_auto": es_main.APP_UPDATE_VALUES, "vrr": es_main.VRR_VALUES, "app_update_check": es_main.APP_UPDATE_VALUES,
+          "high_fps_effects": es_main.HIGH_FPS_VALUES, "texpack": ("off", "on"), "texpack_model": es_main.TEXPACK_MODEL_VALUES, "texpack_auto": es_main.APP_UPDATE_VALUES, "vrr": es_main.VRR_VALUES, "app_update_check": es_main.APP_UPDATE_VALUES,
           "edition": ("auto",) + tuple(es_edition.EDITIONS)}
 
 

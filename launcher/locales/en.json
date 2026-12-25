@@ -147,8 +147,6 @@
  "options.hint_video_offset": "For a screen that shows the picture late: a positive value draws the notes earlier. Judgment and sound do not change.",
  "options.high_fps_effects": "High frame rate: effects",
  "options.hint_high_fps_effects": "With High frame rate on: the judgment, combo and other effects that grow, move or fade are drawn smoothly between the game's frames too. They show about one frame (17 ms) late; the notes do not. Off keeps them at the game's own 60 per second. On by default.",
- "options.exact_notes": "Exact note position",
- "options.hint_exact_notes": "With High frame rate on: each note is drawn exactly where the song has it, so long notes and speed changes no longer shake. The game itself, its timing and its score do not change. Default: on.",
  "options.vrr": "Variable refresh rate (VRR)",
  "options.hint_vrr": "For FreeSync, G-Sync and other variable refresh screens, with the system's VRR on: each game frame is shown the moment it is ready, with none repeated, so the screen runs at the game's 59.94 Hz. With High frame rate on, the extra frames stay at the screen's top rate. Automatic detects it where the system says so (GNOME on Linux); On says it is; Off treats the screen as fixed. It changes little when the screen is fixed, so Automatic is safe.",
  "update.removed": "Update {edition} removed ({count} items). The saves and scores stay.",

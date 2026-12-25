@@ -41,7 +41,6 @@ list for the controller buttons (`pad_<action>`; with no controller, Esc or 10 s
 |---|---|---|
 | `button_style` | live | capture of the next screen: the Play Mode Select footer shows A / B (Xbox) after RIGHT RIGHT on the first row, log `buttons: style 2` |
 | `triggers_2t`, `fever`, `score`, `speed`, `confirm` | after a restart | not measured live. The globals are read at each use, so `triggers_2t`, `fever`, `score` and `speed` are likely live, but no song was played to prove it; `confirm` is set once at start. The dialog shows the note |
-| `exact_notes` | at once | `es_lane_exact` (`game/lane.c`) |
 | `start_mode`, `scale`, `present_filter`, `aa`, `high_fps`, `high_fps_effects`, `vrr`, `bga_smooth`, `renderer` | after a restart | read once at start |
 
 Rows not on Android: `start_mode`, `vrr`; values not offered there: `scale` native and above 4, `renderer` auto.

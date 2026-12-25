@@ -1,4 +1,4 @@
-"""The one-time reset of high_fps / exact_notes "off" on update."""
+"""The one-time reset of high_fps "off" on update."""
 import json, sys, tempfile, unittest
 from pathlib import Path
 
@@ -10,9 +10,9 @@ class HighFpsMigration(unittest.TestCase):
     def test_once(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp); f = d / "launcher.json"
-            f.write_text(json.dumps({"high_fps": "off", "exact_notes": "off"}))
+            f.write_text(json.dumps({"high_fps": "off"}))
             cfg = m.load_config(d)
-            self.assertEqual((cfg["high_fps"], cfg["exact_notes"]), ("auto", "on"))
+            self.assertEqual(cfg["high_fps"], "auto")
             saved = json.loads(f.read_text())
             self.assertTrue(saved["high_fps_migrated"])
             f.write_text(json.dumps({**saved, "high_fps": "off"}))     # the player turns it off again

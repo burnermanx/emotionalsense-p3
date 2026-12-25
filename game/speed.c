@@ -679,6 +679,16 @@ int es_speed_label_active(void)
     return t >= 0 && t < LABEL_HOLD + LABEL_FADE;
 }
 
+/* What the label's picture depends on: its text and how far it has faded. 0 = no label. */
+uint32_t es_speed_label_state(void)
+{
+    unsigned long long l = atomic_load(&g_label_vb);
+    if (!l || !es_speed_label_active()) return 0;
+    long long t = (long long)psp_display_vblanks() - (long long)(l - 1);
+    const long long fade = t < LABEL_HOLD ? 0 : t - LABEL_HOLD + 1;
+    return (uint32_t)atomic_load(&g_label_t) << 8 | (uint32_t)(fade + 1);
+}
+
 int es_speed_overlay(uint32_t *px, int w, int h)
 {
     unsigned long long l = atomic_load(&g_label_vb);

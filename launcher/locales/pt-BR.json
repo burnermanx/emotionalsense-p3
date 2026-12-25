@@ -147,8 +147,6 @@
  "options.hint_video_offset": "Para tela que mostra a imagem atrasada: um valor positivo desenha as notas mais cedo. Julgamento e som não mudam.",
  "options.high_fps_effects": "Taxa de quadros alta: efeitos",
  "options.hint_high_fps_effects": "Com a taxa de quadros alta ligada: o julgamento, o combo e outros efeitos que crescem, se movem ou esmaecem também são desenhados com fluidez entre os quadros do jogo. Eles aparecem cerca de um quadro (17 ms) atrasados; as notas não. Desligado, ficam nos 60 por segundo do jogo. Ligado por padrão.",
- "options.exact_notes": "Posição exata das notas",
- "options.hint_exact_notes": "Com a taxa de quadros alta ligada: cada nota aparece exatamente onde a música manda, e as notas longas e as trocas de velocidade param de tremer. O jogo, o tempo e a pontuação não mudam. Padrão: ligado.",
  "options.vrr": "Taxa de atualização variável (VRR)",
  "options.hint_vrr": "Para telas FreeSync, G-Sync e outras de taxa variável, com o VRR ligado no sistema: cada quadro do jogo aparece assim que fica pronto, sem repetir nenhum, e a tela roda nos 59,94 Hz do jogo. Com a taxa de quadros alta ligada, os quadros extras ficam na taxa máxima da tela. Automático detecta onde o sistema informa (GNOME no Linux); Ligado afirma que há VRR; Desligado trata a tela como fixa. Muda pouco numa tela fixa, então Automático é seguro.",
  "update.removed": "Atualização {edition} removida ({count} itens). Os saves e os placares ficam.",

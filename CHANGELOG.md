@@ -14,14 +14,16 @@ release notes on GitHub. The technical list under `###` headings stays here.
 ## [Unreleased]
 
 - **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Automatic" turns it on by itself again when your graphics driver allows it.
-- **Exact note position.** With high frame rate on, each note is drawn exactly where the song has it, so long notes and speed changes no longer shake, and short notes and bar lines come in from the very top of the lane instead of popping up a little below it. It is on by default: you can turn it off in the launcher or in the game's options.
+- **Exact note position, always.** Each note is drawn exactly where the song has it, so long notes and speed changes no longer shake, and short notes and bar lines come in from the very top of the lane. It works whenever the high frame rate is on.
+- **Variable refresh (VRR) screens get the smoother notes too**, without changing any option.
+- **Changing the speed no longer drops frames**, and the "AV" number shows in the song list again with high frame rate on.
 - **Smoother notes on 60 Hz screens and phones too.** High frame rate now also works there: each picture shows the notes where they are at that moment.
 - **The turntable is now on the Shift keys.** On the keyboard, hold Left Shift for the left lane and Right Shift for the right lane; let go to return to the middle. You can change both in the Keyboard list.
 - **Android: choose where the on-screen buttons sit.** Options, Controls, "Button position" sets their height and how far they are from the sides of the screen, always the same on both. The buttons move as you drag the sliders.
 
 ### Added
 
-- `exact_notes` option, on by default (`--exact-notes on|off`, `EMOTIONALSENSE_EXACT_NOTES`), also live in the options dialog, on Android and in RecompLauncher: high fps places notes, long notes and bar lines from the song's clock (`game/lane.c`), not by matching frames. All six editions.
+- Exact note position (`game/lane.c`): high fps places notes, long notes and bar lines from the song's clock, not by matching frames. All six editions. Not an option; `--exact-notes off` / `EMOTIONALSENSE_EXACT_NOTES=off` for diagnosis.
 - Android: `touch_height` (0 to 25 %) and `touch_side` (-8 to 16 %, both sides alike), with a live preview (`TouchPositionActivity`).
 
 ### Changed

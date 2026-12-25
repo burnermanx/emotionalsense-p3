@@ -376,15 +376,6 @@
       "defaults": { "high_fps_effects": "\"on\"" }
     },
     {
-      "id": "exact_notes", "label": "Exact note position", "group": "Video",
-      "help": "With High frame rate on, each note is drawn exactly where the song has it: long notes and speed changes no longer shake.",
-      "choices": [
-        { "label": "On", "set": { "exact_notes": "\"on\"" } },
-        { "label": "Off", "set": { "exact_notes": "\"off\"" } }
-      ],
-      "defaults": { "exact_notes": "\"on\"" }
-    },
-    {
       "id": "vrr", "label": "Variable refresh rate (VRR)", "group": "Video",
       "help": "For FreeSync / G-Sync screens with VRR on in the system: each game frame is shown when it is ready, none repeated. Automatic detects it where the system says so (GNOME on Linux); On says it is; Off treats the screen as fixed.",
       "choices": [

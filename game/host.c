@@ -183,6 +183,7 @@ int es_exit_overlay(uint32_t *px, int w, int h);
 uint64_t es_exit_overlay_gen(void);
 void es_tex_tick(void);
 int es_speed_label_active(void);
+uint32_t es_speed_label_state(void);
 int es_speed_ui_needs_frame(void);
 extern int djmax_score_respect;   /* score.c */
 void djmax_score_sample(uint32_t sum, uint32_t count);
@@ -396,11 +397,12 @@ static int es_overlay_all(uint32_t *px, int w, int h) {
     return a | b | c;
 }
 
-/* The overlay's picture changes only with the dialog's state, except while the speed label fades or the speed UI patches the
- * frame (0 = unknown: drawn every frame, psp_window_set_overlay_gen). */
+/* The overlay's picture changes only with the dialog's and the speed label's state, except while the speed UI patches the
+ * frame (0 = unknown: drawn every frame, psp_window_set_overlay_gen). The label stays still for most of its second: drawing
+ * it at every present cost milliseconds during a song. */
 static uint64_t es_overlay_gen(void) {
-    if (es_speed_label_active() || es_speed_ui_needs_frame()) return 0;
-    return es_exit_overlay_gen();
+    if (es_speed_ui_needs_frame()) return 0;
+    return es_exit_overlay_gen() + ((uint64_t)es_speed_label_state() << 40);
 }
 
 /* Where the overlay above reads the frame (the direct present reads only that from the GPU). The exit
@@ -589,7 +591,7 @@ static const char *json_opt(const char *root, const char *key, char slot[][96], 
 static void restart_options(const char *root, const char **fever, const char **score_mode, const char **speed_mode, const char **buttons_mode,
                             const char **trig_mode, const char **keymap, const char **confirm, const char **fullscreen, const char **renderer,
                             const char **scale_str, int *internal_scale, int *native, const char **present_filter, const char **aa_opt,
-                            const char **high_fps, const char **hf_effects, const char **exact_notes, const char **vrr_opt, const char **tex_upscale, int *unlock,
+                            const char **high_fps, const char **hf_effects, const char **vrr_opt, const char **tex_upscale, int *unlock,
                             const char **audio_offset, const char **video_offset, const char **audio_output, const char **audio_buf) {
     static char slot[32][96];
     int n = 0;
@@ -610,7 +612,6 @@ static void restart_options(const char *root, const char **fever, const char **s
     if ((v = json_opt(root, "aa", slot, &n))) *aa_opt = v;
     if ((v = json_opt(root, "high_fps", slot, &n))) *high_fps = v;
     if ((v = json_opt(root, "high_fps_effects", slot, &n))) *hf_effects = v;
-    if ((v = json_opt(root, "exact_notes", slot, &n))) *exact_notes = v;
     if ((v = json_opt(root, "vrr", slot, &n))) *vrr_opt = v;
     if ((v = json_opt(root, "tex_upscale", slot, &n))) *tex_upscale = v;
     if ((v = json_opt(root, "unlock", slot, &n))) *unlock = strcmp(v, "false") != 0;
@@ -752,7 +753,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     if (shell && shell->restarted)
         calibrate = 0,               /* the same argv again: the calibration already had its turn */
         restart_options(data, &fever, &score_mode, &speed_mode, &buttons_mode, &trig_mode, &keymap, &confirm, &fullscreen, &renderer, &scale_str,
-                        &internal_scale, &native, &present_filter, &aa_opt, &high_fps, &hf_effects, &exact_notes, &vrr_opt, &tex_upscale, &unlock, &audio_offset, &video_offset,
+                        &internal_scale, &native, &present_filter, &aa_opt, &high_fps, &hf_effects, &vrr_opt, &tex_upscale, &unlock, &audio_offset, &video_offset,
                         &audio_output, &audio_buf);
 #endif
     if (target_fps >= 0) {
@@ -821,7 +822,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         es_opt_seed("fever", fever); es_opt_seed("score", score_mode); es_opt_seed("speed", speed_mode);
         es_opt_seed("button_style", buttons_mode); es_opt_seed("triggers_2t", trig_mode); es_opt_seed("confirm", confirm);
         es_opt_seed("scale", scale_str); es_opt_seed("present_filter", present_filter); es_opt_seed("aa", aa_opt);
-        es_opt_seed("high_fps", high_fps); es_opt_seed("high_fps_effects", hf_effects); es_opt_seed("exact_notes", exact_notes); es_opt_seed("vrr", vrr_opt);
+        es_opt_seed("high_fps", high_fps); es_opt_seed("high_fps_effects", hf_effects); es_opt_seed("vrr", vrr_opt);
         es_opt_seed("renderer", renderer);
         es_opt_seed("audio_offset", audio_offset); es_opt_seed("video_offset", video_offset);
         es_opt_seed("audio_output", audio_output); es_opt_seed("audio_buf", audio_buf);
