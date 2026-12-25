@@ -271,7 +271,7 @@
  "options.keyboard.press": "Pressione uma tecla (Esc cancela)",
  "options.keyboard.none": "nenhuma",
  "options.keyboard.reserved": "Essa tecla é reservada",
- "options.hint_keyboard": "Escolha as teclas do teclado para cada botão do PSP. Enter numa linha e depois aperte a nova tecla; uma tecla que outro botão já usa troca de lugar com ele. Esc, F9, F11 e F12 são reservadas. Os gamepads não mudam.",
+ "options.hint_keyboard": "Estas teclas tocam as músicas; os menus usam sempre setas, Enter, Esc, Shift, Tab, Ctrl e Backspace. Enter numa linha e aperte a nova tecla; uma tecla em uso troca de lugar. Esc, F9, F11 e F12 são reservadas.",
  "options.controller": "Controle",
  "options.controller.reset": "Restaurar os botões padrão",
  "options.controller.press": "Aperte um botão (Esc cancela)",

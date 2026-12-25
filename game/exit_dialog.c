@@ -307,7 +307,11 @@ static void open_options(void) {
 /* The keyboard map (round 53) and the controller map: two rows, "Keyboard" and "Controller", each opening a list of actions and
  * "Restore default". OK on an action waits for a key or a button (the window hands it over, nothing reaches the game). */
 #define KB_ACTIONS 16
-#define LIST_ACTIONS (g_kb == 2 ? PSP_PAD_ACTIONS : KB_ACTIONS)
+/* the keyboard list's rows: Track 1 to 6 as DJMAX RESPECT numbers them, then the rest (es_keymap.SHOWN; no Down, no SELECT) */
+static const int k_kb_order[] = { 2, 0, 3, 6, 7, 5, 4, 8, 9, 10, 12, 13, 14, 15 };
+#define KB_SHOWN ((int)(sizeof k_kb_order / sizeof k_kb_order[0]))
+#define ROW_ACTION(r) (g_kb == 2 ? (r) : k_kb_order[r])
+#define LIST_ACTIONS (g_kb == 2 ? PSP_PAD_ACTIONS : KB_SHOWN)
 #define KB_ROWS (LIST_ACTIONS + 1)
 static int g_kb, g_kb_row, g_kb_top;     /* the list open; its selected row; its first visible row */
 static int g_kb_cap;                     /* waiting for a key or a button */
@@ -393,8 +397,8 @@ static void kb_apply(const char *name) {
         pad_save();
         return;
     }
-    if (g_kb_row >= KB_ACTIONS) { psp_window_keymap_reset(); kb_save(); return; }
-    if (psp_window_set_key(psp_window_action_name(g_kb_row), name) == 0) kb_save();
+    if (g_kb_row >= KB_SHOWN) { psp_window_keymap_reset(); kb_save(); return; }
+    if (psp_window_set_key(psp_window_action_name(k_kb_order[g_kb_row]), name) == 0) kb_save();
     else g_kb_msg = 150;
 }
 
@@ -525,7 +529,7 @@ void es_exit_touch(float x, float y) {
         return;
     }
     if (atomic_load(&g_opt_open)) {
-        const float pw = 452.0f, ph = 218.0f, left = 240.0f - pw * 0.5f, top = 136.0f - ph * 0.5f;
+        const float pw = 452.0f, ph = g_kb == 1 ? 262.0f : 218.0f, left = 240.0f - pw * 0.5f, top = 136.0f - ph * 0.5f;
         if (x < left || x > left + pw || y < top || y > top + ph) return;
         if (!g_kb && y < top + 28.0f) {                          /* the tab bar */
             if (g_ntabs > 1 && x < left + 28.0f) synth(PAD_LT);
@@ -536,7 +540,7 @@ void es_exit_touch(float x, float y) {
             }
             return;
         }
-        const float row0 = top + 36.0f, rh = 16.5f, colv = left + 330.0f;
+        const float row0 = top + (g_kb == 1 ? 80.0f : 36.0f), rh = 16.5f, colv = left + 330.0f;
         const int r = (int)((y - row0) / rh), nrows = g_kb ? KB_ROWS : opt_rows(), rtop = g_kb ? g_kb_top : g_opt_top;
         if (y < row0 || r < 0 || r >= OPT_ROWS || rtop + r >= nrows) return;
         if (g_kb) { g_kb_row = rtop + r; synth(PAD_CONFIRM); return; }
@@ -926,15 +930,53 @@ static void list_value(int i, char *buf, size_t n) {
     else key_name(i, buf, n);
 }
 
+/* a key's name, short enough for a box of the diagram */
+static void box_name(const char *nm, char *out, size_t n) {
+    if (!strcmp(nm, "none")) snprintf(out, n, "-");
+    else if (!strncmp(nm, "Left ", 5)) snprintf(out, n, "L %s", nm + 5);
+    else if (!strncmp(nm, "Right ", 6)) snprintf(out, n, "R %s", nm + 6);
+    else if (!strncmp(nm, "Keypad ", 7)) snprintf(out, n, "KP %s", nm + 7);
+    else if (!strcmp(nm, "Return")) snprintf(out, n, "Enter");
+    else if (!strcmp(nm, "Backspace")) snprintf(out, n, "Bksp");
+    else snprintf(out, n, "%s", nm);
+    if (out[0] >= 'a' && out[0] <= 'z' && !out[1]) out[0] = (char)(out[0] - 32);
+}
+
+static void ring_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float r, float t, unsigned rgb);
+static void fill_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float r, unsigned rgb, float alpha);
+static void draw_key_map(uint32_t *px, int w, int h, float left, float top, float S) {
+    /* the keys by where their lane is on the screen, as DJMAX RESPECT draws them: Track 1 to 6 left to right */
+    static const struct { int act; const char *cap; float x, y, hw; } box[] = {
+        { 12, "Side L", 46, 0, 27 }, { 2, "1", 113, 0, 21 }, { 0, "2", 158, 0, 21 }, { 3, "3", 203, 0, 21 },
+        { 6, "4", 249, 0, 21 }, { 7, "5", 294, 0, 21 }, { 5, "6", 339, 0, 21 }, { 13, "Side R", 406, 0, 27 },
+        { 8, "Speed -", 113, 1, 32 }, { 9, "Speed +", 182, 1, 32 }, { 4, "Fever", 270, 1, 32 }, { 10, "Pause", 339, 1, 32 } };
+    for (size_t k = 0; k < sizeof box / sizeof box[0]; k++) {
+        const float cx = left + box[k].x * S, cy = top + (box[k].y ? 33.0f : 10.0f) * S, hw = box[k].hw * S, hh = 6.5f * S;
+        const int on = g_kb_row < KB_SHOWN && k_kb_order[g_kb_row] == box[k].act;      /* the row being set */
+        char nm[64], out[64];
+        key_name(box[k].act, nm, sizeof nm);
+        box_name(nm, out, sizeof out);
+        fill_rrect(px, w, h, cx, cy, hw, hh, 2.5f * S, on ? 0xE08A00 : 0x303030, 1.0f);
+        ring_rrect(px, w, h, cx, cy, hw, hh, 2.5f * S, 0.6f * S, 0xA0A0A0);
+        float ts = S * 0.75f;
+        const float tw = draw_ascii(px, w, h, out, 0, cy, ts, 0xFFFFFF, 1.0f, 0), room = 2.0f * hw - 3.0f * S;
+        if (tw > room) ts *= room / tw;
+        draw_ascii(px, w, h, out, cx - fminf(tw, room) * 0.5f, cy, ts, 0xFFFFFF, 1.0f, 1);
+        const float cs = S * 0.55f, cw = draw_ascii(px, w, h, box[k].cap, 0, cy, cs, 0xB0B0B0, 1.0f, 0);
+        draw_ascii(px, w, h, box[k].cap, cx - cw * 0.5f, cy - 10.5f * S, cs, 0xB0B0B0, 1.0f, 1);
+    }
+}
+
 static void draw_options(uint32_t *px, int w, int h) {
     float s = (float)w / 480.0f;
     if (s < 1.0f) s = 1.0f;
-    const float S = s, pw = 452.0f * S, ph = 218.0f * S, pcx = (float)w * 0.5f, pcy = (float)h * 0.5f;
+    const float S = s, pw = 452.0f * S, ph = (g_kb == 1 ? 262.0f : 218.0f) * S, pcx = (float)w * 0.5f, pcy = (float)h * 0.5f;
     const float rr = 6.0f * S, ow = 2.0f * S, top = pcy - ph * 0.5f, left = pcx - pw * 0.5f;
     draw_panel(px, w, h, pcx, pcy, pw, ph, rr, ow);
     if (g_kb) draw_text(px, w, h, opt_text(g_kb == 2 ? ES_OPT_CONTROLLER : ES_OPT_KEYBOARD), pcx, top + 17.0f * S, s, 0xFFFFFF, 1.0f);
     else draw_tabs(px, w, h, left, pw, top + 17.0f * S, S);
-    const float row0 = top + 36.0f * S, rh = 16.5f * S, colv = left + 330.0f * S;
+    if (g_kb == 1) draw_key_map(px, w, h, left, top + 31.0f * S, S);
+    const float row0 = top + (g_kb == 1 ? 80.0f : 36.0f) * S, rh = 16.5f * S, colv = left + 330.0f * S;
     const int nrows = g_kb ? KB_ROWS : opt_rows(), rtop = g_kb ? g_kb_top : g_opt_top, rsel = g_kb ? g_kb_row : g_opt_row;
     for (int r = 0; r < OPT_ROWS && rtop + r < nrows; r++) {
         const int vi = rtop + r;
@@ -951,9 +993,9 @@ static void draw_options(uint32_t *px, int w, int h) {
         const unsigned col = on ? 0xFFFFFF : 0xB0B0B0;
         if (g_kb) {                        /* the keyboard list: an action and its key, or "Restore default" */
             if (vi >= LIST_ACTIONS) { draw_text_left(px, w, h, opt_text(g_kb == 2 ? ES_OPT_PAD_RESET : ES_OPT_KB_RESET), left + 18.0f * S, cy, s, col, 1.0f); continue; }
-            draw_text_left(px, w, h, opt_text((g_kb == 2 ? es_opt_pad_act : es_opt_kb_act)[vi]), left + 18.0f * S, cy, s, col, 1.0f);
+            draw_text_left(px, w, h, opt_text((g_kb == 2 ? es_opt_pad_act : es_opt_kb_act)[ROW_ACTION(vi)]), left + 18.0f * S, cy, s, col, 1.0f);
             char nm[64];
-            list_value(vi, nm, sizeof nm);
+            list_value(ROW_ACTION(vi), nm, sizeof nm);
             const char *shown = (on && g_kb_cap) ? "..." : nm;
             const float kw = !strcmp(shown, "none") ? 0.0f : draw_ascii(px, w, h, shown, 0, cy, s, col, 1.0f, 0);
             if (!strcmp(shown, "none")) draw_text(px, w, h, opt_text(ES_OPT_KB_NONE), colv + 55.0f * S, cy, s, col, 1.0f);
@@ -1069,7 +1111,7 @@ void es_exit_shutdown(void) {
 /* The worker's picture is the dialog over black, so premultiplied; the panel is opaque but for its antialiased edge. */
 static void opt_overlay(uint32_t *px, int w, int h) {
     const float s = (float)w / 480.0f < 1.0f ? 1.0f : (float)w / 480.0f;
-    const float pw = 452.0f * s, ph = 218.0f * s, pcx = (float)w * 0.5f, pcy = (float)h * 0.5f, rr = 6.0f * s;
+    const float pw = 452.0f * s, ph = (g_kb == 1 ? 262.0f : 218.0f) * s, pcx = (float)w * 0.5f, pcy = (float)h * 0.5f, rr = 6.0f * s;
     const int sized = w == g_bg_w && h == g_bg_h;
     if (!g_bg_live || !g_front_ok || !sized) {
         if (!g_bg_live || atomic_load(&g_bg_state) == 1) { draw_options(px, w, h); return; }
@@ -1498,7 +1540,7 @@ uint64_t es_exit_overlay_gen(void) {
         if (g_kb)
             for (int i = 0; i < LIST_ACTIONS; i++) {
                 char nm[64];
-                list_value(i, nm, sizeof nm);
+                list_value(ROW_ACTION(i), nm, sizeof nm);
                 for (const char *c = nm; *c; c++) h = gen_mix(h, (unsigned char)*c);
                 h = gen_mix(h, 0x100);
             }

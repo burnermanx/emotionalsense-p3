@@ -560,7 +560,7 @@ class Ui:
             return rows
         m = es_keymap.parse(str(self.cfg.get("keymap", "")))
         rows = []
-        for a in es_keymap.ACTIONS:
+        for a in es_keymap.SHOWN:
             lab = t("keymap.play." + a)          # what the key does in a song: menus have fixed keys
             rows.append((a, lab, t("options.keyboard.none") if m[a] == "none" else m[a]))
         rows.append(("reset", t("options.keyboard.reset"), ""))
@@ -588,19 +588,33 @@ class Ui:
         else:
             self.message = t("options.keyboard.reserved")
 
+    def draw_key_map(self, img, top, sel_act):
+        m, d = es_keymap.parse(str(self.cfg.get("keymap", ""))), ImageDraw.Draw(img)
+        for act, cap, x, row, hw in es_keymap.BOXES:
+            y = top + row * 48
+            d.rounded_rectangle((x - hw, y, x + hw, y + 26), 5, fill=th.MAGENTA if act == sel_act else (40, 40, 48), outline=th.DIM)
+            for s, size, cy, col in ((cap, 13, y - 9, th.DIM), (es_keymap.box_name(m[act]), 17, y + 13, th.WHITE)):
+                v = self.text(s, size, col)
+                if v.width > 2 * hw - 6:
+                    v = v.resize((2 * hw - 6, v.height))
+                img.alpha_composite(v, (x - v.width // 2, cy - v.height // 2))
+
     def draw_keymap(self, img):
         self._title(img, "CONTROLLER" if self.km_pad else "KEYBOARD", "PAD " if self.km_pad else "KEY ", "MAP", th.MAGENTA)
         a = self.assets()
         rows = self.km_rows()
         sel = min(self.sel["keymap"], len(rows) - 1)
-        vis = 7
-        top = max(0, min(sel - 3, len(rows) - vis))
+        vis, y0 = 7, 192
+        if not self.km_pad:
+            self.draw_key_map(img, 182, rows[sel][0])
+            vis, y0 = 5, 282
+        top = max(0, min(sel - vis // 2, len(rows) - vis))
         for j, (act, label, key) in enumerate(rows[top:top + vis]):
-            i, y = top + j, 192 + j * 34
+            i, y = top + j, y0 + j * 34
             if i == sel:
                 img.alpha_composite(a["band"].resize((848, a["band"].height - 6)), (32, y - 14))
             col = th.WHITE if i == sel else th.DIM
-            if act in PSP_SYMBOLS:          # the PSP's own symbol, drawn: the Latin face has no ×○□△ or arrows
+            if self.km_pad and act in PSP_SYMBOLS:   # the PSP's own symbol, drawn: the Latin face has no ×○□△ or arrows
                 draw_psp_symbol(ImageDraw.Draw(img), act, 58, y + 1, 24, col)
             else:
                 img.alpha_composite(self.text(label, 24, col), (56, y - 2))

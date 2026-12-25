@@ -131,15 +131,15 @@ class Screen(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             ui = es_gui.Ui(Path(td), Path(td))
             ui.screen = "keymap"
-            ui.km_got("x")                      # nothing selected for capture: the first row (up) takes x, nothing breaks
-            self.assertEqual(es_keymap_parse(ui)["up"], "x")
-            ui.sel["keymap"] = 4                # cross
+            ui.km_got("x")                      # nothing selected for capture: the first row (Track 1, left) takes x, nothing breaks
+            self.assertEqual(es_keymap_parse(ui)["left"], "x")
+            ui.sel["keymap"] = 6                # cross
             ui.km_got("Escape")                 # reserved: refused, a message
             self.assertEqual(es_keymap_parse(ui)["cross"], "z")
             self.assertTrue(ui.message)
             ui.km_got("k")
             self.assertEqual(es_keymap_parse(ui)["cross"], "k")
-            self.assertEqual(es_main.load_config(Path(td))["keymap"], "up=x,cross=k,circle=Up")
+            self.assertEqual(es_main.load_config(Path(td))["keymap"], "left=x,cross=k,circle=Left")
             ui.sel["keymap"] = len(es_keymap_rows(ui)) - 1
             ui.key("ok", None)                  # restore
             self.assertEqual(ui.cfg["keymap"], "")

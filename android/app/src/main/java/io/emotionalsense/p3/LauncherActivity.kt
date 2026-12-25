@@ -557,13 +557,18 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
 
     private fun keymapDisplayList(prefs: SharedPreferences): List<Pair<String, String>> {
         val map = Keymap.parse(prefs.getString("kbmap", "") ?: "")
-        return Keymap.ACTIONS.map { act ->
+        // Track 1 to 6 as DJMAX RESPECT numbers them, then the rest (es_keymap.SHOWN; no Down, no SELECT)
+        val shown = listOf("left", "up", "right", "square", "triangle", "circle", "cross", "l", "r", "start",
+                           "stick_left", "stick_right", "trigger_left", "trigger_right")
+        val names = mapOf("left" to "Track 1", "up" to "Track 2", "right" to "Track 3", "square" to "Track 4",
+                          "triangle" to "Track 5", "circle" to "Track 6", "cross" to "Fever", "l" to "Speed Down", "r" to "Speed Up")
+        return shown.map { act ->
             val label = when (act) {
                 "stick_left" -> Txt.s(R.string.km_stick_left)
                 "stick_right" -> Txt.s(R.string.km_stick_right)
                 "trigger_left" -> Txt.s(R.string.km_trigger_left)
                 "trigger_right" -> Txt.s(R.string.km_trigger_right)
-                else -> act.replaceFirstChar { it.uppercase() }
+                else -> names[act] ?: act.replaceFirstChar { it.uppercase() }
             }
             val key = map[act] ?: Keymap.DEFAULTS[act] ?: Txt.s(R.string.opt_none)
             act to "$label — $key"

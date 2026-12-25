@@ -271,7 +271,7 @@
  "options.keyboard.press": "Press a key (Esc cancels)",
  "options.keyboard.none": "none",
  "options.keyboard.reserved": "That key is reserved",
- "options.hint_keyboard": "Choose the keyboard keys for each PSP button. Enter on a row, then press the new key; a key that another button already uses swaps places with it. Esc, F9, F11 and F12 are reserved. Gamepads are not affected.",
+ "options.hint_keyboard": "These keys play the songs; menus always use arrows, Enter, Esc, Shift, Tab, Ctrl and Backspace. Enter on a row, then press the new key; a key in use swaps places. Esc, F9, F11 and F12 are reserved.",
  "options.controller": "Controller",
  "options.controller.reset": "Restore default buttons",
  "options.controller.press": "Press a button (Esc cancels)",

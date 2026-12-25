@@ -271,7 +271,7 @@
  "options.keyboard.press": "키를 누르세요 (Esc로 취소)",
  "options.keyboard.none": "없음",
  "options.keyboard.reserved": "예약된 키입니다",
- "options.hint_keyboard": "PSP 각 버튼에 쓸 키보드 키를 고릅니다. 줄에서 Enter를 누른 다음 새 키를 누르세요. 다른 버튼이 쓰는 키는 서로 바뀝니다. Esc, F9, F11, F12는 예약되어 있습니다. 게임패드는 바뀌지 않습니다.",
+ "options.hint_keyboard": "이 키는 곡 연주용입니다. 메뉴는 항상 방향키, Enter, Esc, Shift, Tab, Ctrl, Backspace를 씁니다. 줄에서 Enter를 누른 뒤 새 키를 누르세요. 사용 중인 키는 서로 바뀝니다. Esc, F9, F11, F12는 쓸 수 없습니다.",
  "options.controller": "컨트롤러",
  "options.controller.reset": "기본 버튼으로 복원",
  "options.controller.press": "버튼을 누르세요 (Esc: 취소)",
