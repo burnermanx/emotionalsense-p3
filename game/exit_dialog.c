@@ -873,6 +873,7 @@ static void draw_tri(uint32_t *px, int w, int h, float cx, float cy, float r, in
 
 static void fill_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float r, unsigned rgb, float alpha);
 /* the tab bar in the title's place: L, the names (the current one white on an orange bar, the others grey), R */
+int djmax_button_effective_style(void);   /* buttons.c */
 static void draw_tabs(uint32_t *px, int w, int h, float left, float pw, float cy, float S) {
     const float cw = (pw - 56.0f * S) / (float)(g_ntabs ? g_ntabs : 1);
     for (int i = 0; i < g_ntabs; i++) {
@@ -884,11 +885,13 @@ static void draw_tabs(uint32_t *px, int w, int h, float left, float pw, float cy
         draw_text(px, w, h, name, cx, cy, fit < S ? fit : S, on ? 0xFFFFFF : 0xB0B0B0, 1.0f);
     }
     if (g_ntabs > 1) {
-        const char *lr[2] = { "L", "R" };
+        const int kb = djmax_button_effective_style() == 5;           /* the two Shifts, by their side of the bar */
+        const char *lr[2] = { kb ? "Shift" : "L", kb ? "Shift" : "R" };
+        const float ts = kb ? S * 0.7f : S;
         for (int k = 0; k < 2; k++) {
             const float cx = k ? left + pw - 15.0f * S : left + 15.0f * S;
-            fill_rrect(px, w, h, cx, cy, 8.0f * S, 5.5f * S, 3.0f * S, 0x585858, 1.0f);
-            draw_ascii(px, w, h, lr[k], cx - draw_ascii(px, w, h, lr[k], 0, cy, S, 0xFFFFFF, 1.0f, 0) * 0.5f, cy, S, 0xFFFFFF, 1.0f, 1);
+            fill_rrect(px, w, h, cx, cy, (kb ? 11.0f : 8.0f) * S, 5.5f * S, 3.0f * S, 0x585858, 1.0f);
+            draw_ascii(px, w, h, lr[k], cx - draw_ascii(px, w, h, lr[k], 0, cy, ts, 0xFFFFFF, 1.0f, 0) * 0.5f, cy, ts, 0xFFFFFF, 1.0f, 1);
         }
     }
 }
