@@ -573,8 +573,8 @@ the .2T modes, ZSO images, RecompLauncher support and in-place AppImage updates.
 - **No repeated "new content" notices with everything unlocked.** The result screen used to announce, after the level up,
   "You have acquired a new character / SS pattern ..." and "3.2 Trax / 4.2T unlocked" even though the unlock options had made
   all of it available from the start (the game decides "new" from the player's level and the rows of its unlock table, not
-  from the unlock bits). With the unlock on those windows are not opened,
-  and so does the special-mission notice (missions are not part of the unlock). With `EMOTIONALSENSE_UNLOCK=0` the game's notices
+  from the unlock bits). With the unlock on those windows are not opened; the special-mission notice stays
+  (missions are not part of the unlock). With `EMOTIONALSENSE_UNLOCK=0` the game's notices
   appear as before (`EMOTIONALSENSE_UNLOCK_ITEMS=0` keeps the item notices). The "You have acquired a new HD / SS pattern"
   window of the first play of a chart is skipped too (the unlock already had the pattern). The special-mission notice stays: the
   game raises it only for a mission that song just unlocked, so it is not shown once every mission is unlocked. `SD.BIN` is written exactly as before
