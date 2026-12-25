@@ -558,6 +558,12 @@ static int keep_png_skip(uint64_t key) {
     return psp_render_glyph_key(key);
 }
 
+static int video_fsr_wanted(void)
+{
+    const char *vf = getenv("EMOTIONALSENSE_VIDEO_FSR");
+    return !(vf && (!strcmp(vf, "0") || !strcmp(vf, "off")));
+}
+
 void es_inputmap_load(const char *root, int keys);   /* exit_dialog.c */
 /* Library mode (the shell, Linux): es_game_run replaces main and returns instead of ending the process. */
 static int es_run(es_shell_api *shell, int argc, char **argv);
@@ -614,6 +620,7 @@ static void restart_options(const char *root, const char **fever, const char **s
     if ((v = json_opt(root, "audio_buf", slot, &n))) *audio_buf = v;
     /* what the launcher passes in the environment */
     if ((v = json_opt(root, "unlock_items", slot, &n))) setenv("EMOTIONALSENSE_UNLOCK_ITEMS", strcmp(v, "false") ? "1" : "0", 1);
+    if ((v = json_opt(root, "video_upscale", slot, &n))) setenv("EMOTIONALSENSE_VIDEO_FSR", !strcmp(v, "off") ? "0" : "1", 1);
     if ((v = json_opt(root, "bga_smooth", slot, &n))) setenv("EMOTIONALSENSE_BGA_SMOOTH", !strcmp(v, "blend") ? "blend" : "0", 1);
     if ((v = json_opt(root, "key_trim", slot, &n))) { if (!strcmp(v, "default")) unsetenv("EMOTIONALSENSE_KEY_TRIM"); else setenv("EMOTIONALSENSE_KEY_TRIM", v, 1); }
     if ((v = json_opt(root, "refresh", slot, &n))) { if (!strcmp(v, "native")) unsetenv("EMOTIONALSENSE_REFRESH"); else setenv("EMOTIONALSENSE_REFRESH", v, 1); }
@@ -818,6 +825,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         es_opt_seed("renderer", renderer);
         es_opt_seed("audio_offset", audio_offset); es_opt_seed("video_offset", video_offset);
         es_opt_seed("audio_output", audio_output); es_opt_seed("audio_buf", audio_buf);
+        es_opt_seed("video_upscale", video_fsr_wanted() ? "on" : "off");
         es_opt_seed("bga_smooth", getenv("EMOTIONALSENSE_BGA_SMOOTH"));
         es_opt_seed("tex_upscale", tex_upscale); es_opt_seed("key_trim", getenv("EMOTIONALSENSE_KEY_TRIM"));
         es_opt_seed("refresh", getenv("EMOTIONALSENSE_REFRESH")); es_opt_seed("texpack_auto", getenv("EMOTIONALSENSE_TEXPACK_AUTO"));
@@ -998,6 +1006,8 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         const char *sp = getenv("EMOTIONALSENSE_SUBPIXEL");
         if (sp && *sp) psp_render_subpixel = atoi(sp) != 0;
     }
+    /* EMOTIONALSENSE_VIDEO_FSR=0: the background video stretched as before (default: FSR 1.0 at internal scale 2 and up). */
+    psp_render_video_fsr = video_fsr_wanted();
     /* EMOTIONALSENSE_BGA_SMOOTH=0|blend: 50 % blend on the in-between vblank of
      * the 30 fps background video (default 0 = as the game draws it). */
     {

@@ -97,6 +97,7 @@ data class P3UiState(
     val highFpsEffects: String,
     val exactNotes: String,
     val bgaSmooth: String,
+    val videoUpscale: String,
     val subpixel: Boolean,
     val drawWarn: String,
     // Audio
@@ -996,6 +997,13 @@ private fun OptionsScreen(
                             listOf("on" to Txt.s(R.string.opt_on), "off" to Txt.s(R.string.opt_off)),
                             state.exactNotes,
                         ) { onSetString("exact_notes", it) }
+                    }
+                    item {
+                        OptionChipsCard(
+                            Txt.s(R.string.row_video_upscale),
+                            listOf("on" to Txt.s(R.string.opt_on), "off" to Txt.s(R.string.opt_off)),
+                            state.videoUpscale,
+                        ) { onSetString("video_upscale", it) }
                     }
                     item {
                         OptionChipsCard(

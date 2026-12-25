@@ -1403,6 +1403,7 @@ static void hle_MpegAvcCsc(void) {
         pthread_mutex_unlock(&g_avc_m);
         psp_threadman_host_work_end(tok);
         psp_mem_note_write(dest, stride * (uint32_t)h * 4u);
+        psp_render_video_frame(dest);       /* the renderer upscales this texture (psp_render_video_fsr) */
     }
     if (av_trace()) {
         static int c;

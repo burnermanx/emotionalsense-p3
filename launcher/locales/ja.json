@@ -107,6 +107,8 @@
  "options.refresh.120": "120 Hz",
  "options.refresh.native": "ボーダーレス（デスクトップの周波数）",
  "options.hint_refresh": "ゲーム中のAlt+Enterでボーダーレス全画面を切り替えます。F11はここで選んだ周波数を使います（60または120 Hzは排他モード、ボーダーレスはデスクトップの周波数のまま）。ゲームは59.94 Hzで動作します。60または120 Hzなら全フレームが均等に表示され、75や144 Hzでは一部が繰り返されます。",
+ "options.video_upscale": "動画のアップスケール",
+ "options.hint_video_upscale": "背景動画を引き伸ばすだけでなく、AMD FSR 1.0とシャープ化で拡大します。Vulkanレンダラーと内部解像度2倍以上が必要です。",
  "options.bga": "背景映像のなめらか化",
  "options.bga.0": "オフ",
  "options.bga.blend": "フレームを合成",

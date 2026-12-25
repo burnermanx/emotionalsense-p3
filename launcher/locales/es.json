@@ -107,6 +107,8 @@
  "options.refresh.120": "120 Hz",
  "options.refresh.native": "Sin bordes (tasa del escritorio)",
  "options.hint_refresh": "Alt+Enter en el juego alterna pantalla completa sin bordes; F11 usa la tasa elegida aquí (60 o 120 Hz exclusivo si se define; Sin bordes mantiene la tasa del escritorio). El juego va a 59,94 Hz: 60 o 120 Hz muestra cada cuadro por igual, 75 o 144 Hz repite algunos.",
+ "options.video_upscale": "Escalado de los vídeos",
+ "options.hint_video_upscale": "Amplía el vídeo de fondo con AMD FSR 1.0 y nitidez en lugar de solo estirarlo. Requiere el renderizador Vulkan y resolución interna de 2x o más.",
  "options.bga": "Suavizado del vídeo de fondo",
  "options.bga.0": "Desactivado",
  "options.bga.blend": "Mezclar fotogramas",

@@ -26,6 +26,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Changed
 
+- **Sharper background videos.** The videos are now upscaled with AMD FSR 1.0 and sharpening instead of just stretched
+  (Vulkan, internal resolution 2x or more). "Video upscaling" in the options turns it off.
 - **Updating turns the smoother notes on.** If High frame rate or Exact note position was off, the first run of
   this version sets it back to the default. You can turn it off again in the options; it then stays off.
 - Keyboard: `stick_left` / `stick_right` default to Left Shift / Right Shift (were E / R). The E / R that 0.5.0 stored as defaults follow; `keymap_v` marks the new files.

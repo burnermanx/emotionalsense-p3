@@ -60,6 +60,7 @@ CONFIG_DEFAULTS = {
     "keymap": "",             # keyboard keys that differ from the default, "cross=z,circle=x" (es_keymap; "" = the default)
     "padmap": "",             # the same for the controller ("cross=B,..."); the game reads both from launcher.json
     "start_mode": "last",     # start in: last (remembered by the game), window, fullscreen (borderless)
+    "video_upscale": "on",    # the background video upscaled (FSR 1.0 + sharpening) at internal scale 2 and up: on, off
     "bga_smooth": "0",        # background video: 0 (as the game draws it) or blend
     "edition": "auto",        # the edition played last (kr100, kr102, jp, us100, us101, us200); auto = KR 1.00 (round 51)
     "app_update_check": "on", # look for a new version of this program (at most once a day): on or off (es_appupdate)
@@ -420,6 +421,7 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
         env["EMOTIONALSENSE_FULLSCREEN"] = "1"
     # The game's own prompts (exit confirmation) follow the launcher language.
     env["EMOTIONALSENSE_LANG"] = es_i18n.language()
+    env["EMOTIONALSENSE_VIDEO_FSR"] = "0" if str(cfg.get("video_upscale", "on")) == "off" else "1"
     env["EMOTIONALSENSE_BGA_SMOOTH"] = "blend" if str(cfg.get("bga_smooth", "0")) == "blend" else "0"
     env["EMOTIONALSENSE_UNLOCK"] = "1" if cfg.get("unlock", True) else "0"
     env["EMOTIONALSENSE_UNLOCK_ITEMS"] = "1" if cfg.get("unlock_items", True) else "0"

@@ -111,7 +111,7 @@ def draw_psp_symbol(d, act: str, x: int, y: int, s: int, col) -> None:
 # The option tabs (round 41e): name, rows. LB/RB and LT/RT (pad), Q/E or Ctrl+Tab (keyboard) switch.
 OPTION_TABS = (
     ("video", ("scale", "present_filter", "aa", "start_mode", "refresh", "vrr", "high_fps", "high_fps_effects", "exact_notes",
-               "bga_smooth", "renderer")),
+               "video_upscale", "bga_smooth", "renderer")),
     ("audio", ("audio_output", "audio_buf", "audio_offset", "video_offset", "calibrate")),
     ("textures", ("texpack", "texpack_model", "texpack_auto", "tex_upscale")),
     ("controls", ("confirm", "button_style", "triggers_2t", "keymap", "padmap", "key_trim")),
@@ -525,6 +525,7 @@ class Ui:
             ("keymap", t("options.keyboard"), self.keymap_summary()),
             ("padmap", t("options.controller"), self.padmap_summary()),
             ("triggers_2t", t("options.triggers"), t("options.triggers." + str(c.get("triggers_2t", "stick")))),
+            ("video_upscale", t("options.video_upscale"), t("options." + str(c.get("video_upscale", "on")))),
             ("bga_smooth", t("options.bga"), t("options.bga." + str(c.get("bga_smooth", "0")))),
             ("renderer", t("options.renderer"), t("options.auto") if c["renderer"] == "auto" else c["renderer"]),
             ("app_update_check", t("options.app_update"), t("options." + str(c.get("app_update_check", "on")))),
@@ -705,6 +706,7 @@ class Ui:
                 else t("options.hint_speed") if key == "speed"
                 else t("options.hint_startmode") if key == "start_mode"
                 else t("options.hint_bga") if key == "bga_smooth"
+                else t("options.hint_video_upscale") if key == "video_upscale"
                 else t("options.hint_present") if key == "present_filter"
                 else t("options.hint_aa") if key == "aa"
                 else t("options.hint_tex_upscale") if key == "tex_upscale"
@@ -1077,6 +1079,8 @@ class Ui:
             c[key] = cyc(list(self.es_main.HIGH_FPS_VALUES), str(c.get(key, "on")))
         elif key == "vrr":
             c[key] = cyc(list(self.es_main.VRR_VALUES), str(c.get(key, "auto")))
+        elif key == "video_upscale":
+            c["video_upscale"] = "off" if str(c.get("video_upscale", "on")) == "on" else "on"
         elif key == "bga_smooth":
             c["bga_smooth"] = cyc(list(self.es_main.BGA_VALUES), str(c.get("bga_smooth", "0")))
         elif key == "renderer":

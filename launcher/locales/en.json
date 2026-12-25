@@ -107,6 +107,8 @@
  "options.refresh.120": "120 Hz",
  "options.refresh.native": "Borderless (desktop rate)",
  "options.hint_refresh": "Alt+Enter in the game toggles borderless full screen; F11 uses the rate chosen here (60 or 120 Hz exclusive when set; Borderless keeps the desktop rate). The game runs at 59.94 Hz: 60 or 120 Hz shows every frame evenly, 75 or 144 Hz repeats some.",
+ "options.video_upscale": "Video upscaling",
+ "options.hint_video_upscale": "Upscales the background video with AMD FSR 1.0 and sharpening instead of just stretching it. Needs the Vulkan renderer and an internal resolution of 2x or more.",
  "options.bga": "Background video smoothing",
  "options.bga.0": "Off",
  "options.bga.blend": "Blend frames",

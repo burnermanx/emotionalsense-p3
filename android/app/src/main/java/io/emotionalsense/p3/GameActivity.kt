@@ -39,6 +39,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_EXACT_NOTES = "exact_notes"
         const val EXTRA_HIGH_FPS_RATE = "high_fps_rate"
         const val EXTRA_BGA_SMOOTH = "bga_smooth"
+        const val EXTRA_VIDEO_UPSCALE = "video_upscale"
         const val EXTRA_SUBPIXEL = "subpixel"
         const val EXTRA_CONFIRM = "confirm"
         const val EXTRA_FEVER = "fever"
@@ -322,6 +323,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
         val bgaSmooth = intent?.getStringExtra(EXTRA_BGA_SMOOTH) ?: "0"
         nativeSetenv("EMOTIONALSENSE_BGA_SMOOTH", bgaSmooth)
+        nativeSetenv("EMOTIONALSENSE_VIDEO_FSR", if (intent?.getStringExtra(EXTRA_VIDEO_UPSCALE) == "off") "0" else "1")
         nativeSetenv("EMOTIONALSENSE_LAUNCHER_BACK", "1")
 
         val subpixel = intent?.getBooleanExtra(EXTRA_SUBPIXEL, true) ?: true

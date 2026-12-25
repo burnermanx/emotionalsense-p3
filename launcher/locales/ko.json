@@ -107,6 +107,8 @@
  "options.refresh.120": "120 Hz",
  "options.refresh.native": "테두리 없음(바탕 화면 주사율)",
  "options.hint_refresh": "게임 중 Alt+Enter로 테두리 없는 전체 화면을 전환합니다. F11은 여기서 고른 주사율을 사용합니다(60 또는 120 Hz는 독점 모드, 테두리 없음은 바탕 화면 주사율 유지). 게임은 59.94 Hz로 동작합니다. 60 또는 120 Hz는 모든 프레임을 고르게 보여 주고 75나 144 Hz는 일부를 반복합니다.",
+ "options.video_upscale": "영상 업스케일",
+ "options.hint_video_upscale": "배경 영상을 단순히 늘리지 않고 AMD FSR 1.0과 선명화로 확대합니다. Vulkan 렌더러와 내부 해상도 2배 이상이 필요합니다.",
  "options.bga": "배경 영상 부드럽게",
  "options.bga.0": "끔",
  "options.bga.blend": "프레임 혼합",

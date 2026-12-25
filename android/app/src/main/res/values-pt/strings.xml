@@ -55,6 +55,7 @@
     <string name="row_high_fps">Taxa de quadros alta (telas de 90 Hz ou mais)</string>
     <string name="row_high_fps_fx">Taxa de quadros alta: efeitos (julgamento e combo, 1 quadro de atraso)</string>
     <string name="row_exact_notes">Posição exata das notas</string>
+    <string name="row_video_upscale">Upscaling dos vídeos</string>
     <string name="row_bga">Suavização de BGA</string>
     <string name="cb_subpixel">Subpixel das lanes</string>
     <string name="btn_calibrate">Calibrar áudio e vídeo</string>

@@ -44,3 +44,9 @@ The fonts are subset to the characters the launcher's own text needs; the OFL
 permits this and the subsets keep the reserved font name rules (they are not
 sold on their own). Translations for Spanish, Japanese and Korean were written
 by an AI assistant and are marked in their files as needing native review.
+
+## AMD FidelityFX Super Resolution 1.0
+
+The video upscaling shader (`psprecomp/shaders/video_fsr.comp`) is derived from AMD's FSR 1.0 (FidelityFX SDK 1.1.4, as
+ported to mpv by agyild). Copyright (c) 2021-2024 Advanced Micro Devices, Inc. MIT License; the full text is at the top of
+that file.

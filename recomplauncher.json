@@ -416,6 +416,15 @@
       "defaults": { "refresh": "\"native\"" }
     },
     {
+      "id": "video_upscale", "label": "Video upscaling", "group": "Video",
+      "help": "Upscales the background video with AMD FSR 1.0 and sharpening. Needs Vulkan and an internal resolution of 2x or more.",
+      "choices": [
+        { "label": "On", "set": { "video_upscale": "\"on\"" } },
+        { "label": "Off", "set": { "video_upscale": "\"off\"" } }
+      ],
+      "defaults": { "video_upscale": "\"on\"" }
+    },
+    {
       "id": "bga_smooth", "label": "Background video smoothing", "group": "Video",
       "help": "Blends the in-song background video, which the game updates every other frame.",
       "choices": [
