@@ -132,22 +132,22 @@
       "bindings": {
         "max": 1,
         "actions": [
-          { "label": "Left lane 2", "key": "key_up" },
+          { "label": "Track 2", "key": "key_up" },
           { "label": "Not used in songs", "key": "key_down" },
-          { "label": "Left lane 1", "key": "key_left" },
-          { "label": "Left lane 3", "key": "key_right" },
+          { "label": "Track 1", "key": "key_left" },
+          { "label": "Track 3", "key": "key_right" },
           { "label": "Fever", "key": "key_cross" },
-          { "label": "Right lane 3", "key": "key_circle" },
-          { "label": "Right lane 1", "key": "key_square" },
-          { "label": "Right lane 2", "key": "key_triangle" },
-          { "label": "Speed down", "key": "key_l" },
-          { "label": "Speed up", "key": "key_r" },
+          { "label": "Track 6", "key": "key_circle" },
+          { "label": "Track 4", "key": "key_square" },
+          { "label": "Track 5", "key": "key_triangle" },
+          { "label": "Speed Down", "key": "key_l" },
+          { "label": "Speed Up", "key": "key_r" },
           { "label": "Pause", "key": "key_start" },
           { "label": "Not used in songs", "key": "key_select" },
-          { "label": "Turntable or stick left", "key": "key_stick_left" },
-          { "label": "Turntable or stick right", "key": "key_stick_right" },
-          { "label": "Analog trigger L", "key": "key_trigger_left" },
-          { "label": "Analog trigger R", "key": "key_trigger_right" }
+          { "label": "L Side Track", "key": "key_stick_left" },
+          { "label": "R Side Track", "key": "key_stick_right" },
+          { "label": "L Side Track (LT)", "key": "key_trigger_left" },
+          { "label": "R Side Track (RT)", "key": "key_trigger_right" }
         ]
       },
       "defaults": {
