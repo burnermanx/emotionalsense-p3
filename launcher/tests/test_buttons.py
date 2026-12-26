@@ -29,6 +29,7 @@ class Table(unittest.TestCase):
             ("xbox", "circle"): ("B", "A"), ("xbox", "cross"): ("A", "B"),
             ("steamdeck", "circle"): ("B", "A"), ("steamdeck", "cross"): ("A", "B"),
             ("switch", "circle"): ("A", "B"), ("switch", "cross"): ("B", "A"),
+            ("keyboard", "circle"): (None, None), ("keyboard", "cross"): (None, None),
         }
         n = 0
         for style in b.STYLES[1:]:
@@ -39,7 +40,7 @@ class Table(unittest.TestCase):
                 self.assertEqual(ok[0], "cross" if mode == "cross" else "circle")
                 self.assertNotEqual(ok[0], back[0])
                 n += 1
-        self.assertEqual(n, 8)          # auto is resolved to one of the four before drawing
+        self.assertEqual(n, 10)         # auto is resolved to one of the others before drawing
         for mode in ("circle", "cross"):  # the xbox colours follow the button, not the action
             self.assertEqual(b.action_face("xbox", "ok", mode)[2], b.XBOX_COLORS["A" if mode == "cross" else "B"])
 

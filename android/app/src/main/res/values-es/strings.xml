@@ -11,7 +11,7 @@
     <string name="opt_original">Original (PSP)</string>
     <string name="opt_none">ninguna</string>
     <string name="tex_lanczos_mem">Lanczos 4x (usa memoria)</string>
-    <string name="high_fps_auto">Automático (predeterminado: se activa en una pantalla de tasa fija superior a 60 Hz)</string>
+    <string name="high_fps_auto">Automático (predeterminado: se activa en una pantalla de tasa fija)</string>
     <string name="bga_blend" formatted="false">Suave 50 % (mezcla)</string>
     <string name="confirm_cross">Cruz (✕)</string>
     <string name="confirm_circle">Círculo (○)</string>
@@ -54,6 +54,7 @@
     <string name="cb_tex_auto">Ampliar texturas nuevas al volver del juego (en segundo plano)</string>
     <string name="row_high_fps">Tasa de cuadros alta (pantallas de 90 Hz o más)</string>
     <string name="row_high_fps_fx">Tasa de cuadros alta: efectos (juicio y combo, 1 cuadro de retraso)</string>
+    <string name="row_video_upscale">Escalado de los vídeos</string>
     <string name="row_bga">Suavizado del BGA</string>
     <string name="cb_subpixel">Subpíxel de los carriles</string>
     <string name="btn_calibrate">Calibrar audio y vídeo</string>
@@ -144,8 +145,8 @@
     <string name="km_close">Cerrar</string>
     <string name="km_press">Pulsa una tecla del teclado (Esc cancela). Esc, F9, F11 y F12 están reservadas; una tecla que otro botón ya usa intercambia su lugar con él.</string>
     <string name="km_bad">Esa tecla no se puede usar (%1$s). Prueba otra, o Esc para cancelar.</string>
-    <string name="km_stick_left">Analógico izquierdo</string>
-    <string name="km_stick_right">Analógico derecho</string>
+    <string name="km_stick_left">Turntable izquierdo</string>
+    <string name="km_stick_right">Turntable derecho</string>
     <string name="km_trigger_left">Gatillo L (LT)</string>
     <string name="km_trigger_right">Gatillo R (RT)</string>
     <string name="au_title">Versión %1$s disponible (tienes la %2$s)</string>
@@ -207,6 +208,13 @@
     <string name="touch_adaptive">Adaptativo</string>
     <string name="touch_classic">Clásico</string>
     <string name="row_touch_haptics">Vibración táctil</string>
+    <string name="touch_position_title">Posición de los botones</string>
+    <string name="touch_position_height">Altura</string>
+    <string name="touch_position_side">Distancia a los bordes</string>
+    <string name="touch_position">Ajustar</string>
+    <string name="touch_position_menu">Menú</string>
+    <string name="touch_position_default">Por defecto</string>
+    <string name="touch_position_done">Listo</string>
     <string name="haptics_off">No</string>
     <string name="haptics_low">Baja</string>
     <string name="haptics_medium">Media</string>

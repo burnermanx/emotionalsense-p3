@@ -1,12 +1,45 @@
 # High frame rate (`--high-fps`)
 
-`--high-fps auto|off|on` (`EMOTIONALSENSE_HIGH_FPS`, launcher "High frame rate"; default **auto** (off on Windows for now, `game/host.c`): on for a fixed refresh screen whose mode is above 62 Hz, off on a 60 Hz screen and on a VRR one, which already follows the guest; `renderer.log` has a `high fps:` line with the decision and why; decided before the window is made, from display 0's mode, `EMOTIONALSENSE_HIGH_FPS_RATE` overrides it, and the effects follow it). The game keeps running at the PSP's
+`--high-fps auto|off|on` (`EMOTIONALSENSE_HIGH_FPS`, launcher "High frame rate"; default **auto**: on for a screen above 62 Hz, fixed or VRR, and for a fixed 60 Hz one (since 0.6.0); `renderer.log` has a `high fps:` line with the decision and why; decided before the window is made, from display 0's mode, `EMOTIONALSENSE_HIGH_FPS_RATE` overrides it, and the effects follow it). The game keeps running at the PSP's
 59.94 Hz: its logic, its audio, its input timing, its judgment windows and its score do not change. What changes is the
 presentation. On a screen faster than 60 Hz (75, 90, 120, 144, 240) the presenter draws the frame **again at every refresh**
 between two guest vblanks, with what moves shifted to where it will be at that moment.
 
+**60 Hz screens (since 0.6.0, `psp_render_high_fps_60`).** There is no room for extra frames, but the screen's 60 Hz and the game's 59.94 Hz
+drift: the presenter is paced as for 75 Hz, so every refresh is drawn with the notes where they are at that moment. Measured on kr100,
+headless gamescope at 60 Hz with exact notes: 0.000 px of error, 0 of 1078 presents over 2 px. The parts below that say a 60 Hz screen changes
+nothing were measured before this. On phones it costs the journal's copies (the Zenfone's 0.26 -> 0.91 ms of GPU below); not measured there since.
+
+**Windows (since 0.6.0).** One frame waiting for the screen held the game's own copy behind it on the single queue, and the game fell to
+38 of 60 fps on a 75 Hz screen. The presenter now sends a frame only when the screen has shown the one before
+(`EMOTIONALSENSE_PRESENT_AHEAD=<n>|off`, default 0 on Windows, off elsewhere). This needs `present_wait`: without it `auto` stays off, says so in
+`renderer.log`, and `on` can still slow the game. Measured on an RTX 3060 in a VM (59.7 game, 74.7 screen); not on AMD, Intel or Windows
+outside a VM.
+
 It is **extrapolation, not interpolation**: no frame is held back waiting for the next one, so there is no latency added. The
 frame shown at a refresh is the last real frame, moved on by (time since it) x (its speed).
+
+## Exact note position (`--exact-notes`, on by default since 0.6.0)
+
+Always on: it is not an option of the launchers or the dialog. `--exact-notes off` (`EMOTIONALSENSE_EXACT_NOTES`) is for diagnosis. Without it the presenter **guesses**
+which draws are notes by comparing two frames (next section). With it the game says so: `game/lane.c` wraps the function that draws every rectangle of the lane
+and marks each quad (`hfps_mark`, `psprecomp/hfps.h`), found by the caller's return address, with the place of its edges, its speed and the time they are for.
+
+- The game already places the notes from its tick **with the fraction** (`judge+40`, a double): `y = line - (tick - elapsed) * speed * 48 / ticks per beat`. What it
+  writes is therefore exact for the millisecond its clock last read (`judge+8`, the system time cut to ms), and only that time has to be added. For a long note
+  the uncut ends are computed again, since the game cuts them at the top of the screen and below the line.
+- The mark is made when the vertices are allocated, before the GE thread can draw them, and counts only if the drawn rectangle is the same.
+  While the song's clock stands still (a pause) nothing is marked.
+- **Short notes at the top.** The game draws a short note only once its bottom edge is on the screen, and the picture shown is up to 3 vblanks further on: the note
+  came up about 11 px down, not at the top. `ES_FN_LANE_NOTE` moves a note due within 4 vblanks down past the game's test, and the wrap of `ES_FN_LANE_RECT` puts its
+  rectangle back, above the screen. Measured at 280 px/s and 90 Hz: the first picture has its bottom edge at 1.8 px (11.0 before). Bar lines have the same test, against a 0 their loop keeps in `f26`: the guest call hook puts
+  the same 4 vblanks above the screen there (`ES_RA_LANE_BARS`; 1.3 px, 10.3 before).
+- The lane keeps the average delay it had against the music (`xj_mark_delay`), so `audio_offset` and `video_offset` stay right.
+- Measured on 2026-12-24 (kr100, Linux, headless gamescope at 75, 120 and 144 Hz; 4T with long notes, 4.2T and 6.2T with the side tracks, speed changed in play, one pause):
+  every quad found, error 0.000 px median and p99, delay against the guessed lane +0.03 ms. Without the option 2 to 4 % of the presents have something more than 2 px off
+  (4 to 5 % of the long note bodies), and up to a quarter of the draws while the speed changes.
+- Check: `EMOTIONALSENSE_LANE_LOG`, `EMOTIONALSENSE_HFPS_LOG` with `EMOTIONALSENSE_HFPS_LOG_ALL=1` and `EMOTIONALSENSE_PHASE_LOG` in one folder (`lane.txt`, `hfps.txt`,
+  `phase.txt`), then `scripts/measure_lane.py <folder>`.
 
 ## What moves, and how it is found
 
@@ -323,13 +356,9 @@ changed in this round (asked); the next one can set K (and check it against the 
 high fps on, 3000 guest frames, `EMOTIONALSENSE_HFPS_LOG`): 1486 lane units with a measured step, **median step / formula 1.017, mean
 1.001** (steps within 0.7 to 1.3; 1485 of 1486). Round 42d's 0.93 to 0.94 is gone.
 
-**auto.** The default `--high-fps auto` is on only when the screen is fixed refresh and its mode is above 62 Hz. With VRR detected on
-(GNOME, see round 42d) it is off: the screen already shows each guest frame when it is ready, and extras would only push it to
-its maximum rate. A 60 Hz screen is off too. The decision is taken in the window thread before the window exists (high fps needs
-the Vulkan window, the direct present, which is asked for when the window is made). Checked on GNOME Wayland, LG 2560x1080 at 75 Hz:
-VRR on gives `high fps: off (auto: the screen is in variable refresh mode, which already follows the guest's rate, mode 75 Hz)`; with the
-mode set to fixed (`ApplyMonitorsConfig`, method 1, temporary) it gives `high fps: on (auto: fixed refresh screen at 75 Hz)`. Android
-cannot tell VRR, so it decides by the mode's rate (a 60 Hz phone: off). `on` and `off` are as before.
+**auto.** Since 0.6.0 `--high-fps auto` is on for any screen above 62 Hz, VRR included: the extra frames take a VRR screen to its
+maximum rate, and there the exact note position has presents to work in (the table above measured it on the LG at 75 Hz). Up to 62 Hz it is
+on only for a fixed screen. Android cannot tell VRR, so it decides by the mode's rate. `on` and `off` are as before.
 
 ## Round 42e: the Steam Deck (game mode, gamescope): the phase comes from the display, and the lane never goes back
 

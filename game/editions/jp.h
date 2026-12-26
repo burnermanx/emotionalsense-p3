@@ -24,6 +24,7 @@
 #define ES_FN_SOUND_START_B  00078150  /* JP: the jal target of JP 0x1FED8, the counterpart of PSN 0x1F738 (jal 0x77C78); the match's order pick 0x78148 is the other stub. Only traces */
 #define ES_FN_MESSAGE        00001674  /* window message: the unlock notices [JP: match from us200: unique] */
 #define ES_FN_PLAY_MARK      00055A38  /* "this chart has a play mark" [JP: match from us200: context, 1.0] */
+#define ES_FN_LEVELUP_SHOW   00041008  /* (dialog, on): starts or ends the level up dialog of the result screen */
 #define ES_FN_HAS_PATTERN    00056A7C  /* "the song has this pattern" [JP: match from us200: unique] */
 #define ES_FN_AES_BLOCK      000822C8  /* the AES block decrypt (native replacement) [JP: match from us200: unique] */
 #define ES_FN_JUDGE_INIT     0001B690  /* judge initialisation: Respect forgets the Fever steps [JP: match from us200: similar, 1.0] */
@@ -36,6 +37,9 @@
 #define ES_FN_GET_SCORE      00055E08  /* getScore(db, style, song, difficulty) [JP: match from us200: context, 1.0] */
 #define ES_FN_SET_NUMBER     0004276C  /* setNumber(obj, value, digits, slot, ...) [JP: match from us200: unique] */
 #define ES_FN_SCORE_DRAW     00020EF4   /* draw of the score player's notes and bar lines [match from kr100: unique] */
+#define ES_FN_LANE_RECT      0006EC28   /* draws one textured rectangle(texture, {x0,y0,x1,y1}, uv, colour) */
+#define ES_FN_LANE_NOTE      00019B28   /* draws one short note(lane, track, f64 ticks from now) */
+#define ES_FN_GU_GETMEM      0009CA94   /* sceGuGetMemory */
 
 /* ---- the score player (the judge object): audio/video offsets ---- */
 #define ES_RA_SOUND_RESUME   0x00078168u  /* return address of the resume's call to SOUND_START_A [match from kr100: unique, call context ok] */
@@ -44,6 +48,12 @@
 #define ES_SCORE_OFF_ELAPSED 40u          /* double: tick with its fraction, where the notes are drawn */
 #define ES_SCORE_OFF_TICK    48u          /* u32: current tick */
 #define ES_LANE_OFF_ELAPSED  0x1920u      /* lane: its copy of the elapsed ticks (bar lines) */
+/* the lane's calls to ES_FN_LANE_RECT (exact notes, lane.c): return addresses */
+#define ES_RA_LANE_SPRITE    0x00018994u  /* in the sprite draw, called ... */
+#define ES_RA_LANE_NOTE      0x00019D68u  /* ... by the note draw */
+#define ES_RA_LANE_BAR       0x00018914u  /* a bar line */
+#define ES_RA_LANE_BARS      0x0001911Cu  /* the first call of each round of the bar line loop */
+#define ES_RA_LANE_HOLD      0x0001A130u  /* a long note: its far end; the body, the near end and the side track piece are 0xAC, 0x160 and 0x1F4 after */
 
 /* ---- globals (.data/.bss) ---- */
 #define ES_SONG_TABLE        0x00132AD0u  /* 100 songs x 5 styles x 3 levels x 10 bytes [JP: match from us200: unique] */

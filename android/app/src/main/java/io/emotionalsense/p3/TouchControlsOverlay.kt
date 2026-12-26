@@ -57,6 +57,9 @@ class TouchControlsOverlay(
 ) : SurfaceView(context), SurfaceHolder.Callback {
 
     companion object {
+        const val MAX_RAISE = 25
+        const val MIN_SIDE = -8
+        const val MAX_SIDE = 16
         const val B_SELECT = 0x0001
         const val B_START = 0x0008
         const val B_UP = 0x0010
@@ -134,6 +137,12 @@ class TouchControlsOverlay(
         var radius = 0f
         var corner = 0f
         var hitPad = 0f
+
+        fun moveX(d: Float) {
+            cx += d
+            rect.offset(d, 0f)
+            path.offset(d, 0f)
+        }
     }
 
     var onStateChanged: ((buttons: Int, lx: Int, ly: Int, triggers: Int) -> Unit)? = null
@@ -330,6 +339,25 @@ class TouchControlsOverlay(
         isHapticFeedbackEnabled = true
     }
 
+    /** How far the lower buttons are lifted, in percent of the screen's height (0..MAX_RAISE); the ones at the top stay. */
+    var raise = 0
+        set(v) {
+            field = v.coerceIn(0, MAX_RAISE)
+            if (viewW > 0 && viewH > 0) rebuildLayout()
+            requestRender(force = true)
+        }
+
+    /** Extra distance between the buttons and the two side edges, in percent of the screen's width: below 0 = nearer the edges. */
+    var side = 0
+        set(v) {
+            field = v.coerceIn(MIN_SIDE, MAX_SIDE)
+            if (viewW > 0 && viewH > 0) rebuildLayout()
+            requestRender(force = true)
+        }
+
+    /** Drawn under the buttons: the preview's lane (TouchPositionActivity). */
+    var backdrop: ((Canvas) -> Unit)? = null
+
     fun setHapticsLevel(level: Int) {
         hapticsLevel = level.coerceIn(0, 3)
     }
@@ -451,6 +479,7 @@ class TouchControlsOverlay(
                 val sx = canvas.width.toFloat() / viewW.toFloat()
                 val sy = canvas.height.toFloat() / viewH.toFloat()
                 canvas.scale(sx, sy)
+                backdrop?.invoke(canvas)
                 drawControls(canvas, hintAlpha)
             }
             lastRenderedKey = key
@@ -477,11 +506,11 @@ class TouchControlsOverlay(
         controls.clear()
         ttControl = null
         val w = viewW.toFloat()
-        val h = viewH.toFloat()
-        val u = min(w, h)
+        val u = min(w, viewH.toFloat())
+        val h = viewH * (1f - raise / 100f)      // the lower buttons hang from here
 
         if (sceneKind == TouchTable.SCENE_RESULT) {
-            buildResultButton(w, h, u)
+            buildResultButton(w, viewH.toFloat(), u)
             return
         }
         // A measuring stage: one big tap button on the left, finish early and cancel on the right.
@@ -495,15 +524,32 @@ class TouchControlsOverlay(
 
         if (touchLayout == "classic") {
             buildClassicLayout(w, h, u)      // has START and SELECT already
+            placeSides(w)
             return
         }
 
         if (sceneKind == TouchTable.SCENE_GAMEPLAY_ACTIVE) {
             buildAdaptiveGameplay(w, h, u)
+            placeSides(w)
             if (calibTest) addRoundRect(B_SELECT, w - u * 0.240f, u * 0.078f, u * 0.170f, u * 0.090f, u * 0.022f, GlyphKind.SELECT_MODE)
         } else {
             buildAdaptiveMenu(w, h, u)
+            placeSides(w)
         }
+    }
+
+    /** Moves the left and right groups, mirrored, so that both are at the same distance from their edge; neither crosses the middle. */
+    private fun placeSides(w: Float) {
+        val sides = controls.filter { it.glyph != GlyphKind.PAUSE_ICON && kotlin.math.abs(it.cx - w / 2f) > w * 0.1f }
+        val (left, right) = sides.partition { it.cx < w / 2f }
+        if (left.isEmpty() || right.isEmpty()) return
+        val gapL = left.minOf { it.rect.left }
+        val gapR = w - right.maxOf { it.rect.right }
+        val room = min(w / 2f - left.maxOf { it.rect.right } + gapL, right.minOf { it.rect.left } - w / 2f + gapR)
+        val base = min(gapL, gapR)
+        val gap = min(base + w * side / 100f, room).coerceAtLeast(min(base, 0f))
+        left.forEach { it.moveX(gap - gapL) }
+        right.forEach { it.moveX(gapR - gap) }
     }
 
     private fun buildAdaptiveGameplay(w: Float, h: Float, u: Float) {
@@ -1311,7 +1357,16 @@ class TouchControlsOverlay(
         }
         val ink = withAlpha(baseInk, alphaFactor)
 
-        when (ctrl.glyph) {
+        // With a keyboard the menus' keys are fixed, whatever the gameplay map says.
+        val menuKey = if (btnStyle != TouchTable.BTN_KEYBOARD) null else when (ctrl.subGlyph) {
+            GlyphKind.CONFIRM_SUB -> "Enter" // i18n-ok
+            GlyphKind.BACK_SUB -> "Esc" // i18n-ok
+            GlyphKind.STUDIO_SUB -> "Ctrl" // i18n-ok
+            GlyphKind.EFFECT_SUB, GlyphKind.SP_MISSION_SUB -> "Tab" // i18n-ok
+            else -> null
+        }
+        if (menuKey != null) drawCenteredLabel(c, gcx, gcy, menuKey, u * 0.030f, ink)
+        else when (ctrl.glyph) {
             GlyphKind.ARROW_L -> drawArrow(c, gcx, gcy, sz, 0, ink)
             GlyphKind.ARROW_U -> drawArrow(c, gcx, gcy, sz, 1, ink)
             GlyphKind.ARROW_R -> drawArrow(c, gcx, gcy, sz, 2, ink)
@@ -1386,6 +1441,10 @@ class TouchControlsOverlay(
 
     /** sym: 0=Cross/A/B, 1=Circle/B/A, 2=Square/X/Y, 3=Triangle/Y/X */
     private fun drawFaceGlyph(c: Canvas, cx: Float, cy: Float, r: Float, sym: Int, defaultInk: Int, alphaFactor: Float) {
+        if (btnStyle == TouchTable.BTN_KEYBOARD) { // the default keys of the songs
+            drawCenteredLabel(c, cx, cy, "ZXAS"[sym].toString(), r * 1.45f, defaultInk) // i18n-ok
+            return
+        }
         if (btnStyle == TouchTable.BTN_XBOX || btnStyle == TouchTable.BTN_STEAMDECK || btnStyle == TouchTable.BTN_NINTENDO) {
             val col = if (btnStyle == TouchTable.BTN_XBOX) withAlpha(xboxColor(sym), alphaFactor) else defaultInk
             drawCenteredLabel(c, cx, cy, faceText(sym), r * 1.45f, col)
@@ -1435,6 +1494,7 @@ class TouchControlsOverlay(
     }
 
     private fun shoulderLabel(right: Boolean): String = when (btnStyle) {
+        TouchTable.BTN_KEYBOARD -> "Shift" // i18n-ok
         TouchTable.BTN_XBOX -> if (right) "RB" else "LB" // i18n-ok
         TouchTable.BTN_STEAMDECK -> if (right) "R1" else "L1" // i18n-ok
         TouchTable.BTN_NINTENDO -> if (right) "R" else "L" // i18n-ok
@@ -1442,12 +1502,14 @@ class TouchControlsOverlay(
     }
 
     private fun selectLabel(): String = when (btnStyle) {
+        TouchTable.BTN_KEYBOARD -> "Bksp" // i18n-ok
         TouchTable.BTN_XBOX, TouchTable.BTN_STEAMDECK -> "VIEW" // i18n-ok
         TouchTable.BTN_NINTENDO -> "-" // i18n-ok
         else -> "SELECT" // i18n-ok
     }
 
     private fun startLabel(): String = when (btnStyle) {
+        TouchTable.BTN_KEYBOARD -> "Enter" // i18n-ok
         TouchTable.BTN_XBOX, TouchTable.BTN_STEAMDECK -> "MENU" // i18n-ok
         TouchTable.BTN_NINTENDO -> "+" // i18n-ok
         else -> "START" // i18n-ok

@@ -32,6 +32,17 @@ The curved arc nested underneath the left fan drives the PSP analog X axis (`lx 
 
 An amber `FEVER` arc (`B_CROSS`) appears above the right fan only when `djmax_playing()` is true and Auto-Fever is inactive (for example `fever=original` or `MISSION` without an auto-fever crew skill).
 
+### Button position (`touch_height`, `touch_side`)
+
+`touch_height`: 0 to 25 % of the screen's height (default 0). `raise` in `TouchControlsOverlay` lifts what hangs from the bottom edge; the controls at the top and all the
+sizes stay.
+
+`touch_side`: -8 to 16 % of the width (default 0, below 0 = nearer the edges). `placeSides` moves the left and right groups, mirrored, so that both are always at the
+same distance from their edge; neither crosses the middle. The pause icon and the pair of buttons at the top centre stay.
+
+`TouchPositionActivity` (Options, Controls) shows the game's own overlay under the two sliders, in each key mode and in the menus, with a sketch of
+the 480x272 picture and its lane.
+
 ### Haptics & Rendering Stability
 
 - Four levels (`off`, `low`, `medium` [default], `high`) using `PRIMITIVE_TICK` (API 31+), `EFFECT_TICK` / amplitude one-shots (API 29+), and an ERM fallback with rate limiting.

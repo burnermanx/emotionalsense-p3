@@ -65,6 +65,13 @@
             android:grantUriPermissions="true" />
 
         <activity
+            android:name=".TouchPositionActivity"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.EmotionalSense.Fullscreen" />
+
+        <activity
             android:name=".GameActivity"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:exported="false"

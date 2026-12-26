@@ -18,6 +18,7 @@
  * screen, F11 full screen at the chosen rate. */
 
 #include "av_offset.h"
+#include "lane.h"
 #include "calib.h"
 #include "edition.h"
 #include <psprecomp/cpu.h>
@@ -59,7 +60,7 @@ Java_io_emotionalsense_p3_GameActivity_nativeSetTouchState(
  *                          7=RESULT, 8=MISSION, 9=LOUNGE)
  *   bits 4..6:  keyMode (ES_STYLE_BYTE: 0=4T, 1=6T, 2=3.2T, 3=4.2T, 4=6.2T)
  *   bit  7:     showManualFever (1 when gameplay active and manual Fever is available)
- *   bits 8..10: btnStyle (0=PlayStation, 1=Xbox, 2=Switch, 4=SteamDeck)
+ *   bits 8..10: btnStyle (0=PlayStation, 1=Xbox, 2=Switch, 3=Keyboard, 4=SteamDeck)
  *   bit  11:    confirmSwap (1 when O/X swap is active)
  *   bit  12:    valid (always 1)
  *   bit  17:    V2 marker (always 1; older modules leave it 0) */
@@ -105,6 +106,7 @@ Java_io_emotionalsense_p3_GameActivity_nativeGetTouchContext(JNIEnv *env, jclass
     case 2: btn_style = 1u; break;  /* BS_XBOX */
     case 3: btn_style = 4u; break;  /* BS_STEAMDECK */
     case 4: btn_style = 2u; break;  /* BS_SWITCH */
+    case 5: btn_style = 3u; break;  /* BS_KEYBOARD */
     default: btn_style = 0u; break; /* BS_PLAYSTATION */
     }
     const uint32_t swap = djmax_swap_now() ? 1u : 0u;
@@ -168,10 +170,11 @@ int djmax_mission_active(void);   /* guest_patches.c */
 void djmax_mode_tick(void);       /* guest_patches.c */
 void djmax_speed_tick(void);      /* speed.c */
 void djmax_hfps_init(void);       /* hfps.c */
-extern int djmax_button_style;    /* buttons.c: 0 auto, 1 playstation, 2 xbox, 3 steamdeck, 4 switch */
+extern int djmax_button_style;    /* buttons.c: 0 auto, 1 playstation, 2 xbox, 3 steamdeck, 4 switch, 5 keyboard */
 extern int djmax_triggers_stick;
 void djmax_buttons_init(void);
 void djmax_buttons_tick(void);
+void djmax_card_tick(void);
 void djmax_speed_flush(void);
 void djmax_speed_set_dir(const char *dir);
 int es_speed_overlay(uint32_t *px, int w, int h);
@@ -182,6 +185,7 @@ int es_exit_overlay(uint32_t *px, int w, int h);
 uint64_t es_exit_overlay_gen(void);
 void es_tex_tick(void);
 int es_speed_label_active(void);
+uint32_t es_speed_label_state(void);
 int es_speed_ui_needs_frame(void);
 extern int djmax_score_respect;   /* score.c */
 void djmax_score_sample(uint32_t sum, uint32_t count);
@@ -395,11 +399,12 @@ static int es_overlay_all(uint32_t *px, int w, int h) {
     return a | b | c;
 }
 
-/* The overlay's picture changes only with the dialog's state, except while the speed label fades or the speed UI patches the
- * frame (0 = unknown: drawn every frame, psp_window_set_overlay_gen). */
+/* The overlay's picture changes only with the dialog's and the speed label's state, except while the speed UI patches the
+ * frame (0 = unknown: drawn every frame, psp_window_set_overlay_gen). The label stays still for most of its second: drawing
+ * it at every present cost milliseconds during a song. */
 static uint64_t es_overlay_gen(void) {
-    if (es_speed_label_active() || es_speed_ui_needs_frame()) return 0;
-    return es_exit_overlay_gen();
+    if (es_speed_ui_needs_frame()) return 0;
+    return es_exit_overlay_gen() + ((uint64_t)es_speed_label_state() << 40);
 }
 
 /* Where the overlay above reads the frame (the direct present reads only that from the GPU). The exit
@@ -557,6 +562,12 @@ static int keep_png_skip(uint64_t key) {
     return psp_render_glyph_key(key);
 }
 
+static int video_fsr_wanted(void)
+{
+    const char *vf = getenv("EMOTIONALSENSE_VIDEO_FSR");
+    return !(vf && (!strcmp(vf, "0") || !strcmp(vf, "off")));
+}
+
 void es_inputmap_load(const char *root, int keys);   /* exit_dialog.c */
 /* Library mode (the shell, Linux): es_game_run replaces main and returns instead of ending the process. */
 static int es_run(es_shell_api *shell, int argc, char **argv);
@@ -593,7 +604,7 @@ static void restart_options(const char *root, const char **fever, const char **s
     if ((v = json_opt(root, "button_style", slot, &n))) *buttons_mode = v;
     if ((v = json_opt(root, "triggers_2t", slot, &n))) *trig_mode = v;
     {   char have[8];    /* launcher.json has the map (the in-game list may have changed it): it wins over what the shell was started with */
-        if (es_json_get(root, "keymap", have, sizeof have)) *keymap = NULL;
+        if (es_json_get(root, "kbmap", have, sizeof have)) *keymap = NULL;
     }
     if ((v = json_opt(root, "confirm", slot, &n))) *confirm = v;
     if ((v = json_opt(root, "start_mode", slot, &n))) *fullscreen = !strcmp(v, "window") ? "0" : !strcmp(v, "fullscreen") ? "1" : "auto";
@@ -612,6 +623,7 @@ static void restart_options(const char *root, const char **fever, const char **s
     if ((v = json_opt(root, "audio_buf", slot, &n))) *audio_buf = v;
     /* what the launcher passes in the environment */
     if ((v = json_opt(root, "unlock_items", slot, &n))) setenv("EMOTIONALSENSE_UNLOCK_ITEMS", strcmp(v, "false") ? "1" : "0", 1);
+    if ((v = json_opt(root, "video_upscale", slot, &n))) setenv("EMOTIONALSENSE_VIDEO_FSR", !strcmp(v, "off") ? "0" : "1", 1);
     if ((v = json_opt(root, "bga_smooth", slot, &n))) setenv("EMOTIONALSENSE_BGA_SMOOTH", !strcmp(v, "blend") ? "blend" : "0", 1);
     if ((v = json_opt(root, "key_trim", slot, &n))) { if (!strcmp(v, "default")) unsetenv("EMOTIONALSENSE_KEY_TRIM"); else setenv("EMOTIONALSENSE_KEY_TRIM", v, 1); }
     if ((v = json_opt(root, "refresh", slot, &n))) { if (!strcmp(v, "native")) unsetenv("EMOTIONALSENSE_REFRESH"); else setenv("EMOTIONALSENSE_REFRESH", v, 1); }
@@ -657,6 +669,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     const char *aa_opt = getenv("EMOTIONALSENSE_AA");
     const char *high_fps = getenv("EMOTIONALSENSE_HIGH_FPS");
     const char *hf_effects = getenv("EMOTIONALSENSE_HIGH_FPS_EFFECTS");
+    const char *exact_notes = getenv("EMOTIONALSENSE_EXACT_NOTES");
     const char *vrr_opt = getenv("EMOTIONALSENSE_VRR");
     const char *unlock_env = getenv("EMOTIONALSENSE_UNLOCK");
     int unlock = !(unlock_env && !strcmp(unlock_env, "0"));
@@ -673,7 +686,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     const char *score_mode = getenv("EMOTIONALSENSE_SCORE");
     /* EMOTIONALSENSE_SPEED / --speed: respect (default, Auto Velocity in steps of 0.1) or original. */
     const char *speed_mode = getenv("EMOTIONALSENSE_SPEED");
-    /* EMOTIONALSENSE_BUTTONS / --buttons: auto (default) | playstation | xbox | steamdeck | switch. */
+    /* EMOTIONALSENSE_BUTTONS / --buttons: auto (default) | playstation | xbox | steamdeck | switch | keyboard. */
     const char *buttons_mode = getenv("EMOTIONALSENSE_BUTTONS");
     /* EMOTIONALSENSE_TRIGGERS_2T / --triggers-2t: stick (default) | lr. */
     const char *trig_mode = getenv("EMOTIONALSENSE_TRIGGERS_2T");
@@ -712,6 +725,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         else if (!strcmp(argv[i], "--aa") && i + 1 < argc) aa_opt = argv[++i];
         else if (!strcmp(argv[i], "--high-fps") && i + 1 < argc) high_fps = argv[++i];
         else if (!strcmp(argv[i], "--high-fps-effects") && i + 1 < argc) hf_effects = argv[++i];
+        else if (!strcmp(argv[i], "--exact-notes") && i + 1 < argc) exact_notes = argv[++i];
         else if (!strcmp(argv[i], "--vrr") && i + 1 < argc) vrr_opt = argv[++i];
         else if (!strcmp(argv[i], "--confirm") && i + 1 < argc)  confirm = argv[++i];
         else if (!strcmp(argv[i], "--fullscreen") && i + 1 < argc) fullscreen = argv[++i];
@@ -733,7 +747,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
             return 0;
         }
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--audio-offset -200..500] [--video-offset -200..200] [--calibrate] [--audio-output stereo|mono] [--audio-buf auto|low|normal|high|ms] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
+            printf("usage: %s [--data <dir>] [--edition kr100] [--scale N] [--internal-scale N|auto|native] [--tex-filter nearest|linear|auto] [--tex-upscale off|lanczos] [--compress-textures <dir>] [--present-filter nearest|sharp|linear] [--aa off|ssaa2|ssaa4] [--high-fps auto|off|on] [--high-fps-effects off|on] [--exact-notes on|off] [--vrr auto|on|off] [--fps N] [--frames N] [--capture file.ppm] [--renderer vulkan|software|null (a named renderer never falls back)] [--confirm circle|cross|auto] [--fullscreen 1|0|auto] [--fever respect|original] [--score respect|original] [--speed respect|original] [--buttons auto|playstation|xbox|steamdeck|switch] [--triggers-2t stick|lr] [--keymap cross=z,circle=x,...] [--audio-offset -200..500] [--video-offset -200..200] [--calibrate] [--audio-output stereo|mono] [--audio-buf auto|low|normal|high|ms] [--verbose] [--version]\n\nNothing is printed by default except fatal errors; --verbose (or EMOTIONALSENSE_LOG=1, or any EMOTIONALSENSE_TRACE_* variable) prints the diagnostic log\n", argv[0]);
             return 0;
         }
     }
@@ -787,9 +801,9 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     }
     djmax_button_style = 0;                       /* auto, the default */
     if (buttons_mode && *buttons_mode) {
-        static const char *const names[] = { "auto", "playstation", "xbox", "steamdeck", "switch" };
+        static const char *const names[] = { "auto", "playstation", "xbox", "steamdeck", "switch", "keyboard" };
         int found = 0;
-        for (int k = 0; k < 5; k++) if (!strcmp(buttons_mode, names[k])) { djmax_button_style = k; found = 1; }
+        for (int k = 0; k < (int)(sizeof names / sizeof names[0]); k++) if (!strcmp(buttons_mode, names[k])) { djmax_button_style = k; found = 1; }
         if (!found) psp_log("emotionalsense: unknown buttons style '%s', using auto\n", buttons_mode);
     }
     djmax_triggers_stick = 1;                     /* the default */
@@ -814,6 +828,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         es_opt_seed("renderer", renderer);
         es_opt_seed("audio_offset", audio_offset); es_opt_seed("video_offset", video_offset);
         es_opt_seed("audio_output", audio_output); es_opt_seed("audio_buf", audio_buf);
+        es_opt_seed("video_upscale", video_fsr_wanted() ? "on" : "off");
         es_opt_seed("bga_smooth", getenv("EMOTIONALSENSE_BGA_SMOOTH"));
         es_opt_seed("tex_upscale", tex_upscale); es_opt_seed("key_trim", getenv("EMOTIONALSENSE_KEY_TRIM"));
         es_opt_seed("refresh", getenv("EMOTIONALSENSE_REFRESH")); es_opt_seed("texpack_auto", getenv("EMOTIONALSENSE_TEXPACK_AUTO"));
@@ -955,21 +970,13 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         else if (strcmp(aa_opt, "off"))
             psp_log("emotionalsense: unknown --aa '%s', using off\n", aa_opt);
     }
-    /* High fps (round 42): auto|off|on (auto: on for a fixed refresh screen above 62 Hz). EMOTIONALSENSE_HFPS_MENUS=1 also extrapolates what moves steadily outside
+    /* High fps (round 42): auto|off|on (auto: on for a fixed refresh screen). EMOTIONALSENSE_HFPS_MENUS=1 also extrapolates what moves steadily outside
      * the lane (menus), see docs/high-fps.md. The renderer refuses it without the direct present. */
     if (!high_fps || !*high_fps) high_fps = "auto";
     else if (strcmp(high_fps, "on") && strcmp(high_fps, "off") && strcmp(high_fps, "auto")) {
         psp_log("emotionalsense: unknown --high-fps '%s', using auto\n", high_fps);
         high_fps = "auto";
     }
-#ifdef _WIN32
-    /* shortcut: auto stays off on Windows. With it on, the game ran at ~38 fps instead of 60 on a 75 Hz screen (GPU passthrough VM);
-     * let auto decide again once the present pacing is fixed there. "on" still turns it on. */
-    if (!strcmp(high_fps, "auto")) {
-        high_fps = "off";
-        psp_report("high fps: off (auto: not on by itself on Windows yet)\n");
-    }
-#endif
     {
         if (!strcmp(high_fps, "on") || !strcmp(high_fps, "auto")) {
             const char *hm = getenv("EMOTIONALSENSE_HFPS_MENUS");
@@ -983,6 +990,10 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
                 else if (strcmp(hf_effects, "on"))
                     psp_log("emotionalsense: unknown --high-fps-effects '%s', using on\n", hf_effects);
             }
+            /* the notes from their exact place, not guessed (lane.c): on unless asked off */
+            if (exact_notes && *exact_notes && strcmp(exact_notes, "on") && strcmp(exact_notes, "off"))
+                psp_log("emotionalsense: unknown --exact-notes '%s', using on\n", exact_notes);
+            es_lane_exact(!exact_notes || strcmp(exact_notes, "off"));
         }
     }
     /* Variable refresh rate (round 42d): auto detects where the platform says so (psprecomp window.c) */
@@ -998,6 +1009,8 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         const char *sp = getenv("EMOTIONALSENSE_SUBPIXEL");
         if (sp && *sp) psp_render_subpixel = atoi(sp) != 0;
     }
+    /* EMOTIONALSENSE_VIDEO_FSR=0: the background video stretched as before (default: FSR 1.0 at internal scale 2 and up). */
+    psp_render_video_fsr = video_fsr_wanted();
     /* EMOTIONALSENSE_BGA_SMOOTH=0|blend: 50 % blend on the in-between vblank of
      * the 30 fps background video (default 0 = as the game draws it). */
     {
@@ -1277,6 +1290,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         fever_respect_tick();
         djmax_speed_tick();
         djmax_buttons_tick();
+        djmax_card_tick();
         score_sample_tick();
         { static int rr_ticks; if (++rr_ticks == 300) rewrite_renderer_report(); }
         if (unlock) unlock_content();

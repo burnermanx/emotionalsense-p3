@@ -25,6 +25,7 @@
 #define ES_FN_SOUND_START_B  0007718C
 #define ES_FN_MESSAGE        0000163C   /* window message: the unlock notices */
 #define ES_FN_PLAY_MARK      00054EF4   /* "this chart has a play mark" */
+#define ES_FN_LEVELUP_SHOW   00040914  /* (dialog, on): starts or ends the level up dialog of the result screen */
 #define ES_FN_HAS_PATTERN    00055EF4   /* "the song has this pattern" */
 #define ES_FN_AES_BLOCK      00081294   /* the AES block decrypt (native replacement) */
 #define ES_FN_JUDGE_INIT     0001B40C   /* judge initialisation: Respect forgets the Fever steps */
@@ -37,6 +38,9 @@
 #define ES_FN_GET_SCORE      000552C4   /* getScore(db, style, song, difficulty) */
 #define ES_FN_SET_NUMBER     00042064   /* setNumber(obj, value, digits, slot, ...) */
 #define ES_FN_SCORE_DRAW     00020B44   /* draw of the score player's notes and bar lines (audio/video offsets) */
+#define ES_FN_LANE_RECT      0006DCD4   /* draws one textured rectangle(texture, {x0,y0,x1,y1}, uv, colour) */
+#define ES_FN_LANE_NOTE      000198A4   /* draws one short note(lane, track, f64 ticks from now) */
+#define ES_FN_GU_GETMEM      0009BA54   /* sceGuGetMemory */
 
 /* ---- the score player (the judge object): audio/video offsets ---- */
 #define ES_RA_SOUND_RESUME   0x000771A4u  /* return address of the resume's call to SOUND_START_A */
@@ -45,6 +49,12 @@
 #define ES_SCORE_OFF_ELAPSED 40u          /* double: tick with its fraction, where the notes are drawn */
 #define ES_SCORE_OFF_TICK    48u          /* u32: current tick */
 #define ES_LANE_OFF_ELAPSED  0x1920u      /* lane: its copy of the elapsed ticks (bar lines) */
+/* the lane's calls to ES_FN_LANE_RECT (exact notes, lane.c): return addresses */
+#define ES_RA_LANE_SPRITE    0x00018710u  /* in the sprite draw, called ... */
+#define ES_RA_LANE_NOTE      0x00019AE4u  /* ... by the note draw */
+#define ES_RA_LANE_BAR       0x00018690u  /* a bar line */
+#define ES_RA_LANE_BARS      0x00018E98u  /* the first call of each round of the bar line loop */
+#define ES_RA_LANE_HOLD      0x00019EACu  /* a long note: its far end; the body, the near end and the side track piece are 0xAC, 0x160 and 0x1F4 after */
 
 /* ---- globals (.data/.bss) ---- */
 #define ES_SONG_TABLE      0x00130EC8u  /* 100 songs x 5 styles x 3 levels x 10 bytes */

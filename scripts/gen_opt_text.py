@@ -43,6 +43,7 @@ EXTRA = {   # strings the locales have no key for: (en, pt-BR, es, ja, ko)
     "hint_pre": ("Press ", "Pressione ", "Pulsa ", "", ""),     # the title's hint: pre + the SELECT symbol + post (round 50)
     "hint_post": (" for options", " para as opções", " para las opciones", "でオプション", " 으로 옵션 열기"),
     "select": ("SELECT",) * 5,                                    # the pill's word
+    "bksp": ("Backspace",) * 5,                                   # the same pill with the keyboard's symbols
     "toast_run": ("Upgrading new textures", "Melhorando texturas novas", "Mejorando texturas nuevas",   # the in-game toast (round 64): + " (N)"
                   "新しいテクスチャを高画質化中", "새 텍스처 개선 중"),
     "toast_done": ("New textures ready", "Texturas novas prontas", "Texturas nuevas listas", "新しいテクスチャの準備完了", "새 텍스처 준비 완료"),
@@ -66,9 +67,12 @@ EXTRA = {   # strings the locales have no key for: (en, pt-BR, es, ja, ko)
                       "Sin sonido: pulsa cuando la nota llegue a la línea.", "無音です。ノーツがラインに来たら押してください。", "소리 없이, 노트가 라인에 닿을 때 누르세요."),
     "cal_how_test": ("Play the notes to try the new values.", "Toque as notas para testar os novos valores.",
                      "Toca las notas para probar los nuevos valores.", "新しい値でノーツを演奏してください。", "새 값으로 노트를 연주해 보세요."),
-    "cal_go": ("OK: start    Cancel: back", "OK: começar    Cancelar: voltar", "OK: empezar    Cancelar: volver", "決定：開始　キャンセル：戻る", "확인: 시작    취소: 뒤로"),
-    "cal_stop": ("START: finish", "START: terminar", "START: terminar", "START：終了", "START: 끝내기"),
-    "cal_drop": ("SELECT: cancel", "SELECT: cancelar", "SELECT: cancelar", "SELECT：中止", "SELECT: 취소"),
+    "cal_go": ("start", "começar", "empezar", "開始", "시작"),                   # each beside the button's picture
+    "cal_back": ("back", "voltar", "volver", "戻る", "뒤로"),
+    "cal_how_audio_kb": ("Press Space on every click you hear.", "Aperte Espaço a cada clique que ouvir.", "Pulsa Espacio con cada clic que oigas.", "クリック音に合わせてSpaceを押してください。", "클릭 소리에 맞춰 Space를 누르세요."),
+    "cal_how_video_kb": ("No sound: press Space as each note reaches the line.", "Sem som: aperte Espaço quando a nota chegar na linha.", "Sin sonido: pulsa Espacio cuando la nota llegue a la línea.", "音なし：ノートがラインに来たらSpace。", "소리 없음: 노트가 선에 닿을 때 Space."),
+    "cal_stop": ("finish", "terminar", "terminar", "終了", "끝내기"),
+    "cal_drop": ("cancel", "cancelar", "cancelar", "中止", "취소"),
     "cal_title": ("Audio and video calibration", "Calibração de áudio e vídeo", "Calibración de audio y vídeo", "音声と映像の調整", "오디오·비디오 보정"),
     "cal_full": ("Full calibration", "Calibração completa", "Calibración completa", "すべて調整", "전체 보정"),
     "cal_only_audio": ("Audio only", "Só áudio", "Solo audio", "音声のみ", "오디오만"),
@@ -106,7 +110,8 @@ LANG_VALS = [("auto", loc("options.auto"))] + [(c, lit(es_i18n.NAMES[c])) for c 
 # The first value of each option is the launcher's default (es_main.CONFIG_DEFAULTS; tests/test_options_parity.py checks it)
 OPTS = [
     ("button_style", "options.buttons", [("auto", loc("options.buttons.auto")), ("playstation", lit("PlayStation")), ("xbox", lit("Xbox")),
-                                         ("steamdeck", lit("Steam Deck")), ("switch", lit("Switch"))], 1, 0, 0),
+                                         ("steamdeck", lit("Steam Deck")), ("switch", lit("Switch")),
+                                         ("keyboard", loc("options.buttons.keyboard"))], 1, 0, 0),
     ("triggers_2t", "options.triggers", [("stick", loc("options.triggers.stick")), ("lr", loc("options.triggers.lr"))], 0, 0, 0),
     ("fever", "options.fever", [("respect", loc("options.fever.respect")), ("original", loc("options.fever.original"))], 0, 0, 0),
     ("score", "options.score", [("respect", loc("options.score.respect")), ("original", loc("options.score.original"))], 0, 0, 0),
@@ -122,6 +127,7 @@ OPTS = [
     ("high_fps", "options.high_fps", [("auto", loc("options.auto")), ("off", loc("options.off")), ("on", loc("options.on"))], 0, 0, 0),
     ("high_fps_effects", "options.high_fps_effects", [("on", loc("options.on")), ("off", loc("options.off"))], 0, 0, 0),
     ("vrr", "options.vrr", [("auto", loc("options.auto")), ("on", loc("options.on")), ("off", loc("options.off"))], 0, -1, 0),
+    ("video_upscale", "options.video_upscale", [("on", loc("options.on")), ("off", loc("options.off"))], 1, 0, 0),
     ("bga_smooth", "options.bga", [("0", loc("options.bga.0")), ("blend", loc("options.bga.blend"))], 0, 0, 0),
     ("audio_offset", "options.audio_offset", (-200, 500, 5), 0, 0, K_NUM),
     ("video_offset", "options.video_offset", (-200, 200, 5), 0, 0, K_NUM),
@@ -219,6 +225,7 @@ def short(t):             # the values lose their parenthesis: "Respect (Auto Ve
 def main():
     title, note = sid(EXTRA["title"], "label"), sid(EXTRA["note"], "note")
     hpre, hpost, hsel = sid(EXTRA["hint_pre"], "hint"), sid(EXTRA["hint_post"], "hint"), sid(EXTRA["select"], "hint")
+    hbksp = sid(EXTRA["bksp"], "hint")
     toast = [sid(EXTRA["toast_run"], "label"), sid(EXTRA["toast_done"], "label")]
     olaunch = sid(loc("options.open_launcher"), "label")
     orestart = [sid(loc("options.restart"), "label"), sid(loc("options.restart.confirm"), "label"), sid(loc("options.restart.hint"), "note")]
@@ -230,10 +237,11 @@ def main():
     kbtab, kbpos = tabof["keymap"]
     extra = [sid(EXTRA["not_built"], "value"), sid(EXTRA["texpack_hint"], "note"), sid(EXTRA["model_hint"], "note"), sid(EXTRA["restore_q"], "label"),
              sid(EXTRA["apply_q"], "label"), sid(EXTRA["btn_restart"], "value"), sid(EXTRA["btn_cancel"], "value")]
-    cal = {n: sid(EXTRA["cal_" + n], "note" if n.startswith(("how", "go", "few", "adjust")) else "label")
+    cal = {n: sid(EXTRA["cal_" + n], "note" if n.startswith(("how", "few", "adjust")) else "label")
            for n in ("audio", "video", "test", "how_audio", "how_video", "how_test", "go", "stop", "result", "error", "few", "save",
-                     "drop", "title", "full", "only_audio", "only_video", "try", "zero", "exit", "again", "menu", "discard", "adjust")}
-    acts = [sid(loc("keymap.action." + a), "label") for a in ACTIONS]
+                     "drop", "how_audio_kb", "how_video_kb", "back", "title", "full", "only_audio", "only_video", "try", "zero", "exit", "again", "menu", "discard", "adjust")}
+    acts = [sid(loc("keymap.play." + a), "label") for a in ACTIONS]       # the keyboard: what the key does in a song
+    pads = [sid(loc("keymap.action." + a), "label") for a in ACTIONS]     # the controller: the PSP's button
     rows = []
     for key, label, vals, live, andn, kind in OPTS:
         rows.append((key, sid(loc(label), "label"), vals if kind == K_NUM else [(v, sid(short(t), "value")) for v, t in vals], live, andn, kind, *tabof[key]))
@@ -270,6 +278,7 @@ def main():
             key, lab, 0 if num else len(vals), live, andn, tab, pos, kind, "" if num else ", ".join('"%s"' % v for v, _ in vals),
             ", ".join(map(str, vals)) if num else ", ".join(str(s) for _, s in vals)))
     body.append("const int es_opt_kb_act[16] = { %s };   /* string ids of the 16 keyboard actions */\n\n" % ", ".join(map(str, acts)))
+    body.append("const int es_opt_pad_act[16] = { %s };  /* the same for the controller map */\n\n" % ", ".join(map(str, pads)))
     body.append("const int es_opt_tab_str[ES_OPT_NTABS] = { %s };   /* the tab names, in OPTION_TABS order */\n\n" % ", ".join(map(str, tabs)))
     body.append("const es_opt_def es_opt_defs[ES_OPT_N] = {\n" + "".join(out) + "};\n")
     (ROOT / "game/opt_text.c").write_text("".join(body))
@@ -286,6 +295,7 @@ def main():
 #define ES_OPT_HINT_PRE %d       /* "Press ", the SELECT word, " for options" */
 #define ES_OPT_HINT_POST %d
 #define ES_OPT_HINT_SELECT %d
+#define ES_OPT_HINT_BKSP %d
 #define ES_OPT_LAUNCHER %d      /* the last row: open the launcher */
 #define ES_OPT_RESTART %d       /* the row above it: restart the game; its question and its hint */
 #define ES_OPT_RESTART_Q %d
@@ -320,6 +330,9 @@ def main():
 #define ES_OPT_CAL_FEW %d
 #define ES_OPT_CAL_SAVE %d
 #define ES_OPT_CAL_DROP %d
+#define ES_OPT_CAL_HOW_AUDIO_KB %d  /* the same two with the keyboard's keys */
+#define ES_OPT_CAL_HOW_VIDEO_KB %d
+#define ES_OPT_CAL_BACK %d
 #define ES_OPT_CAL_TITLE %d
 #define ES_OPT_CAL_FULL %d
 #define ES_OPT_CAL_ONLY_AUDIO %d
@@ -359,10 +372,11 @@ extern const es_opt_mask es_opt_masks[ES_OPT_NSTR][ES_OPT_LANGS];
 extern const es_opt_mask es_opt_glyphs[95];
 extern const es_opt_def es_opt_defs[ES_OPT_N];
 extern const int es_opt_kb_act[16];
+extern const int es_opt_pad_act[16];
 extern const int es_opt_tab_str[ES_OPT_NTABS];
 
 #endif
-""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, olaunch, *orestart, *kb, *pad, *toast, *extra, *cal.values(), len(TABS), kbtab, kbpos))
+""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, hbksp, olaunch, *orestart, *kb, *pad, *toast, *extra, *cal.values(), len(TABS), kbtab, kbpos))
     print("wrote game/opt_text.[ch]: %d strings, %d options" % (len(strs), len(rows)))
 
 

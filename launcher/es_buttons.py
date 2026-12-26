@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Optional, Tuple
 
-STYLES = ("auto", "playstation", "xbox", "steamdeck", "switch")
+STYLES = ("auto", "playstation", "xbox", "steamdeck", "switch", "keyboard")
 POSITIONS = ("cross", "circle", "square", "triangle")
 
 # letter at each position
@@ -88,6 +88,7 @@ _PILLS = {
     "xbox": ("M", "V", "LB", "RB"),
     "steamdeck": ("M", "V", "L1", "R1"),
     "switch": ("+", "-", "L", "R"),
+    "keyboard": ("Enter", "Bksp", "Shift", "Shift"),
 }
 
 
@@ -102,6 +103,7 @@ _TRIGGERS = {
     "xbox": ("LB", "RB", "LT", "RT"),
     "steamdeck": ("L1", "R1", "L2", "R2"),
     "switch": ("L", "R", "ZL", "ZR"),
+    "keyboard": ("Shift", "Shift", "", ""),
 }
 
 

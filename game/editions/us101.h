@@ -25,6 +25,7 @@
 #define ES_FN_SOUND_START_B  00078148  /* US101: the jal target of 0x1FCA8, the counterpart of PSN 0x1F738 (jal 0x77C78); the match's order pick 0x78140 is the first of the three stubs (caller 0x171B4). Only traces */
 #define ES_FN_MESSAGE        00001674  /* window message: the unlock notices [US101: match from us200: unique] */
 #define ES_FN_PLAY_MARK      000557E4  /* "this chart has a play mark" [US101: match from us200: context, 1.0] */
+#define ES_FN_LEVELUP_SHOW   00040DB0  /* (dialog, on): starts or ends the level up dialog of the result screen */
 #define ES_FN_HAS_PATTERN    00056828  /* "the song has this pattern" [US101: match from us200: unique] */
 #define ES_FN_AES_BLOCK      00082290  /* the AES block decrypt (native replacement) [US101: match from us200: unique] */
 #define ES_FN_JUDGE_INIT     0001B560  /* judge initialisation: Respect forgets the Fever steps [US101: match from us200: similar, 1.0] */
@@ -37,6 +38,9 @@
 #define ES_FN_GET_SCORE      00055BB4  /* getScore(db, style, song, difficulty) [US101: match from us200: context, 1.0] */
 #define ES_FN_SET_NUMBER     00042514  /* setNumber(obj, value, digits, slot, ...) [US101: match from us200: unique] */
 #define ES_FN_SCORE_DRAW     00020CC4   /* draw of the score player's notes and bar lines [match from kr100: unique] */
+#define ES_FN_LANE_RECT      0006EC84   /* draws one textured rectangle(texture, {x0,y0,x1,y1}, uv, colour) */
+#define ES_FN_LANE_NOTE      000199F8   /* draws one short note(lane, track, f64 ticks from now) */
+#define ES_FN_GU_GETMEM      0009CA5C   /* sceGuGetMemory */
 
 /* ---- the score player (the judge object): audio/video offsets ---- */
 #define ES_RA_SOUND_RESUME   0x00078160u  /* return address of the resume's call to SOUND_START_A [match from kr100: unique, call context ok] */
@@ -45,6 +49,12 @@
 #define ES_SCORE_OFF_ELAPSED 40u          /* double: tick with its fraction, where the notes are drawn */
 #define ES_SCORE_OFF_TICK    48u          /* u32: current tick */
 #define ES_LANE_OFF_ELAPSED  0x1920u      /* lane: its copy of the elapsed ticks (bar lines) */
+/* the lane's calls to ES_FN_LANE_RECT (exact notes, lane.c): return addresses */
+#define ES_RA_LANE_SPRITE    0x00018864u  /* in the sprite draw, called ... */
+#define ES_RA_LANE_NOTE      0x00019C38u  /* ... by the note draw */
+#define ES_RA_LANE_BAR       0x000187E4u  /* a bar line */
+#define ES_RA_LANE_BARS      0x00018FECu  /* the first call of each round of the bar line loop */
+#define ES_RA_LANE_HOLD      0x0001A000u  /* a long note: its far end; the body, the near end and the side track piece are 0xAC, 0x160 and 0x1F4 after */
 
 /* ---- globals (.data/.bss) ---- */
 #define ES_SONG_TABLE        0x00132550u  /* 100 songs x 5 styles x 3 levels x 10 bytes [US101: match from us200: unique] */

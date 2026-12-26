@@ -65,7 +65,7 @@ class Keymap(unittest.TestCase):
             base = ["--data", td, "--kit", td]
             self.assertEqual(es_main.main(base + ["--keymap", "cross=x,start=Escape"]), 0)
             stored = json.loads((Path(td) / "launcher.json").read_text())
-            self.assertEqual((stored["keymap"], stored["key_cross"], stored["key_circle"], stored["key_start"]),
+            self.assertEqual((stored["kbmap"], stored["kb_cross"], stored["kb_circle"], stored["kb_start"]),
                              ("cross=x,circle=z", "X", "Z", "Return"))
             self.assertEqual(es_main.load_config(Path(td))["keymap"], "cross=x,circle=z")
             self.assertEqual(es_main.main(base + ["--keymap", "default"]), 0)
@@ -73,22 +73,27 @@ class Keymap(unittest.TestCase):
 
     def test_file_entries(self):
         # RecompLauncher's names, the old "keymap" text under the new entries, PlayStation button names
-        keys, pad = km.from_file({"keymap": "up=i,cross=k", "key_cross": "Shift", "key_r": "Numpad 1",
+        keys, pad = km.from_file({"kbmap": "up=i,cross=k", "kb_cross": "Shift", "kb_r": "Numpad 1",
                                   "pad_cross": "Circle", "pad_l": "L2", "pad_up": "Z"})
-        self.assertEqual(keys, "up=i,cross=Left Shift,r=Keypad 1")
+        self.assertEqual(keys, "up=i,cross=Left Shift,r=Keypad 1,stick_left=k")
         self.assertEqual(pad, "cross=B,circle=A,l=LT")
         self.assertEqual(km.from_file(km.to_file(keys, pad)), (keys, pad))
-        self.assertEqual(km.to_file("", "")["key_trigger_left"], "")
+        self.assertEqual(km.to_file("", "")["kb_trigger_left"], "")
+
+    def test_turntable_is_on_the_shifts(self):
+        self.assertEqual((km.DEFAULTS["stick_left"], km.DEFAULTS["stick_right"]), ("Left Shift", "Right Shift"))
+        # the names before the menus had fixed keys are not read: the keyboard starts over
+        self.assertEqual(km.from_file({"keymap": "up=i", "key_stick_left": "E"})[0], "")
 
     def test_one_changed_entry_swaps(self):
         # RecompLauncher writes only the action the player changed, over a file that has every one
         full = km.to_file("", "")
-        got = km.from_file({**full, "pad_cross": "B", "key_cross": "X"})
+        got = km.from_file({**full, "pad_cross": "B", "kb_cross": "X"})
         self.assertEqual(got, ("cross=x,circle=z", "cross=B,circle=A"))
         swapped = km.to_file(*got)
         self.assertEqual(km.from_file({**swapped, "pad_circle": "B"}), ("cross=x,circle=z", ""))
         # its "Reset to Default" writes every default back
-        self.assertEqual(km.from_file({**swapped, "key_cross": "Z", "key_circle": "X", "pad_cross": "A", "pad_circle": "B"}), ("", ""))
+        self.assertEqual(km.from_file({**swapped, "kb_cross": "Z", "kb_circle": "X", "pad_cross": "A", "pad_circle": "B"}), ("", ""))
 
     def test_run_writes_the_swap_back(self):
         with tempfile.TemporaryDirectory() as td:
@@ -126,15 +131,15 @@ class Screen(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             ui = es_gui.Ui(Path(td), Path(td))
             ui.screen = "keymap"
-            ui.km_got("x")                      # nothing selected for capture: the first row (up) takes x, nothing breaks
-            self.assertEqual(es_keymap_parse(ui)["up"], "x")
-            ui.sel["keymap"] = 4                # cross
+            ui.km_got("x")                      # nothing selected for capture: the first row (Track 1, left) takes x, nothing breaks
+            self.assertEqual(es_keymap_parse(ui)["left"], "x")
+            ui.sel["keymap"] = 6                # cross
             ui.km_got("Escape")                 # reserved: refused, a message
             self.assertEqual(es_keymap_parse(ui)["cross"], "z")
             self.assertTrue(ui.message)
             ui.km_got("k")
             self.assertEqual(es_keymap_parse(ui)["cross"], "k")
-            self.assertEqual(es_main.load_config(Path(td))["keymap"], "up=x,cross=k,circle=Up")
+            self.assertEqual(es_main.load_config(Path(td))["keymap"], "left=x,cross=k,circle=Left")
             ui.sel["keymap"] = len(es_keymap_rows(ui)) - 1
             ui.key("ok", None)                  # restore
             self.assertEqual(ui.cfg["keymap"], "")
@@ -155,6 +160,13 @@ def es_keymap_parse(ui):
 
 def es_keymap_rows(ui):
     return ui.km_rows()
+
+
+class NumberPad(unittest.TestCase):
+    def test_from_tk(self):
+        self.assertEqual(km.from_tk("4", "4", 100, windows=True), "Keypad 4")
+        self.assertEqual(km.from_tk("4", "4", 52, windows=True), "4")
+        self.assertEqual(km.from_tk("KP_Left", "", 83, windows=False), "Keypad 4")
 
 
 if __name__ == "__main__":

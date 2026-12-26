@@ -20,7 +20,7 @@ object Keymap {
     val DEFAULTS = mapOf(
         "up" to "Up", "down" to "Down", "left" to "Left", "right" to "Right", "cross" to "z", "circle" to "x",
         "square" to "a", "triangle" to "s", "l" to "q", "r" to "w", "start" to "Return", "select" to "Backspace",
-        "stick_left" to "e", "stick_right" to "r", "trigger_left" to "none", "trigger_right" to "none"
+        "stick_left" to "Left Shift", "stick_right" to "Right Shift", "trigger_left" to "none", "trigger_right" to "none"
     )
     private val RESERVED = setOf("escape", "f9", "f11", "f12")
 

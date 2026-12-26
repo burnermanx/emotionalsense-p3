@@ -17,7 +17,7 @@ VALUES = {"fever": es_main.FEVER_VALUES, "score": es_main.SCORE_VALUES, "speed":
           "confirm": es_main.CONFIRM_VALUES, "refresh": es_main.REFRESH_VALUES,
           "button_style": es_main.BUTTON_STYLE_VALUES, "triggers_2t": es_main.TRIGGERS_2T_VALUES,
           "audio_output": es_main.AUDIO_OUTPUT_VALUES, "audio_buf": es_main.AUDIO_BUF_VALUES,
-          "start_mode": es_main.START_MODE_VALUES, "bga_smooth": es_main.BGA_VALUES,
+          "start_mode": es_main.START_MODE_VALUES, "bga_smooth": es_main.BGA_VALUES, "video_upscale": ("on", "off"),
           "present_filter": es_main.PRESENT_FILTER_VALUES, "aa": es_main.AA_VALUES, "tex_upscale": es_main.TEX_UPSCALE_VALUES, "high_fps": es_main.HIGH_FPS_MODES,
           "high_fps_effects": es_main.HIGH_FPS_VALUES, "texpack": ("off", "on"), "texpack_model": es_main.TEXPACK_MODEL_VALUES, "texpack_auto": es_main.APP_UPDATE_VALUES, "vrr": es_main.VRR_VALUES, "app_update_check": es_main.APP_UPDATE_VALUES,
           "edition": ("auto",) + tuple(es_edition.EDITIONS)}
@@ -51,7 +51,7 @@ class Manifest(unittest.TestCase):
     def test_key_and_controller_lists_match_the_launcher(self):
         import es_keymap as km
         written = km.to_file("", "")
-        for sid, prefix, actions, pad in (("keys", "key_", km.ACTIONS, False), ("pad", "pad_", km.PAD_ACTIONS, True)):
+        for sid, prefix, actions, pad in (("keys", "kb_", km.SHOWN, False), ("pad", "pad_", km.PAD_ACTIONS, True)):
             b, d = self.by_id[sid]["bindings"], self.by_id[sid]["defaults"]
             self.assertEqual([a["key"] for a in b["actions"]], [prefix + a for a in actions])
             self.assertEqual([a.get("pad", False) for a in b["actions"]], [pad] * len(actions))

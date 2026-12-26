@@ -62,5 +62,6 @@ static int motion(psp_hfps_motion *out)
 /* host.c: --high-fps on. */
 void djmax_hfps_init(void)
 {
+    psp_render_high_fps_60 = 1;    /* a 60 Hz screen too: each refresh shows the notes where they will be then */
     psp_render_set_hfps_motion(motion);
 }

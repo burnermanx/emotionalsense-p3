@@ -11,7 +11,7 @@
     <string name="opt_original">オリジナル（PSP）</string>
     <string name="opt_none">なし</string>
     <string name="tex_lanczos_mem">Lanczos 4x（メモリを使用）</string>
-    <string name="high_fps_auto">自動（デフォルト：60 Hzを超える固定レートの画面でオン）</string>
+    <string name="high_fps_auto">自動（デフォルト：固定レートの画面でオン）</string>
     <string name="bga_blend" formatted="false">スムーズ50%（ブレンド）</string>
     <string name="confirm_cross">バツ（✕）</string>
     <string name="confirm_circle">マル（○）</string>
@@ -54,6 +54,7 @@
     <string name="cb_tex_auto">ゲームから戻ったとき新しいテクスチャを拡大（バックグラウンド）</string>
     <string name="row_high_fps">高フレームレート（90 Hz以上の画面）</string>
     <string name="row_high_fps_fx">高フレームレート：エフェクト（判定とコンボ、1フレーム遅れ）</string>
+    <string name="row_video_upscale">動画のアップスケール</string>
     <string name="row_bga">BGAのなめらか化</string>
     <string name="cb_subpixel">レーンのサブピクセル</string>
     <string name="btn_calibrate">音声と映像の調整</string>
@@ -144,8 +145,8 @@
     <string name="km_close">閉じる</string>
     <string name="km_press">キーボードのキーを押してください（Escで取消）。Esc、F9、F11、F12は予約済みです。ほかのボタンが使っているキーは、そのボタンと入れ替わります。</string>
     <string name="km_bad">そのキーは使えません（%1$s）。別のキーを試すか、Escで取り消してください。</string>
-    <string name="km_stick_left">左スティック</string>
-    <string name="km_stick_right">右スティック</string>
+    <string name="km_stick_left">左ターンテーブル</string>
+    <string name="km_stick_right">右ターンテーブル</string>
     <string name="km_trigger_left">左トリガー（LT）</string>
     <string name="km_trigger_right">右トリガー（RT）</string>
     <string name="au_title">バージョン %1$s が利用できます（現在は %2$s）</string>
@@ -203,6 +204,13 @@
     <string name="touch_adaptive">アダプティブ</string>
     <string name="touch_classic">クラシック</string>
     <string name="row_touch_haptics">タッチ振動</string>
+    <string name="touch_position_title">ボタンの位置</string>
+    <string name="touch_position_height">高さ</string>
+    <string name="touch_position_side">画面端からの距離</string>
+    <string name="touch_position">調整</string>
+    <string name="touch_position_menu">メニュー</string>
+    <string name="touch_position_default">初期設定</string>
+    <string name="touch_position_done">完了</string>
     <string name="haptics_off">オフ</string>
     <string name="haptics_low">弱</string>
     <string name="haptics_medium">中</string>

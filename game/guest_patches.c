@@ -263,8 +263,7 @@ void djmax_mode_tick(void) { (void)djmax_mission_active(); }
  *   0x413FC / 0x4142C      "3.2T / 4.2T unlocked" (ids 0x1D / 0x1E, when the level is 2 / 5)  -> unlock (modes)
  *   0x430DC / 0x430FC      "new HD pattern" (0x16, 4T/6T) / "new SS pattern" (0x17, the 2T styles): the first play of a
  *                          chart, play mark 0 -> unlock (charts)
- * Nothing else is touched: the "level up" window and the box reveal ("Congratulations") are not 0x163C windows or are
- * not at these call sites, and the special mission (id 0x12, 0x43028) is not part of the unlock, so it stays.
+ * The "level up" window and the box reveal are not 0x163C windows: see ES_FN_LEVELUP_SHOW below. Nothing else is touched: the special mission (id 0x12, 0x43028) is not part of the unlock, so it stays.
  * The save is written exactly as before (the game still marks the item and the notice flags; only the window is not
  * opened, and the state machine goes on, because it waits for the window's busy flag and a window that was never
  * opened is not busy).
@@ -278,17 +277,38 @@ static int unlock_env(const char *name)
     return !(e && !strcmp(e, "0"));
 }
 
-void ES_WRAP(ES_FN_MESSAGE)(void)
+/* What we hide: 0 nothing, 1 the notices of songs and modes, 2 also those of items (and the level up dialog).
+ * EMOTIONALSENSE_SHOW_NOTICES=1 keeps everything (test aid: the same run with and without the skip). */
+static int notices_hidden(void)
 {
-    static int trace = -1, unlock = -1, items = -1;
-    if (trace < 0) {
-        trace = getenv("EMOTIONALSENSE_TRACE_MSG") != NULL;
-        /* EMOTIONALSENSE_SHOW_NOTICES=1: keep every notice (test aid: the same run with and without the skip) */
+    static int hidden = -1;
+    if (hidden < 0) {
         const char *show = getenv("EMOTIONALSENSE_SHOW_NOTICES");
         const int keep = show && *show && strcmp(show, "0");
-        unlock = !keep && unlock_env("EMOTIONALSENSE_UNLOCK");
-        items = unlock && unlock_env("EMOTIONALSENSE_UNLOCK_ITEMS");
+        hidden = keep || !unlock_env("EMOTIONALSENSE_UNLOCK") ? 0 : unlock_env("EMOTIONALSENSE_UNLOCK_ITEMS") ? 2 : 1;
     }
+    return hidden;
+}
+
+/* 0x40914(dialog, on) -- the only switch of the result screen's level up dialog (window, the choice between three items and
+ * the reveal; the machine at 0x410C4 returns at once while it is off). With every item unlocked there is nothing to win
+ * (the game keeps giving "Player Male"), so it is never switched on. The level and the save are written elsewhere. */
+void ES_REAL(ES_FN_LEVELUP_SHOW)(void);
+
+void ES_WRAP(ES_FN_LEVELUP_SHOW)(void)
+{
+    if ((psp_cpu.r[PSP_REG_A1] & 0xFFu) && notices_hidden() == 2) {
+        if (getenv("EMOTIONALSENSE_TRACE_MSG")) psp_log("msg: vb=%llu level up dialog skipped\n", (unsigned long long)psp_display_vblanks());
+        psp_cpu.r[PSP_REG_A1] = 0;
+    }
+    ES_REAL(ES_FN_LEVELUP_SHOW)();
+}
+
+void ES_WRAP(ES_FN_MESSAGE)(void)
+{
+    static int trace = -1;
+    if (trace < 0) trace = getenv("EMOTIONALSENSE_TRACE_MSG") != NULL;
+    const int unlock = notices_hidden() >= 1, items = notices_hidden() == 2;
     const uint32_t ra = psp_cpu.r[PSP_REG_RA];
     int skip = 0;
     if (psp_scene_now() == 4) {

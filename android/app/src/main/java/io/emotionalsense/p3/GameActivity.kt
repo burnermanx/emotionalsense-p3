@@ -38,6 +38,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_HIGH_FPS_EFFECTS = "high_fps_effects"
         const val EXTRA_HIGH_FPS_RATE = "high_fps_rate"
         const val EXTRA_BGA_SMOOTH = "bga_smooth"
+        const val EXTRA_VIDEO_UPSCALE = "video_upscale"
         const val EXTRA_SUBPIXEL = "subpixel"
         const val EXTRA_CONFIRM = "confirm"
         const val EXTRA_FEVER = "fever"
@@ -60,6 +61,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_TOUCH_MODE = "touch_mode"
         const val EXTRA_TOUCH_LAYOUT = "touch_layout"
         const val EXTRA_TOUCH_HAPTICS = "touch_haptics"
+        const val EXTRA_TOUCH_HEIGHT = "touch_height"
+        const val EXTRA_TOUCH_SIDE = "touch_side"
 
         // Texture dump extras (TexPack.kt)
         const val EXTRA_DUMP_DATA = "dump_data"
@@ -188,6 +191,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                     "xbox" -> TouchTable.BTN_XBOX
                     "switch" -> TouchTable.BTN_NINTENDO
                     "steamdeck" -> TouchTable.BTN_STEAMDECK
+                    "keyboard" -> TouchTable.BTN_KEYBOARD
                     else -> TouchTable.BTN_PLAYSTATION
                 }
                 val confirmExtra = intent?.getStringExtra(EXTRA_CONFIRM) ?: "auto"
@@ -217,6 +221,8 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
                     }
                 }
                 touchOverlay = overlay
+                overlay.raise = intent?.getIntExtra(EXTRA_TOUCH_HEIGHT, 0) ?: 0
+                overlay.side = intent?.getIntExtra(EXTRA_TOUCH_SIDE, 0) ?: 0
                 mLayout.addView(
                     overlay,
                     RelativeLayout.LayoutParams(
@@ -317,6 +323,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
 
         val bgaSmooth = intent?.getStringExtra(EXTRA_BGA_SMOOTH) ?: "0"
         nativeSetenv("EMOTIONALSENSE_BGA_SMOOTH", bgaSmooth)
+        nativeSetenv("EMOTIONALSENSE_VIDEO_FSR", if (intent?.getStringExtra(EXTRA_VIDEO_UPSCALE) == "off") "0" else "1")
         nativeSetenv("EMOTIONALSENSE_LAUNCHER_BACK", "1")
 
         val subpixel = intent?.getBooleanExtra(EXTRA_SUBPIXEL, true) ?: true

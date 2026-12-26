@@ -96,6 +96,7 @@ data class P3UiState(
     val highFps: String,
     val highFpsEffects: String,
     val bgaSmooth: String,
+    val videoUpscale: String,
     val subpixel: Boolean,
     val drawWarn: String,
     // Audio
@@ -164,6 +165,7 @@ fun P3LauncherScreen(
     onStepMs: (String, Int) -> Unit,
     onTexBuild: () -> Unit,
     onTexRemove: () -> Unit,
+    onTouchPosition: () -> Unit,
     onOpenKeymap: () -> Unit,
     onKeymapPick: (String, String) -> Unit,
     onKeymapRestore: () -> Unit,
@@ -329,6 +331,7 @@ fun P3LauncherScreen(
                             onStepMs = onStepMs,
                             onTexBuild = onTexBuild,
                             onTexRemove = onTexRemove,
+                            onTouchPosition = onTouchPosition,
                             onOpenKeymap = onOpenKeymap,
                             onRestoreDefaults = onRestoreDefaults,
                             onCalibrate = onCalibrate,
@@ -884,6 +887,7 @@ private fun OptionsScreen(
     onStepMs: (String, Int) -> Unit,
     onTexBuild: () -> Unit,
     onTexRemove: () -> Unit,
+    onTouchPosition: () -> Unit,
     onOpenKeymap: () -> Unit,
     onRestoreDefaults: () -> Unit,
     onCalibrate: () -> Unit,
@@ -988,6 +992,13 @@ private fun OptionsScreen(
                     }
                     item {
                         OptionChipsCard(
+                            Txt.s(R.string.row_video_upscale),
+                            listOf("on" to Txt.s(R.string.opt_on), "off" to Txt.s(R.string.opt_off)),
+                            state.videoUpscale,
+                        ) { onSetString("video_upscale", it) }
+                    }
+                    item {
+                        OptionChipsCard(
                             Txt.s(R.string.row_bga),
                             listOf("0" to Txt.s(R.string.opt_off), "blend" to Txt.s(R.string.bga_blend)),
                             state.bgaSmooth,
@@ -1079,6 +1090,9 @@ private fun OptionsScreen(
                         ) { onSetString("touch_haptics", it) }
                     }
                     item {
+                        ActionCard(Txt.s(R.string.touch_position_title), Txt.s(R.string.touch_position), P3Colors.Cyan, onTouchPosition)
+                    }
+                    item {
                         OptionChipsCard(
                             Txt.s(R.string.row_confirm),
                             listOf("auto" to Txt.s(R.string.opt_auto), "cross" to Txt.s(R.string.confirm_cross), "circle" to Txt.s(R.string.confirm_circle)),
@@ -1086,7 +1100,7 @@ private fun OptionsScreen(
                         ) { onSetString("confirm", it) }
                     }
                     item {
-                        val vals = listOf("auto", "playstation", "xbox", "steamdeck", "switch")
+                        val vals = listOf("auto", "playstation", "xbox", "steamdeck", "switch", "keyboard")
                         val labels = listOf(Txt.s(R.string.opt_auto), "PlayStation", "Xbox", "Steam Deck", "Switch") // i18n-ok
                         OptionStepperCard(Txt.s(R.string.row_buttons), vals, labels, state.buttons) { onSetString("buttons", it) }
                     }

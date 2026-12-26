@@ -19,6 +19,7 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdatomic.h>
 #include <string.h>
 #include <time.h>
 #include <sys/stat.h>
@@ -1100,7 +1101,41 @@ static void hle_MpegRingbufferPut(void) {
     psp_ret((uint32_t)total);
 }
 
+/* The song's title card is on screen while the chart and the video load; on the PSP the UMD took a while, here it is one
+ * frame. The load is held at the video's creation until the card has been up for CARD_MS of real time (the vblank count
+ * stands still during the load, and a guest delay returns early). Same as emotionalsense-metro. */
+#define CARD_MS 2000
+#define CARD_SCENE_PLAY 3u
+uint32_t psp_scene_now(void);                /* host.c */
+int es_calib_active(void);                   /* calib.c */
+static _Atomic uint64_t g_card_from;         /* last time the host saw the game outside the song: the card goes up right after */
+
+static uint64_t card_now_us(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
+}
+
+void djmax_card_tick(void) {
+    if (psp_scene_now() != CARD_SCENE_PLAY) g_card_from = card_now_us();
+}
+
+static void card_hold(void) {
+    static int ms = -1;
+    if (ms < 0) {
+        const char *e = getenv("EMOTIONALSENSE_CARD_MS");   /* 0 for the scripted routes */
+        ms = e ? atoi(e) : CARD_MS;
+        if (ms < 0) ms = 0;
+    }
+    if (psp_scene_now() != CARD_SCENE_PLAY || es_calib_active()) return;
+    const uint64_t up = card_now_us() - g_card_from, want = (uint64_t)ms * 1000u;
+    if (up >= want) return;
+    psp_log("title card: held %llu ms more\n", (unsigned long long)((want - up) / 1000u));
+    psp_threadman_sleep_real(want - up);
+}
+
 static void hle_MpegCreate(void) {
+    card_hold();
     uint32_t mpeg = psp_arg(0);
     uint32_t data = psp_arg(1);
     if (mpeg) psp_write32(mpeg, data ? data : mpeg);
@@ -1403,6 +1438,7 @@ static void hle_MpegAvcCsc(void) {
         pthread_mutex_unlock(&g_avc_m);
         psp_threadman_host_work_end(tok);
         psp_mem_note_write(dest, stride * (uint32_t)h * 4u);
+        psp_render_video_frame(dest);       /* the renderer upscales this texture (psp_render_video_fsr) */
     }
     if (av_trace()) {
         static int c;

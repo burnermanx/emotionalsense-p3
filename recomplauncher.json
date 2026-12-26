@@ -113,7 +113,8 @@
         { "label": "PlayStation", "set": { "button_style": "\"playstation\"" } },
         { "label": "Xbox", "set": { "button_style": "\"xbox\"" } },
         { "label": "Steam Deck", "set": { "button_style": "\"steamdeck\"" } },
-        { "label": "Switch", "set": { "button_style": "\"switch\"" } }
+        { "label": "Switch", "set": { "button_style": "\"switch\"" } },
+        { "label": "Keyboard", "set": { "button_style": "\"keyboard\"" } }
       ],
       "defaults": { "button_style": "\"auto\"" }
     },
@@ -128,45 +129,41 @@
     },
     {
       "id": "keys", "label": "Keyboard", "group": "Controls",
-      "help": "The keyboard key of each PSP button. 4B plays with Left, Up, Triangle and Circle. Esc, F9, F11, F12 and the mouse cannot be used.",
+      "help": "The keys that play the songs. Menus always use the arrows, Enter, Esc, Shift, Tab, Ctrl and Backspace. Esc, F9, F11, F12 and the mouse cannot be used.",
       "bindings": {
         "max": 1,
         "actions": [
-          { "label": "Up", "key": "key_up" },
-          { "label": "Down", "key": "key_down" },
-          { "label": "Left", "key": "key_left" },
-          { "label": "Right", "key": "key_right" },
-          { "label": "Cross", "key": "key_cross" },
-          { "label": "Circle", "key": "key_circle" },
-          { "label": "Square", "key": "key_square" },
-          { "label": "Triangle", "key": "key_triangle" },
-          { "label": "L", "key": "key_l" },
-          { "label": "R", "key": "key_r" },
-          { "label": "START", "key": "key_start" },
-          { "label": "SELECT", "key": "key_select" },
-          { "label": "Stick left", "key": "key_stick_left" },
-          { "label": "Stick right", "key": "key_stick_right" },
-          { "label": "Trigger L", "key": "key_trigger_left" },
-          { "label": "Trigger R", "key": "key_trigger_right" }
+          { "label": "Track 1", "key": "kb_left" },
+          { "label": "Track 2", "key": "kb_up" },
+          { "label": "Track 3", "key": "kb_right" },
+          { "label": "Track 4", "key": "kb_square" },
+          { "label": "Track 5", "key": "kb_triangle" },
+          { "label": "Track 6", "key": "kb_circle" },
+          { "label": "Fever", "key": "kb_cross" },
+          { "label": "Speed Down", "key": "kb_l" },
+          { "label": "Speed Up", "key": "kb_r" },
+          { "label": "Pause", "key": "kb_start" },
+          { "label": "L Side Track", "key": "kb_stick_left" },
+          { "label": "R Side Track", "key": "kb_stick_right" },
+          { "label": "L Side Track (LT)", "key": "kb_trigger_left" },
+          { "label": "R Side Track (RT)", "key": "kb_trigger_right" }
         ]
       },
       "defaults": {
-        "key_up": "Up",
-        "key_down": "Down",
-        "key_left": "Left",
-        "key_right": "Right",
-        "key_cross": "Z",
-        "key_circle": "X",
-        "key_square": "A",
-        "key_triangle": "S",
-        "key_l": "Q",
-        "key_r": "W",
-        "key_start": "Return",
-        "key_select": "Backspace",
-        "key_stick_left": "E",
-        "key_stick_right": "R",
-        "key_trigger_left": "",
-        "key_trigger_right": ""
+        "kb_up": "Up",
+        "kb_left": "Left",
+        "kb_right": "Right",
+        "kb_cross": "Z",
+        "kb_circle": "X",
+        "kb_square": "A",
+        "kb_triangle": "S",
+        "kb_l": "Q",
+        "kb_r": "W",
+        "kb_start": "Return",
+        "kb_stick_left": "Left Shift",
+        "kb_stick_right": "Right Shift",
+        "kb_trigger_left": "",
+        "kb_trigger_right": ""
       }
     },
     {
@@ -321,7 +318,7 @@
     },
     {
       "id": "high_fps", "label": "High frame rate", "group": "Video",
-      "help": "Draws extra frames between the game's own 60 per second so notes and menus move smoothly on a 75 to 240 Hz screen. Timing and score do not change. Needs Vulkan. Automatic turns it on for a fixed refresh screen above 62 Hz and leaves it off on a 60 Hz or VRR screen. On Windows, Automatic leaves it off for now.",
+      "help": "Draws extra frames between the game's own 60 per second so notes and menus move smoothly on a 75 to 240 Hz screen; on a 60 Hz one each frame shows the notes where they are at that moment. Timing and score do not change. Needs Vulkan. Automatic turns it on, except on a 60 Hz VRR screen.",
       "choices": [
         { "label": "Automatic", "set": { "high_fps": "\"auto\"" } },
         { "label": "Off", "set": { "high_fps": "\"off\"" } },
@@ -405,6 +402,15 @@
         { "label": "120 Hz", "set": { "refresh": "\"120\"" } }
       ],
       "defaults": { "refresh": "\"native\"" }
+    },
+    {
+      "id": "video_upscale", "label": "Video upscaling", "group": "Video",
+      "help": "Upscales the background video with AMD FSR 1.0 and sharpening. Needs Vulkan and an internal resolution of 2x or more.",
+      "choices": [
+        { "label": "On", "set": { "video_upscale": "\"on\"" } },
+        { "label": "Off", "set": { "video_upscale": "\"off\"" } }
+      ],
+      "defaults": { "video_upscale": "\"on\"" }
     },
     {
       "id": "bga_smooth", "label": "Background video smoothing", "group": "Video",

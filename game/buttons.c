@@ -21,8 +21,11 @@
 
 #include "button_style.h"
 
-int djmax_playing(void);                 /* guest_patches.c */
 int djmax_swap_now(void);                /* hle_djmax.c */
+int djmax_playing(void);                 /* guest_patches.c */
+int djmax_song_paused(void);
+int es_calib_active(void);                /* calib.c */
+int es_calib_tapping(void);
 int djmax_confirm_cross(void);
 void djmax_install_glyph_rules(void);
 
@@ -48,6 +51,12 @@ static int g_cur_id = -1;
 /* What the prompt of symbol `sym` shows: the confirm swap, then the player's controller map (a face action on a button that
  * is not a face one keeps its own symbol: the prompts can only draw the four). */
 static bs_look look_for(int style, int swap, int sym) {
+    if (style == BS_KEYBOARD) {          /* the menu keys are fixed: the prompt's action names them, no swap and no controller map */
+        const int confirm_sym = ES_NATIVE_CONFIRM_CROSS ? 0 : 1;
+        bs_look r = { 0, "xost"[sym & 3], 0, "" };
+        snprintf(r.key, sizeof r.key, "%s", sym == 2 ? "CTL" : sym == 3 ? "TAB" : sym == confirm_sym ? "ENT" : "ESC");
+        return r;
+    }
     if (swap && sym < 2) sym = 1 - sym;
     const int f = psp_window_pad_face(sym);
     return bs_resolve(style, 0, f < 0 ? sym : f);
@@ -60,7 +69,8 @@ int djmax_button_effective_style(void) {
     case 2: g_auto_style = BS_PLAYSTATION; break;
     case 3: g_auto_style = BS_SWITCH; break;
     case 4: g_auto_style = BS_STEAMDECK; break;
-    default: break;                          /* keyboard / no pad: keep the current one */
+    case PSP_PAD_KIND_KEYBOARD: g_auto_style = BS_KEYBOARD; break;
+    default: break;                          /* nothing pressed yet: keep the current one */
     }
     return g_auto_style;
 }
@@ -78,6 +88,12 @@ bs_look djmax_button_for_action(int confirm) {
 void djmax_buttons_tick(void) {
     const int style = djmax_button_effective_style();
     const int swap = djmax_swap_now();
+    /* in a menu the keyboard's keys are fixed (psp_window_set_menu_keys); in a song the player's map applies */
+    /* Enter is START too, except in the pause, where they differ (START resumes). In a calibration Space taps, so Enter is
+     * free to be its START (finish). */
+    const int calib = es_calib_active();
+    const int extra = calib ? 0x0008 | PSP_MENU_CALIBRATING : djmax_song_paused() ? 0 : 0x0008;
+    psp_window_set_menu_keys(djmax_playing() && !es_calib_tapping() ? 0 : (djmax_confirm_cross() ? 0x4000 : 0x2000) | extra);
     /* never 0: even PlayStation rewrites the shoulder pills ("L1" / "R1") */
     int id = style * 2 + swap + 1;
     for (int i = 0; i < 4; i++) id += (psp_window_pad_face(i) + 1) << (8 + 3 * i);
@@ -90,6 +106,7 @@ void djmax_buttons_tick(void) {
         m.look[sym].letter = l.letter;
         m.look[sym].shows = l.shows;
         m.look[sym].rgb = l.rgb;
+        memcpy(m.look[sym].label, l.key, sizeof l.key);
     }
     for (int w = 0; w < 4; w++) {                  /* the pills: START, SELECT, L, R (look 4..7) */
         bs_pill p = bs_pill_look(style, w);

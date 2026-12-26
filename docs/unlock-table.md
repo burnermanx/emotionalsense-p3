@@ -281,7 +281,7 @@ selectable. Whoever wants only songs and modes can use
 ## The result screen's "new content" notices
 
 After a song the result scene (scene 4) walks a state machine on an object whose byte `+40` is the state
-(`0x410C4`, jump table at `0xBDAD8`; the level-up window, the three item boxes `+42/+44/+46`, the reveal at state 3/`0x4134C`).
+(`0x410C4`; the level-up window, the three item boxes `+42/+44/+46`, the reveal at state 3/`0x4134C`).
 The notices are message windows opened through `0x163C(manager, message id, 1, 0, name pointer)`:
 
 | Call site (return address) | Message id | What it announces | How the game decides |
@@ -302,7 +302,13 @@ reveal, "new character" (id `0xC`), special mission (`0x12`); at level 1 -> 2 al
 Fix (`__wrap_psp_func_0000163C` in `game/guest_patches.c`, scene 4 only): with the unlock on, the windows at `0x413FC`, `0x4142C`
 (modes) and `0x430DC`, `0x430FC` (the first-play pattern notice, round 36d: a chart is not "new" when the unlock had it) are not opened; with the unlock *and* the item unlock on, those at `0x413A8`, `0x4321C` and `0x4326C` are not
 opened either. The state machine goes on by itself (it waits for the window's busy flag, and a window never opened is not
-busy), so no extra press is needed. The level-up window and the box reveal are not at these call sites and stay. The special
+busy), so no extra press is needed.
+
+With the unlock and the item unlock on, the whole level up dialog (window, the choice between three items, the reveal) is
+also skipped: there is nothing to win, and the game kept giving "Player Male". `0x40914(dialog, on)` is its only switch (the
+byte `+9`); the machine at `0x410C4` returns at once while it is off, and the result screen goes on as with no level up. The
+wrap `ES_FN_LEVELUP_SHOW` turns "on" into "off" (the address of each edition is the one with these three instructions and
+four callers). Level, experience and save are not written by the dialog. The special
 mission is not part of the unlock (missions are not touched by it), so its notice stays -- and it needs no skip: it is raised only for a mission this very song unlocked, so with all 30
 missions already unlocked (word `0x134A30` XOR key = `0x3FFFFFFF`, poked on a copy) no window is opened at all, while with a
 locked mission it is `shown` (`check_first_play_notice`). The save is written as before:

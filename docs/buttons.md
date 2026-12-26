@@ -4,7 +4,7 @@ Two options that are about the controller, not about the game's rules.
 
 ## Button symbols: `button_style` (`EMOTIONALSENSE_BUTTONS`, `--buttons`)
 
-`auto` (default) | `playstation` | `xbox` | `steamdeck` | `switch`.
+`auto` (default) | `playstation` | `xbox` | `steamdeck` | `switch` | `keyboard`.
 
 | Style | cross (bottom) | circle (right) | square (left) | triangle (top) | letters |
 |---|---|---|---|---|---|
@@ -143,15 +143,15 @@ letters are turned by `rot` from the direction of their stored text, so their or
 
 * With `stick`, **only while such a song is being played**, LT = stick X 0 (left), RT = X 255 (right), both = centre; a physical stick outside its dead zone
   wins; LB / RB are L / R always. In menus, 4T and 6T LT / RT are L / R as before. With `lr` LT / RT are L / R everywhere (the 0.1 behaviour).
-* The keyboard, always: **E** = stick left, **R** = stick right, both = centre (Q / W stay L / R).
+* The keyboard, always: **Left Shift** = stick left, **Right Shift** = stick right while held, both or none = centre (E / R up to 0.5.0; Q / W stay L / R).
 * The game keeps the current style in the options struct (`0x130E58`) at **`0x130E5D`**: 0 4T, 1 6T, 2 3.2T, 3 4.2T, 4 6.2T. Proof: RAM of five songs, one per style (CLASSIC 4T and 6T, EASY 3.2T,
   NORMAL 4.2T, HARD 6.2T), diffed over `0x130000..0x138000`: that byte is 0, 1, 2, 3, 4 (the only byte of the struct that differs this way); polled in the FreeStyle list it goes 0 -> 1 -> 2
   with SELECT (4T -> 6T -> 3.2T) and in the PLAY MODE SELECT routes it is 3 (4.2T) and 4 (6.2T) before the song starts and while it plays.
 * The psprecomp layer has no DJMAX knowledge: `psp_ctrl_set_ex(buttons, ax, ay, triggers, stick_moved)` delivers the triggers apart and
   `psp_ctrl_set_trigger_hook(fn)` asks the host "triggers as the stick now?" on every sceCtrl read (`triggers_as_stick_now` in `game/buttons.c`: the option,
-  `djmax_playing()` and the style byte in 2..4), in both the SDL and the XInput paths. The E / R keys are handled in the window layer.
-* Tests (`scripts/check_scripts.sh`; test script masks `0x10000` LT, `0x20000` RT, `0x40000` E, `0x80000` R): in 4.2T with LT / RT hammered and no lane button the
-  judge's weight sum (judge `+0x814`) is 206 with `stick` and 6 with `lr` (where the 180 speed steps show LT / RT being L / R); the E / R keys reach 106 and 206; in 4T LT is L whatever the option says (15 speed steps).
+  `djmax_playing()` and the style byte in 2..4), in both the SDL and the XInput paths. The two keys are handled in the window layer.
+* Tests (`scripts/check_scripts.sh`; test script masks `0x10000` LT, `0x20000` RT, `0x40000` stick left, `0x80000` stick right): in 4.2T with LT / RT hammered and no lane button the
+  judge's weight sum (judge `+0x814`) is 206 with `stick` and 6 with `lr` (where the 180 speed steps show LT / RT being L / R); the stick keys reach 106 and 206; in 4T LT is L whatever the option says (15 speed steps).
 
 
 ## Keyboard map (round 53) and controller map (0.5.1)
@@ -173,13 +173,17 @@ One key per action; the default is the one the game always had.
 |---|---|---|---|
 | `up` `down` `left` `right` | arrows | `l` / `r` | Q / W |
 | `cross` / `circle` | Z / X | `start` / `select` | Enter / Backspace |
-| `square` / `triangle` | A / S | `stick_left` / `stick_right` | E / R (the .2T side notes) |
+| `square` / `triangle` | A / S | `stick_left` / `stick_right` | Left Shift / Right Shift (the .2T side notes) |
 | `trigger_left` / `trigger_right` | none (LT / RT: the same as the pad's, used by the `triggers_2t` option) | | |
 
 * **Text:** `cross=z,circle=x`: only what differs from the default (the host starts from the default and applies each pair; a refused pair is
   counted in the log, the rest stands). Names are SDL's key names for the player's layout (`SDL_GetKeyName`: the character, so `z` is wherever the
   player's Z is, even on AZERTY; `Return`, `Left`, `Left Shift`, `Keypad 5`, `PageUp`...). Letters are lower case. `none` unbinds a trigger.
   A comma cannot be a key (it separates the pairs); the rest of the keys are fine.
+* **`keymap_v`:** `"2"` in the files 0.5.1 writes. 0.5.0 stored its defaults (`key_stick_left` E, `key_stick_right` R) in every file, so in a file
+  without `keymap_v` that has `key_up`, those two values are read as "default", unless `keymap` names the action (`es_inputmap_load`, `from_file`, `LauncherActivity.kt`).
+* **Windows:** five Shift presses, or Right Shift held, open the Sticky / Filter Keys prompts; the shortcuts are off while the game has the focus and
+  come back when it loses it or closes (`shift_shortcuts`, psprecomp `window.c`).
 * **Reserved:** Escape, F9, F11 and F12 are refused; Alt+Enter stays the full screen toggle (with START on Enter, Alt held does not press START).
 * **A key another action holds swaps places** with the action being changed (so nothing is left unbound by accident). Only the triggers may have no key.
 * **Where to set it:** PC launcher, Options > Controls > Keyboard (a list of the 16 actions; Enter, then the new key; Esc cancels; "Restore default keys");

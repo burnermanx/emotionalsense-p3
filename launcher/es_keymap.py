@@ -1,21 +1,42 @@
 """Keyboard and controller maps: the key and the controller button of each PSP action.
 
-launcher.json keeps one string per action ("key_cross": "Z", "pad_cross": "A"), which RecompLauncher and the game's own
+launcher.json keeps one string per action ("kb_cross": "Z", "pad_cross": "A"), which RecompLauncher and the game's own
 lists write too. In memory the launcher (and --keymap) uses the text "cross=z,circle=x": only what differs from the default, key names as SDL names them for the player's layout
 (`SDL_GetKeyName`: "z", "Return", "Left", "Left Shift"), the same rules as psprecomp/src/window.c. Escape, F9, F11 and
 F12 are reserved; a key another action holds swaps places; only the triggers may have no key."""
 import json
+import sys
 from typing import Dict, Optional, Tuple
 
 ACTIONS = ("up", "down", "left", "right", "cross", "circle", "square", "triangle", "l", "r",
            "start", "select", "stick_left", "stick_right", "trigger_left", "trigger_right")
 DEFAULTS = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "cross": "z", "circle": "x",
             "square": "a", "triangle": "s", "l": "q", "r": "w", "start": "Return", "select": "Backspace",
-            "stick_left": "e", "stick_right": "r", "trigger_left": "none", "trigger_right": "none"}
+            "stick_left": "Left Shift", "stick_right": "Right Shift", "trigger_left": "none", "trigger_right": "none"}
 LABELS = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "cross": "Cross", "circle": "Circle",
           "square": "Square", "triangle": "Triangle", "l": "L", "r": "R", "start": "START", "select": "SELECT",
-          "stick_left": "Stick left", "stick_right": "Stick right", "trigger_left": "Trigger L (LT)",
+          "stick_left": "Left turntable", "stick_right": "Right turntable", "trigger_left": "Trigger L (LT)",
           "trigger_right": "Trigger R (RT)"}
+# The keyboard lists' rows: Track 1 to 6 as DJMAX RESPECT numbers them, then the rest. Down and SELECT do nothing in a song.
+SHOWN = ("left", "up", "right", "square", "triangle", "circle", "cross", "l", "r", "start",
+         "stick_left", "stick_right", "trigger_left", "trigger_right")
+# the diagram over the keyboard list: (action, caption, x centre, row, half width), Track 1 to 6 left to right
+BOXES = (("stick_left", "Side L", 96, 0, 56), ("left", "1", 232, 0, 44), ("up", "2", 326, 0, 44), ("right", "3", 420, 0, 44),
+         ("square", "4", 516, 0, 44), ("triangle", "5", 610, 0, 44), ("circle", "6", 704, 0, 44), ("stick_right", "Side R", 836, 0, 56),
+         ("l", "Speed -", 232, 1, 66), ("r", "Speed +", 376, 1, 66), ("cross", "Fever", 560, 1, 66), ("start", "Pause", 704, 1, 66))
+
+
+def box_name(key: str) -> str:
+    """A key's name, short enough for a box of the diagram."""
+    if key == "none":
+        return "-"
+    for long, short in (("Left ", "L "), ("Right ", "R "), ("Keypad ", "KP "), ("Return", "Enter"), ("Backspace", "Bksp")):
+        if key.startswith(long):
+            key = short + key[len(long):]
+            break
+    return key.upper() if len(key) == 1 else key
+
+
 RESERVED = ("escape", "f9", "f11", "f12")
 PRESSED, OK, RESERVED_KEY, UNKNOWN = "pressed", "ok", "reserved", "unknown"
 
@@ -47,8 +68,17 @@ TK_TO_SDL.update({"F%d" % i: "F%d" % i for i in range(1, 13)})
 TK_TO_SDL.update({"KP_%d" % i: "Keypad %d" % i for i in range(10)})
 
 
-def from_tk(keysym: str, char: str = "") -> Optional[str]:
+# The number pad. NumLock off, X11 names the key by what it does; Windows names a digit like the top row's (only the code tells).
+TK_TO_SDL.update({"KP_" + n: "Keypad %s" % d for n, d in (("Insert", 0), ("End", 1), ("Down", 2), ("Next", 3), ("Left", 4), ("Begin", 5),
+                                                         ("Right", 6), ("Home", 7), ("Up", 8), ("Prior", 9), ("Delete", "."))})
+_WIN_PAD = {96 + i: "Keypad %d" % i for i in range(10)}
+_WIN_PAD.update({106: "Keypad *", 107: "Keypad +", 109: "Keypad -", 110: "Keypad .", 111: "Keypad /"})
+
+
+def from_tk(keysym: str, char: str = "", keycode: int = 0, windows: bool = sys.platform == "win32") -> Optional[str]:
     """The SDL name of the key Tk reports (event.keysym, event.char), None when it has none we know."""
+    if windows and keycode in _WIN_PAD:
+        return _WIN_PAD[keycode]
     if keysym in TK_TO_SDL:
         return TK_TO_SDL[keysym]
     if len(keysym) == 1:                        # letters and digits: the layout's own character
@@ -144,13 +174,14 @@ def pad_serialize(m: Dict[str, str]) -> str:
 
 
 def from_file(data: dict) -> Tuple[str, str]:
-    """launcher.json -> (keymap text, padmap text). "keymap" / "padmap" hold the last resolved maps; a "key_*" / "pad_*"
+    """launcher.json -> (keymap text, padmap text). "kbmap" / "padmap" hold the last resolved maps; a "kb_*" / "pad_*"
     entry counts only when it differs from them, because RecompLauncher writes just the action the player changed (the
-    button it takes must swap away from the action that held it). The "keymap" of 0.5.0 and older is the same text."""
-    base_k, base_p = parse(str(data.get("keymap", "") or "")), pad_parse(str(data.get("padmap", "") or ""))
+    button it takes must swap away from the action that held it). The names are new in 0.6.0, so a map saved before the menus had fixed keys
+    is not read: the keyboard starts over."""
+    base_k, base_p = parse(str(data.get("kbmap", "") or "")), pad_parse(str(data.get("padmap", "") or ""))
     keys, pad = dict(base_k), dict(base_p)
     for a in ACTIONS:
-        v = data.get("key_" + a)
+        v = data.get("kb_" + a)
         if isinstance(v, str) and canon(v or "none").lower() != base_k[a].lower():
             set_key(keys, a, v or "none")
     for a in PAD_ACTIONS:
@@ -164,10 +195,10 @@ def to_file(keymap: str, padmap: str) -> dict:
     """The entries to write: the resolved maps, and every action (a letter in upper case, as RecompLauncher writes it,
     no key as "")."""
     keys, pad = parse(keymap), pad_parse(padmap)
-    out = {"keymap": serialize(keys), "padmap": pad_serialize(pad)}
+    out = {"kbmap": serialize(keys), "padmap": pad_serialize(pad)}
     for a in ACTIONS:
         k = keys[a]
-        out["key_" + a] = "" if k == "none" else k.upper() if len(k) == 1 else k
+        out["kb_" + a] = "" if k == "none" else k.upper() if len(k) == 1 else k
     out.update({"pad_" + a: pad[a] for a in PAD_ACTIONS})
     return out
 
@@ -177,7 +208,7 @@ def sync_file(path) -> None:
     two actions on one key. Every other entry is kept."""
     try:
         data = json.loads(path.read_text())
-        if not any(k == "keymap" or k.startswith(("key_", "pad_")) for k in data):
+        if not any(k == "kbmap" or k.startswith(("kb_", "pad_")) for k in data):
             return
         new = dict(data, **to_file(*from_file(data)))
         if new != data:

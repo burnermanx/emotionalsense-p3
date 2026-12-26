@@ -5,11 +5,11 @@
 
 #include <stdint.h>
 
-enum { BS_AUTO = 0, BS_PLAYSTATION, BS_XBOX, BS_STEAMDECK, BS_SWITCH };
+enum { BS_AUTO = 0, BS_PLAYSTATION, BS_XBOX, BS_STEAMDECK, BS_SWITCH, BS_KEYBOARD };
 
 /* Symbols as the game draws them (and as the PSP names the physical positions):
  * 0 cross (bottom), 1 circle (right), 2 square (left), 3 triangle (top). */
-typedef struct { char letter; char shows; uint32_t rgb; } bs_look;
+typedef struct { char letter; char shows; uint32_t rgb; char key[4]; } bs_look;   /* key: a keyboard key's name */
 
 /* What a prompt that the game draws as symbol `sym` must show.
  *   swap  the confirm-with-cross swap is active right now (a menu, not a song): the game's circle
@@ -18,7 +18,7 @@ typedef struct { char letter; char shows; uint32_t rgb; } bs_look;
  *   letter 0 = keep the symbol shown in `shows` ('x' 'o' 's' 't'); else 'A' 'B' 'x' (the letter X) 'Y'. */
 static inline bs_look bs_resolve(int style, int swap, int sym) {
     static const char SYM[4] = { 'x', 'o', 's', 't' };
-    bs_look r = { 0, 0, 0 };
+    bs_look r = { 0, 0, 0, "" };
     int phys = sym;
     if (swap && sym < 2) phys = 1 - sym;                       /* circle <-> cross */
     if (style == BS_PLAYSTATION || style < BS_PLAYSTATION || style > BS_SWITCH) {
@@ -51,12 +51,14 @@ static inline bs_pill bs_pill_look(int style, int which) {
     static const char *const SD[4] = { "M", "V", "L1", "R1" };
     static const char *const SW[4] = { "+", "-", "L", "R" };
     static const char *const PS[4] = { "", "", "L1", "R1" };
+    static const char *const KB[4] = { "", "<", "^L", "^R" };      /* Backspace and the Shifts: the renderer draws the arrows */
     const char *t;
     if (which < 0 || which > 3) return r;
     switch (style) {
     case BS_XBOX: t = XB[which]; break;
     case BS_STEAMDECK: t = SD[which]; break;
     case BS_SWITCH: t = SW[which]; break;
+    case BS_KEYBOARD: t = KB[which]; break;
     default: t = PS[which]; break;              /* playstation and auto */
     }
     for (int i = 0; t[i] && i < 3; i++) r.label[i] = t[i];

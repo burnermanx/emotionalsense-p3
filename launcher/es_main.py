@@ -33,12 +33,13 @@ CONFIG_DEFAULTS = {
     "present_filter": "sharp",  # final picture filter: sharp, nearest, linear
     "tex_upscale": "off",     # real-time upscale of textures the pack has no file for: off, lanczos
     "aa": "off",              # anti-aliasing: off, ssaa2, ssaa4
-    "high_fps": "auto",       # frames between the guest's 59.94 Hz ones, at the screen rate: auto (on for a fixed refresh screen above 62 Hz), off, on
+    "high_fps": "auto",       # frames between the guest's 59.94 Hz ones, at the screen rate: auto (on for a fixed refresh screen), off, on
     "high_fps_effects": "on", # with high_fps: the HUD effects (judgment, combo) drawn between two frames, one frame late: on, off
     "audio_offset": 0,        # ms, -200..500: positive delays notes and judgment against the music (docs/av-offset.md)
     "video_offset": 0,        # ms, -200..200: positive draws the notes earlier
     "audio_output": "stereo",  # stereo, or mono: (L+R)/2 on both channels, for devices with one speaker
     "audio_buf": "auto",      # audio buffer: auto (the game's choice), low, normal, high or ms (docs/audio.md)
+    "high_fps_migrated": True,  # absent before 0.6.0: an "off" of high_fps goes back to the default once
     "vrr": "auto",            # variable refresh rate (FreeSync, G-Sync): auto (detected where the system says), on, off
     "unlock": True,
     "unlock_items": True,
@@ -53,11 +54,12 @@ CONFIG_DEFAULTS = {
     "fever": "respect",       # Fever mode: respect (automatic, lane speed kept) or original (PSP)
     "score": "respect",       # scoring display: respect (0..1,000,000 from the judgment %) or original (PSP)
     "speed": "respect",       # speed system: respect (Auto Velocity, steps of 0.1, 1.0x-7.0x) or original (PSP, 0.5x-7.0x)
-    "button_style": "auto",   # button symbols: auto (follows the controller), playstation, xbox, steamdeck, switch
+    "button_style": "auto",   # button symbols: auto (follows the controller), playstation, xbox, steamdeck, switch, keyboard
     "triggers_2t": "stick",   # LT/RT in 3.2T, 4.2T and 6.2T songs: stick (the side notes) or lr (L/R, the speed)
     "keymap": "",             # keyboard keys that differ from the default, "cross=z,circle=x" (es_keymap; "" = the default)
     "padmap": "",             # the same for the controller ("cross=B,..."); the game reads both from launcher.json
     "start_mode": "last",     # start in: last (remembered by the game), window, fullscreen (borderless)
+    "video_upscale": "on",    # the background video upscaled (FSR 1.0 + sharpening) at internal scale 2 and up: on, off
     "bga_smooth": "0",        # background video: 0 (as the game draws it) or blend
     "edition": "auto",        # the edition played last (kr100, kr102, jp, us100, us101, us200); auto = KR 1.00 (round 51)
     "app_update_check": "on", # look for a new version of this program (at most once a day): on or off (es_appupdate)
@@ -73,7 +75,7 @@ REFRESH_VALUES = ("native", "auto", "60", "120")
 FEVER_VALUES = ("respect", "original")
 SCORE_VALUES = ("respect", "original")
 SPEED_VALUES = ("respect", "original")
-BUTTON_STYLE_VALUES = ("auto", "playstation", "xbox", "steamdeck", "switch")
+BUTTON_STYLE_VALUES = ("auto", "playstation", "xbox", "steamdeck", "switch", "keyboard")
 TRIGGERS_2T_VALUES = ("stick", "lr")
 APP_UPDATE_VALUES = ("on", "off")
 START_MODE_VALUES = ("last", "window", "fullscreen")
@@ -117,6 +119,13 @@ def load_config(data: Path) -> dict:
     cfg = dict(CONFIG_DEFAULTS)
     try:
         stored = json.loads((data / "launcher.json").read_text())
+        if "high_fps_migrated" not in stored:       # 0.6.0: once, so that updating shows the smoother notes
+            stored.update({"high_fps": "auto"} if stored.get("high_fps") == "off" else {})
+            stored["high_fps_migrated"] = True
+            try:                                    # written back: the game's own dialog reads this file
+                (data / "launcher.json").write_text(json.dumps(stored, indent=1))
+            except OSError:
+                pass
         cfg.update({k: v for k, v in stored.items() if k in CONFIG_DEFAULTS})
         cfg["keymap"], cfg["padmap"] = es_keymap.from_file(stored)
     except (OSError, ValueError, AttributeError):
@@ -410,6 +419,7 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
         env["EMOTIONALSENSE_FULLSCREEN"] = "1"
     # The game's own prompts (exit confirmation) follow the launcher language.
     env["EMOTIONALSENSE_LANG"] = es_i18n.language()
+    env["EMOTIONALSENSE_VIDEO_FSR"] = "0" if str(cfg.get("video_upscale", "on")) == "off" else "1"
     env["EMOTIONALSENSE_BGA_SMOOTH"] = "blend" if str(cfg.get("bga_smooth", "0")) == "blend" else "0"
     env["EMOTIONALSENSE_UNLOCK"] = "1" if cfg.get("unlock", True) else "0"
     env["EMOTIONALSENSE_UNLOCK_ITEMS"] = "1" if cfg.get("unlock_items", True) else "0"

@@ -3,6 +3,7 @@
  * offset, and the audio one for the bar lines, shift what the draw of the notes reads, only while it draws. */
 #include "edition.h"
 #include "av_offset.h"
+#include "lane.h"
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/log.h>
@@ -128,7 +129,7 @@ void ES_WRAP(ES_FN_SCORE_DRAW)(void)
 {
     const uint32_t obj = psp_cpu.r[PSP_REG_A0];
     const double dur = g_video_ms || g_audio_ms ? as_double(read64(obj + ES_SCORE_OFF_TICK_MS)) : 0.0;
-    if (!(dur > 0.001 && dur < 1000.0)) { ES_REAL(ES_FN_SCORE_DRAW)(); return; }
+    if (!(dur > 0.001 && dur < 1000.0)) { es_lane_begin(obj); ES_REAL(ES_FN_SCORE_DRAW)(); es_lane_end(); return; }
     /* the elapsed (fractional) ticks place the notes on the lane, the tick decides which of them are in sight */
     const uint32_t tick = psp_read32(obj + ES_SCORE_OFF_TICK);
     const uint64_t elapsed = read64(obj + ES_SCORE_OFF_ELAPSED);
@@ -147,7 +148,9 @@ void ES_WRAP(ES_FN_SCORE_DRAW)(void)
         memcpy(&bits, &l, sizeof bits);
         write64(lane + ES_LANE_OFF_ELAPSED, bits);
     }
+    es_lane_begin(obj);
     ES_REAL(ES_FN_SCORE_DRAW)();
+    es_lane_end();
     if (has_lane) write64(lane + ES_LANE_OFF_ELAPSED, lane_elapsed);
     psp_write32(obj + ES_SCORE_OFF_TICK, tick);
     write64(obj + ES_SCORE_OFF_ELAPSED, elapsed);

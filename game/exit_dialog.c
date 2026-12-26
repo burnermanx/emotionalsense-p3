@@ -17,6 +17,7 @@
  * no buttons at all. */
 
 #include "edition.h"
+#include <psprecomp/render.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/window.h>
@@ -31,8 +32,11 @@
 #include "calib.h"
 #include <SDL_stdinc.h>
 #include "exit_text.h"
+#include "lane.h"
 #include "opt_json.h"
 #include "opt_text.h"
+#include "button_style.h"
+bs_look djmax_button_for_action(int confirm);   /* buttons.c */
 #include "speed_glyphs.h"
 #include "version.h"
 #include "psprecomp/log.h"
@@ -303,7 +307,11 @@ static void open_options(void) {
 /* The keyboard map (round 53) and the controller map: two rows, "Keyboard" and "Controller", each opening a list of actions and
  * "Restore default". OK on an action waits for a key or a button (the window hands it over, nothing reaches the game). */
 #define KB_ACTIONS 16
-#define LIST_ACTIONS (g_kb == 2 ? PSP_PAD_ACTIONS : KB_ACTIONS)
+/* the keyboard list's rows: Track 1 to 6 as DJMAX RESPECT numbers them, then the rest (es_keymap.SHOWN; no Down, no SELECT) */
+static const int k_kb_order[] = { 2, 0, 3, 6, 7, 5, 4, 8, 9, 10, 12, 13, 14, 15 };
+#define KB_SHOWN ((int)(sizeof k_kb_order / sizeof k_kb_order[0]))
+#define ROW_ACTION(r) (g_kb == 2 ? (r) : k_kb_order[r])
+#define LIST_ACTIONS (g_kb == 2 ? PSP_PAD_ACTIONS : KB_SHOWN)
 #define KB_ROWS (LIST_ACTIONS + 1)
 static int g_kb, g_kb_row, g_kb_top;     /* the list open; its selected row; its first visible row */
 static int g_kb_cap;                     /* waiting for a key or a button */
@@ -312,17 +320,21 @@ static int g_kb_wait;                    /* a capture just ended: ignore the pad
 
 static int opt_rows(void) { return g_nvis + 2 * g_launcher_row; }   /* "Restart the game" and "Open the launcher" end every tab */
 
-/* launcher.json keeps one key per action ("key_cross": "Z", "pad_cross": "A"), the names RecompLauncher writes too. */
-/* "keymap" / "padmap" hold the last resolved maps; a "key_*" / "pad_*" entry counts only when it differs from them, because
+/* launcher.json keeps one key per action ("kb_cross": "Z", "pad_cross": "A"), the names RecompLauncher writes too. */
+/* "kbmap" / "padmap" hold the last resolved maps; a "kb_*" / "pad_*" entry counts only when it differs from them, because
  * RecompLauncher writes just the action the player changed (es_keymap.from_file is the same rule). */
 void es_inputmap_load(const char *root, int keys) {
     static char spec[1100], base[KB_ACTIONS][64];
     char k[40], v[64];
+    psp_window_set_default_key("stick_left", "Left Shift");      /* the turntable: held = that side's lane, released = the main lane */
+    psp_window_set_default_key("stick_right", "Right Shift");
+    psp_window_keymap_reset();
     if (keys) {
-        psp_window_set_keymap(es_json_get(root, "keymap", spec, sizeof spec) ? spec : "");
+        if (!es_json_get(root, "kbmap", spec, sizeof spec)) spec[0] = 0;
+        psp_window_set_keymap(spec);
         for (int i = 0; i < KB_ACTIONS; i++) psp_window_key_name(psp_window_action_name(i), base[i], sizeof base[i]);
         for (int i = 0; i < KB_ACTIONS; i++) {
-            snprintf(k, sizeof k, "key_%s", psp_window_action_name(i));
+            snprintf(k, sizeof k, "kb_%s", psp_window_action_name(i));
             if (es_json_get(root, k, v, sizeof v) && SDL_strcasecmp(*v ? v : "none", base[i]) &&
                 psp_window_set_key(psp_window_action_name(i), v) != 0)
                 psp_log("emotionalsense: %s = '%s' refused\n", k, v);
@@ -356,9 +368,9 @@ static int map_write(const char *prefix, const char *action, const char *value) 
 static void kb_save(void) {              /* the map is applied already; launcher.json keeps it for the next start and for the launchers */
     char spec[1100], nm[64];
     if (psp_window_get_keymap(spec, sizeof spec) != 0 || !g_root[0]) return;
-    int w = es_json_set(g_root, "keymap", spec);
+    int w = es_json_set(g_root, "kbmap", spec);
     for (int i = 0; i < KB_ACTIONS; i++)
-        if (psp_window_key_name(psp_window_action_name(i), nm, sizeof nm) == 0) w |= map_write("key", psp_window_action_name(i), nm);
+        if (psp_window_key_name(psp_window_action_name(i), nm, sizeof nm) == 0) w |= map_write("kb", psp_window_action_name(i), nm);
     psp_log("options: keymap = '%s' (%s)\n", spec, w == 0 ? "saved" : "not saved");
 }
 
@@ -385,8 +397,8 @@ static void kb_apply(const char *name) {
         pad_save();
         return;
     }
-    if (g_kb_row >= KB_ACTIONS) { psp_window_keymap_reset(); kb_save(); return; }
-    if (psp_window_set_key(psp_window_action_name(g_kb_row), name) == 0) kb_save();
+    if (g_kb_row >= KB_SHOWN) { psp_window_keymap_reset(); kb_save(); return; }
+    if (psp_window_set_key(psp_window_action_name(k_kb_order[g_kb_row]), name) == 0) kb_save();
     else g_kb_msg = 150;
 }
 
@@ -406,7 +418,10 @@ static void opt_set(int o, int i) {
         return;
     }
     if (g_root[0]) w = d->kind == ES_OPT_K_BOOL ? es_json_set_raw(g_root, d->key, d->val[i]) : es_json_set(g_root, d->key, d->val[i]);
+    /* a choice made here is the player's: without the mark the launcher would undo an "off" once */
+    if (g_root[0] && !strcmp(d->key, "high_fps")) es_json_set_raw(g_root, "high_fps_migrated", "true");
     if (d->live == 1 && !strcmp(d->key, "button_style")) djmax_button_style = i;      /* index = BS_* */
+    if (d->live == 1 && !strcmp(d->key, "video_upscale")) psp_render_video_fsr = !i;  /* the first value is "on" */
     if (d->kind == ES_OPT_K_LANG) g_lang = i == 0 ? pick_lang_from(0) : i - 1;         /* "auto" is the system's; the others are in LANGS order */
     psp_log("options: %s = %s (%s, %s)\n", d->key, d->val[i], d->live == 1 ? "live" : d->live == 2 ? "launcher only" : "after a restart",
             w == 0 ? "saved" : "not saved");
@@ -514,7 +529,7 @@ void es_exit_touch(float x, float y) {
         return;
     }
     if (atomic_load(&g_opt_open)) {
-        const float pw = 452.0f, ph = 218.0f, left = 240.0f - pw * 0.5f, top = 136.0f - ph * 0.5f;
+        const float pw = 452.0f, ph = g_kb == 1 ? 262.0f : 218.0f, left = 240.0f - pw * 0.5f, top = 136.0f - ph * 0.5f;
         if (x < left || x > left + pw || y < top || y > top + ph) return;
         if (!g_kb && y < top + 28.0f) {                          /* the tab bar */
             if (g_ntabs > 1 && x < left + 28.0f) synth(PAD_LT);
@@ -525,7 +540,7 @@ void es_exit_touch(float x, float y) {
             }
             return;
         }
-        const float row0 = top + 36.0f, rh = 16.5f, colv = left + 330.0f;
+        const float row0 = top + (g_kb == 1 ? 80.0f : 36.0f), rh = 16.5f, colv = left + 330.0f;
         const int r = (int)((y - row0) / rh), nrows = g_kb ? KB_ROWS : opt_rows(), rtop = g_kb ? g_kb_top : g_opt_top;
         if (y < row0 || r < 0 || r >= OPT_ROWS || rtop + r >= nrows) return;
         if (g_kb) { g_kb_row = rtop + r; synth(PAD_CONFIRM); return; }
@@ -858,6 +873,7 @@ static void draw_tri(uint32_t *px, int w, int h, float cx, float cy, float r, in
 
 static void fill_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float r, unsigned rgb, float alpha);
 /* the tab bar in the title's place: L, the names (the current one white on an orange bar, the others grey), R */
+int djmax_button_effective_style(void);   /* buttons.c */
 static void draw_tabs(uint32_t *px, int w, int h, float left, float pw, float cy, float S) {
     const float cw = (pw - 56.0f * S) / (float)(g_ntabs ? g_ntabs : 1);
     for (int i = 0; i < g_ntabs; i++) {
@@ -869,11 +885,13 @@ static void draw_tabs(uint32_t *px, int w, int h, float left, float pw, float cy
         draw_text(px, w, h, name, cx, cy, fit < S ? fit : S, on ? 0xFFFFFF : 0xB0B0B0, 1.0f);
     }
     if (g_ntabs > 1) {
-        const char *lr[2] = { "L", "R" };
+        const int kb = djmax_button_effective_style() == 5;           /* the two Shifts, by their side of the bar */
+        const char *lr[2] = { kb ? "Shift" : "L", kb ? "Shift" : "R" };
+        const float ts = kb ? S * 0.7f : S;
         for (int k = 0; k < 2; k++) {
             const float cx = k ? left + pw - 15.0f * S : left + 15.0f * S;
-            fill_rrect(px, w, h, cx, cy, 8.0f * S, 5.5f * S, 3.0f * S, 0x585858, 1.0f);
-            draw_ascii(px, w, h, lr[k], cx - draw_ascii(px, w, h, lr[k], 0, cy, S, 0xFFFFFF, 1.0f, 0) * 0.5f, cy, S, 0xFFFFFF, 1.0f, 1);
+            fill_rrect(px, w, h, cx, cy, (kb ? 11.0f : 8.0f) * S, 5.5f * S, 3.0f * S, 0x585858, 1.0f);
+            draw_ascii(px, w, h, lr[k], cx - draw_ascii(px, w, h, lr[k], 0, cy, ts, 0xFFFFFF, 1.0f, 0) * 0.5f, cy, ts, 0xFFFFFF, 1.0f, 1);
         }
     }
 }
@@ -912,15 +930,53 @@ static void list_value(int i, char *buf, size_t n) {
     else key_name(i, buf, n);
 }
 
+/* a key's name, short enough for a box of the diagram */
+static void box_name(const char *nm, char *out, size_t n) {
+    if (!strcmp(nm, "none")) snprintf(out, n, "-");
+    else if (!strncmp(nm, "Left ", 5)) snprintf(out, n, "L %s", nm + 5);
+    else if (!strncmp(nm, "Right ", 6)) snprintf(out, n, "R %s", nm + 6);
+    else if (!strncmp(nm, "Keypad ", 7)) snprintf(out, n, "KP %s", nm + 7);
+    else if (!strcmp(nm, "Return")) snprintf(out, n, "Enter");
+    else if (!strcmp(nm, "Backspace")) snprintf(out, n, "Bksp");
+    else snprintf(out, n, "%s", nm);
+    if (out[0] >= 'a' && out[0] <= 'z' && !out[1]) out[0] = (char)(out[0] - 32);
+}
+
+static void ring_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float r, float t, unsigned rgb);
+static void fill_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx, float hy, float r, unsigned rgb, float alpha);
+static void draw_key_map(uint32_t *px, int w, int h, float left, float top, float S) {
+    /* the keys by where their lane is on the screen, as DJMAX RESPECT draws them: Track 1 to 6 left to right */
+    static const struct { int act; const char *cap; float x, y, hw; } box[] = {
+        { 12, "Side L", 46, 0, 27 }, { 2, "1", 113, 0, 21 }, { 0, "2", 158, 0, 21 }, { 3, "3", 203, 0, 21 },
+        { 6, "4", 249, 0, 21 }, { 7, "5", 294, 0, 21 }, { 5, "6", 339, 0, 21 }, { 13, "Side R", 406, 0, 27 },
+        { 8, "Speed -", 113, 1, 32 }, { 9, "Speed +", 182, 1, 32 }, { 4, "Fever", 270, 1, 32 }, { 10, "Pause", 339, 1, 32 } };
+    for (size_t k = 0; k < sizeof box / sizeof box[0]; k++) {
+        const float cx = left + box[k].x * S, cy = top + (box[k].y ? 33.0f : 10.0f) * S, hw = box[k].hw * S, hh = 6.5f * S;
+        const int on = g_kb_row < KB_SHOWN && k_kb_order[g_kb_row] == box[k].act;      /* the row being set */
+        char nm[64], out[64];
+        key_name(box[k].act, nm, sizeof nm);
+        box_name(nm, out, sizeof out);
+        fill_rrect(px, w, h, cx, cy, hw, hh, 2.5f * S, on ? 0xE08A00 : 0x303030, 1.0f);
+        ring_rrect(px, w, h, cx, cy, hw, hh, 2.5f * S, 0.6f * S, 0xA0A0A0);
+        float ts = S * 0.75f;
+        const float tw = draw_ascii(px, w, h, out, 0, cy, ts, 0xFFFFFF, 1.0f, 0), room = 2.0f * hw - 3.0f * S;
+        if (tw > room) ts *= room / tw;
+        draw_ascii(px, w, h, out, cx - fminf(tw, room) * 0.5f, cy, ts, 0xFFFFFF, 1.0f, 1);
+        const float cs = S * 0.55f, cw = draw_ascii(px, w, h, box[k].cap, 0, cy, cs, 0xB0B0B0, 1.0f, 0);
+        draw_ascii(px, w, h, box[k].cap, cx - cw * 0.5f, cy - 10.5f * S, cs, 0xB0B0B0, 1.0f, 1);
+    }
+}
+
 static void draw_options(uint32_t *px, int w, int h) {
     float s = (float)w / 480.0f;
     if (s < 1.0f) s = 1.0f;
-    const float S = s, pw = 452.0f * S, ph = 218.0f * S, pcx = (float)w * 0.5f, pcy = (float)h * 0.5f;
+    const float S = s, pw = 452.0f * S, ph = (g_kb == 1 ? 262.0f : 218.0f) * S, pcx = (float)w * 0.5f, pcy = (float)h * 0.5f;
     const float rr = 6.0f * S, ow = 2.0f * S, top = pcy - ph * 0.5f, left = pcx - pw * 0.5f;
     draw_panel(px, w, h, pcx, pcy, pw, ph, rr, ow);
     if (g_kb) draw_text(px, w, h, opt_text(g_kb == 2 ? ES_OPT_CONTROLLER : ES_OPT_KEYBOARD), pcx, top + 17.0f * S, s, 0xFFFFFF, 1.0f);
     else draw_tabs(px, w, h, left, pw, top + 17.0f * S, S);
-    const float row0 = top + 36.0f * S, rh = 16.5f * S, colv = left + 330.0f * S;
+    if (g_kb == 1) draw_key_map(px, w, h, left, top + 31.0f * S, S);
+    const float row0 = top + (g_kb == 1 ? 80.0f : 36.0f) * S, rh = 16.5f * S, colv = left + 330.0f * S;
     const int nrows = g_kb ? KB_ROWS : opt_rows(), rtop = g_kb ? g_kb_top : g_opt_top, rsel = g_kb ? g_kb_row : g_opt_row;
     for (int r = 0; r < OPT_ROWS && rtop + r < nrows; r++) {
         const int vi = rtop + r;
@@ -937,9 +993,9 @@ static void draw_options(uint32_t *px, int w, int h) {
         const unsigned col = on ? 0xFFFFFF : 0xB0B0B0;
         if (g_kb) {                        /* the keyboard list: an action and its key, or "Restore default" */
             if (vi >= LIST_ACTIONS) { draw_text_left(px, w, h, opt_text(g_kb == 2 ? ES_OPT_PAD_RESET : ES_OPT_KB_RESET), left + 18.0f * S, cy, s, col, 1.0f); continue; }
-            draw_text_left(px, w, h, opt_text(es_opt_kb_act[vi]), left + 18.0f * S, cy, s, col, 1.0f);
+            draw_text_left(px, w, h, opt_text((g_kb == 2 ? es_opt_pad_act : es_opt_kb_act)[ROW_ACTION(vi)]), left + 18.0f * S, cy, s, col, 1.0f);
             char nm[64];
-            list_value(vi, nm, sizeof nm);
+            list_value(ROW_ACTION(vi), nm, sizeof nm);
             const char *shown = (on && g_kb_cap) ? "..." : nm;
             const float kw = !strcmp(shown, "none") ? 0.0f : draw_ascii(px, w, h, shown, 0, cy, s, col, 1.0f, 0);
             if (!strcmp(shown, "none")) draw_text(px, w, h, opt_text(ES_OPT_KB_NONE), colv + 55.0f * S, cy, s, col, 1.0f);
@@ -1055,7 +1111,7 @@ void es_exit_shutdown(void) {
 /* The worker's picture is the dialog over black, so premultiplied; the panel is opaque but for its antialiased edge. */
 static void opt_overlay(uint32_t *px, int w, int h) {
     const float s = (float)w / 480.0f < 1.0f ? 1.0f : (float)w / 480.0f;
-    const float pw = 452.0f * s, ph = 218.0f * s, pcx = (float)w * 0.5f, pcy = (float)h * 0.5f, rr = 6.0f * s;
+    const float pw = 452.0f * s, ph = (g_kb == 1 ? 262.0f : 218.0f) * s, pcx = (float)w * 0.5f, pcy = (float)h * 0.5f, rr = 6.0f * s;
     const int sized = w == g_bg_w && h == g_bg_h;
     if (!g_bg_live || !g_front_ok || !sized) {
         if (!g_bg_live || atomic_load(&g_bg_state) == 1) { draw_options(px, w, h); return; }
@@ -1145,7 +1201,7 @@ static float draw_select_symbol(uint32_t *px, int w, int h, float x, float cy, f
         }
         return 2.0f * r;
     }
-    const es_exit_text *t = opt_text(ES_OPT_HINT_SELECT);   /* the pill: dark grey, the word on it */
+    const es_exit_text *t = opt_text(style == 5 ? ES_OPT_HINT_BKSP : ES_OPT_HINT_SELECT);   /* the pill: dark grey, the word (or the key) on it */
     const float tw = t ? (float)t->w * S * 0.5f : 24.0f * S, pw = tw + 5.0f * S;
     fill_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0x585858, 1.0f);
     ring_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0.5f * S, 0xB0B0B0);
@@ -1168,7 +1224,7 @@ static void draw_hint(uint32_t *px, int w, int h) {
         else px_ += 0;
         if (!pass) {                              /* the shadow needs the symbol's width too */
             const int st = djmax_button_effective_style();
-            const es_exit_text *t = opt_text(ES_OPT_HINT_SELECT);
+            const es_exit_text *t = opt_text(st == 5 ? ES_OPT_HINT_BKSP : ES_OPT_HINT_SELECT);
             px_ += (st >= 2 && st <= 4) ? 9.2f * s : (t ? (float)t->w * s * 0.5f : 24.0f * s) + 5.0f * s;
         }
         if (b) draw_text_left(px, w, h, b, px_ + 2.0f * s, cy + o, s, col, pass ? 0.95f : 0.8f);
@@ -1227,6 +1283,64 @@ static void draw_fit_left(uint32_t *px, int w, int h, int id, float x, float cy,
     draw_text_left(px, w, h, t, x, cy, fit < s ? fit : s, rgb, 1.0f);
 }
 
+/* The picture of the button that does `what` (0 confirm, 1 cancel, 2 START, 3 SELECT) in the style in use: the keyboard's key
+ * in a keycap, the controller's face button, or its START / SELECT. Left edge at x, centred on cy; returns its width. `draw` 0 only
+ * measures. */
+static float draw_button(uint32_t *px, int w, int h, int what, float x, float cy, float s, int draw) {
+    const int style = djmax_button_effective_style();
+    const float r = 6.5f * s;
+    const char *word = NULL;
+    if (style == 5) word = what == 0 || what == 2 ? "Enter" : "Esc";                 /* the fixed keys of the menus */
+    else if (what >= 2 && style == 1) word = what == 2 ? "START" : "SELECT";        /* the PSP's pills */
+    if (word) {
+        const float tw = draw_ascii(px, w, h, word, 0, cy, s * 0.85f, 0xFFFFFF, 1.0f, 0), bw = tw + 8.0f * s;
+        if (draw) {
+            fill_rrect(px, w, h, x + bw * 0.5f, cy, bw * 0.5f, r, style == 5 ? 2.5f * s : r, 0x505050, 1.0f);
+            ring_rrect(px, w, h, x + bw * 0.5f, cy, bw * 0.5f, r, style == 5 ? 2.5f * s : r, 0.7f * s, 0xC0C0C0);
+            draw_ascii(px, w, h, word, x + 4.0f * s, cy, s * 0.85f, 0xFFFFFF, 1.0f, 1);
+        }
+        return bw;
+    }
+    if (!draw) return 2.0f * r;
+    const float cx = x + r;
+    fill_rrect(px, w, h, cx, cy, r, r, r, 0x383838, 1.0f);
+    ring_rrect(px, w, h, cx, cy, r, r, r, 0.7f * s, 0xC0C0C0);
+    if (what == 3 && style == 4) fill_rrect(px, w, h, cx, cy, 3.0f * s, 0.7f * s, 0.3f * s, 0xFFFFFF, 1.0f);            /* Switch - */
+    else if (what == 2 && style == 4) {                                                                               /* Switch + */
+        fill_rrect(px, w, h, cx, cy, 3.0f * s, 0.7f * s, 0.3f * s, 0xFFFFFF, 1.0f);
+        fill_rrect(px, w, h, cx, cy, 0.7f * s, 3.0f * s, 0.3f * s, 0xFFFFFF, 1.0f);
+    } else if (what == 2) {                                                                                           /* Menu */
+        for (int i = -1; i <= 1; i++) fill_rrect(px, w, h, cx, cy + 2.2f * s * (float)i, 3.0f * s, 0.55f * s, 0.3f * s, 0xFFFFFF, 1.0f);
+    } else if (what == 3) {                                                                                           /* View */
+        ring_rrect(px, w, h, cx - 1.2f * s, cy + 1.2f * s, 2.2f * s, 2.2f * s, 0.3f * s, 0.8f * s, 0xFFFFFF);
+        ring_rrect(px, w, h, cx + 1.2f * s, cy - 1.2f * s, 2.2f * s, 2.2f * s, 0.3f * s, 0.8f * s, 0xFFFFFF);
+    } else {
+        const bs_look l = djmax_button_for_action(what == 0);
+        if (l.letter) {
+            const char letter[2] = { l.letter == 'x' ? 'X' : l.letter, 0 };
+            const float tw = draw_ascii(px, w, h, letter, 0, cy, s, l.rgb, 1.0f, 0);
+            draw_ascii(px, w, h, letter, cx - tw * 0.5f, cy, s, l.rgb, 1.0f, 1);
+        } else if (l.shows == 'o') ring_rrect(px, w, h, cx, cy, 3.6f * s, 3.6f * s, 3.6f * s, 1.3f * s, 0xE8453C);
+        else for (int y = (int)(cy - r); y <= (int)(cy + r); y++)                                                     /* the PSP's cross */
+            for (int xx = (int)(cx - r); xx <= (int)(cx + r); xx++) {
+                const float dx = (float)xx + 0.5f - cx, dy = (float)y + 0.5f - cy;
+                const float d = fminf(fabsf(dx - dy), fabsf(dx + dy)) * 0.7071f;
+                if (xx < 0 || y < 0 || xx >= w || y >= h || fabsf(dx) > 3.4f * s || fabsf(dy) > 3.4f * s) continue;
+                const float c = fminf(fmaxf(0.65f * s + 0.5f - d, 0.0f), 1.0f);
+                if (c > 0.0f) put(px, w, xx, y, 124.0f, 178.0f, 232.0f, c);
+            }
+    }
+    return 2.0f * r;
+}
+
+/* a button's picture and what it does; returns the width of the two. `draw` 0 only measures. */
+static float draw_button_text(uint32_t *px, int w, int h, int what, int id, float x, float cy, float s, int draw) {
+    const es_exit_text *t = opt_text(id);
+    const float bw = draw_button(px, w, h, what, x, cy, s, draw), gap = 4.0f * s;
+    if (t && draw) draw_text_left(px, w, h, t, x + bw + gap, cy, s, 0xB0B0B0, 1.0f);
+    return bw + (t ? gap + (float)t->w * s * 0.5f : 0.0f);
+}
+
 /* the menu and the result screen, rows at ES_CAL_ROW_Y (es_exit_touch hits the same places) */
 static void draw_calib_screen(uint32_t *px, int w, int h, const es_calib_view *v, float s) {
     static const int hub[ES_CAL_ROWS] = { ES_OPT_CAL_FULL, ES_OPT_CAL_ONLY_AUDIO, ES_OPT_CAL_ONLY_VIDEO, ES_OPT_CAL_TRY, ES_OPT_CAL_ZERO, ES_OPT_CAL_EXIT };
@@ -1277,24 +1391,28 @@ static void draw_calib(uint32_t *px, int w, int h) {
     char num[32];
     if (v.state == ES_CAL_HUB || v.state == ES_CAL_RESULT) { draw_calib_screen(px, w, h, &v, s); return; }
     if (v.state == ES_CAL_LOADING || v.state == ES_CAL_RUNNING) {     /* a small box in the top left: the lanes stay clear */
-        const float x = 8.0f * s, y = 8.0f * s, bw = 150.0f * s, bh = 66.0f * s;
+        const float x = 8.0f * s, y = 8.0f * s, bw = 150.0f * s, bh = 68.0f * s;
         fill_rrect(px, w, h, x + bw * 0.5f, y + bh * 0.5f, bw * 0.5f, bh * 0.5f, 5.0f * s, 0x101010, 0.9f);
         draw_fit_left(px, w, h, title, x + 6.0f * s, y + 11.0f * s, s, 138.0f, 0xFFFFFF);
         if (v.stage != ES_CAL_TEST) {
             snprintf(num, sizeof num, "%d/%d", v.done, v.total);
             draw_ascii(px, w, h, num, x + 6.0f * s, y + 27.0f * s, s, 0xE08A00, 1.0f, 1);
         }
-        draw_fit_left(px, w, h, ES_OPT_CAL_STOP, x + 6.0f * s, y + 42.0f * s, s, 138.0f, 0xB0B0B0);
-        draw_fit_left(px, w, h, ES_OPT_CAL_DROP, x + 6.0f * s, y + 55.0f * s, s, 138.0f, 0xB0B0B0);
+        draw_button_text(px, w, h, 2, ES_OPT_CAL_STOP, x + 6.0f * s, y + 40.0f * s, s, 1);
+        draw_button_text(px, w, h, 3, ES_OPT_CAL_DROP, x + 6.0f * s, y + 56.0f * s, s, 1);
         return;
     }
     fill_rrect(px, w, h, cx, cy, 232.0f * s, 82.0f * s, 6.0f * s, 0xE08A00, 1.0f);
     fill_rrect(px, w, h, cx, cy, 230.0f * s, 80.0f * s, 5.0f * s, 0x000000, 1.0f);
     if (v.state == ES_CAL_LEAVING) { draw_centred(px, w, h, title, cx, cy, s, 0xFFFFFF); return; }
     draw_centred(px, w, h, title, cx, cy - 48.0f * s, s, 0xE08A00);
-    draw_centred(px, w, h, v.stage == ES_CAL_AUDIO ? ES_OPT_CAL_HOW_AUDIO : v.stage == ES_CAL_VIDEO ? ES_OPT_CAL_HOW_VIDEO : ES_OPT_CAL_HOW_TEST,
+    draw_centred(px, w, h, v.stage == ES_CAL_AUDIO ? (djmax_button_effective_style() == 5 ? ES_OPT_CAL_HOW_AUDIO_KB : ES_OPT_CAL_HOW_AUDIO) : v.stage == ES_CAL_VIDEO ? (djmax_button_effective_style() == 5 ? ES_OPT_CAL_HOW_VIDEO_KB : ES_OPT_CAL_HOW_VIDEO) : ES_OPT_CAL_HOW_TEST,
                  cx, cy - 8.0f * s, s, 0xFFFFFF);
-    draw_centred(px, w, h, ES_OPT_CAL_GO, cx, cy + 48.0f * s, s, 0xB0B0B0);
+    const float gap = 18.0f * s;
+    const float go = draw_button_text(px, w, h, 0, ES_OPT_CAL_GO, 0, 0, s, 0), back = draw_button_text(px, w, h, 1, ES_OPT_CAL_BACK, 0, 0, s, 0);
+    const float left = cx - (go + gap + back) * 0.5f;
+    draw_button_text(px, w, h, 0, ES_OPT_CAL_GO, left, cy + 48.0f * s, s, 1);
+    draw_button_text(px, w, h, 1, ES_OPT_CAL_BACK, left + go + gap, cy + 48.0f * s, s, 1);
 }
 
 /* ---- the texture upscaler (round 64): the scene out to the launcher, its progress in as a toast ------------------------------
@@ -1422,7 +1540,7 @@ uint64_t es_exit_overlay_gen(void) {
         if (g_kb)
             for (int i = 0; i < LIST_ACTIONS; i++) {
                 char nm[64];
-                list_value(i, nm, sizeof nm);
+                list_value(ROW_ACTION(i), nm, sizeof nm);
                 for (const char *c = nm; *c; c++) h = gen_mix(h, (unsigned char)*c);
                 h = gen_mix(h, 0x100);
             }
