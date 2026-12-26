@@ -13,6 +13,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-26
+
 - **Smoother buttons in the launcher:** the circles, arrows and rounded boxes no longer have jagged edges.
 - **No level up prize screen with everything unlocked.** With nothing left to win, the game kept handing out "Player Male" after a song; the level up dialog no longer opens (the level still goes up and is saved). With the item unlock off it appears as before.
 - **The song's title card stays for 2 seconds** before the gameplay, however fast the song loads.
