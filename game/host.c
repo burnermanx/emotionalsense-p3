@@ -174,6 +174,7 @@ extern int djmax_button_style;    /* buttons.c: 0 auto, 1 playstation, 2 xbox, 3
 extern int djmax_triggers_stick;
 void djmax_buttons_init(void);
 void djmax_buttons_tick(void);
+void djmax_card_tick(void);
 void djmax_speed_flush(void);
 void djmax_speed_set_dir(const char *dir);
 int es_speed_overlay(uint32_t *px, int w, int h);
@@ -1289,6 +1290,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
         fever_respect_tick();
         djmax_speed_tick();
         djmax_buttons_tick();
+        djmax_card_tick();
         score_sample_tick();
         { static int rr_ticks; if (++rr_ticks == 300) rewrite_renderer_report(); }
         if (unlock) unlock_content();

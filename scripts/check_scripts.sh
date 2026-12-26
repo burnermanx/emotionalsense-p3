@@ -7,6 +7,7 @@ set -eu
 export EMOTIONALSENSE_LOG=1
 # The options menu asks "Restart to apply the changes?" only where something restarts the game (the shell): nothing does here, except in check_shell_restart.
 export ES_SHELL_RESTART=0
+export EMOTIONALSENSE_CARD_MS=0   # the song title card is not held in the scripted routes
 root=$(cd "$(dirname "$0")/.." && pwd)
 # ES_CHECK_EDITION=kr100 (default) | kr102 | us100 | us101 | us200 | jp: which edition's routes run. The updates (kr102, us101; round 51)
 # are prepared by the launcher (es_main.py --update), so their game is <folder>/game/EmotionalSense-P3-game, their ms/ holds the
