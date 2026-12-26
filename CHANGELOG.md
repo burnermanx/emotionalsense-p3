@@ -27,6 +27,11 @@ release notes on GitHub. The technical list under `###` headings stays here.
 - **Smoother notes on 60 Hz screens and phones too.** High frame rate now also works there: each picture shows the notes where they are at that moment.
 - **The turntable is now on the Shift keys.** On the keyboard, hold Left Shift for the left lane and Right Shift for the right lane; let go to return to the middle. You can change both in the Keyboard list.
 - **Android: choose where the on-screen buttons sit.** Options, Controls, "Button position" sets their height and how far they are from the sides of the screen, always the same on both. The buttons move as you drag the sliders.
+- **Sharper background videos.** The videos are now upscaled with AMD FSR 1.0 and sharpening instead of just stretched
+  (Vulkan, internal resolution 2x or more). "Video upscaling" in the options turns it off.
+- **Updating turns the smoother notes on.** If High frame rate or Exact note position was off, the first run of
+  this version sets it back to the default. You can turn it off again in the options; it then stays off.
+- **The calibration shows your keys and buttons as pictures.**
 
 ### Added
 
@@ -35,10 +40,6 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ### Changed
 
-- **Sharper background videos.** The videos are now upscaled with AMD FSR 1.0 and sharpening instead of just stretched
-  (Vulkan, internal resolution 2x or more). "Video upscaling" in the options turns it off.
-- **Updating turns the smoother notes on.** If High frame rate or Exact note position was off, the first run of
-  this version sets it back to the default. You can turn it off again in the options; it then stays off.
 - Keyboard: `stick_left` / `stick_right` default to Left Shift / Right Shift (were E / R). The E / R that 0.5.0 stored as defaults follow; `keymap_v` marks the new files.
 - Windows: the Sticky, Toggle and Filter Keys shortcuts are off while the game has the focus.
 - Windows: high fps presents a frame only when the screen has shown the one before (`EMOTIONALSENSE_PRESENT_AHEAD`), and `auto` is on again when the driver has `present_wait`.
