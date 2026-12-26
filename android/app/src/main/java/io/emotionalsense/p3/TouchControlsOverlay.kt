@@ -1441,8 +1441,8 @@ class TouchControlsOverlay(
 
     /** sym: 0=Cross/A/B, 1=Circle/B/A, 2=Square/X/Y, 3=Triangle/Y/X */
     private fun drawFaceGlyph(c: Canvas, cx: Float, cy: Float, r: Float, sym: Int, defaultInk: Int, alphaFactor: Float) {
-        if (btnStyle == TouchTable.BTN_KEYBOARD && (sym == 1 || sym == 2)) { // the default keys of the songs
-            drawCenteredLabel(c, cx, cy, if (sym == 1) "X" else "A", r * 1.45f, defaultInk) // i18n-ok
+        if (btnStyle == TouchTable.BTN_KEYBOARD) { // the default keys of the songs
+            drawCenteredLabel(c, cx, cy, "ZXAS"[sym].toString(), r * 1.45f, defaultInk) // i18n-ok
             return
         }
         if (btnStyle == TouchTable.BTN_XBOX || btnStyle == TouchTable.BTN_STEAMDECK || btnStyle == TouchTable.BTN_NINTENDO) {
