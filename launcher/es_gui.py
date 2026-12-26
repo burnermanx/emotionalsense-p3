@@ -240,7 +240,7 @@ class Ui:
 
     def _footer(self, img, back=True, ok=True, move=True):
         import es_buttons
-        d = ImageDraw.Draw(img)
+        d = th.SmoothDraw(img)
         x = 56
         y = H - 40
         label = lambda s: self.text(s, 17, th.WHITE)  # noqa: E731
@@ -359,7 +359,7 @@ class Ui:
 
     def draw_loading(self, img):
         self._title(img, "LOADING", "BUILD ", "%d%%" % int(self.progress * 100), th.CYAN)
-        d = ImageDraw.Draw(img)
+        d = th.SmoothDraw(img)
         x0, x1, y = 56, 904, 330
         d.rectangle([x0, y, x1, y + 6], fill=(30, 36, 40, 255))
         fx = x0 + int((x1 - x0) * self.progress)
@@ -589,7 +589,7 @@ class Ui:
             self.message = t("options.keyboard.reserved")
 
     def draw_key_map(self, img, top, sel_act):
-        m, d = es_keymap.parse(str(self.cfg.get("keymap", ""))), ImageDraw.Draw(img)
+        m, d = es_keymap.parse(str(self.cfg.get("keymap", ""))), th.SmoothDraw(img)
         for act, cap, x, row, hw in es_keymap.BOXES:
             y = top + row * 48
             d.rounded_rectangle((x - hw, y, x + hw, y + 26), 5, fill=th.MAGENTA if act == sel_act else (40, 40, 48), outline=th.DIM)
@@ -615,7 +615,7 @@ class Ui:
                 img.alpha_composite(a["band"].resize((848, a["band"].height - 6)), (32, y - 14))
             col = th.WHITE if i == sel else th.DIM
             if self.km_pad and act in PSP_SYMBOLS:   # the PSP's own symbol, drawn: the Latin face has no ×○□△ or arrows
-                draw_psp_symbol(ImageDraw.Draw(img), act, 58, y + 1, 24, col)
+                draw_psp_symbol(th.SmoothDraw(img), act, 58, y + 1, 24, col)
             else:
                 img.alpha_composite(self.text(label, 24, col), (56, y - 2))
             if key:
@@ -655,7 +655,7 @@ class Ui:
     def _tab_bar(self, img, y=140):
         """The tab names with the shoulder/trigger symbols of the controller in use at both ends."""
         import es_buttons
-        d = ImageDraw.Draw(img)
+        d = th.SmoothDraw(img)
         left, right = es_buttons.tab_pills(self.button_style())
         x = 32
         pill = lambda a, b: self.text(f"{a}/{b}" if b else a, 15, th.WHITE, kind="title", slant=0.0)  # noqa: E731
@@ -703,7 +703,7 @@ class Ui:
                               lang=c_lang if key == "language" else None)
                 img.alpha_composite(v, (860 - v.width - 28, y - 2))
                 if i == self.sel["options"]:
-                    d = ImageDraw.Draw(img)
+                    d = th.SmoothDraw(img)
                     d.polygon([(860 - v.width - 52, y + 12), (860 - v.width - 40, y + 4), (860 - v.width - 40, y + 20)], fill=th.WHITE)
                     d.polygon([(870, y + 4), (870, y + 20), (882, y + 12)], fill=th.WHITE)
         key = rows[self.sel["options"]][0]
@@ -795,7 +795,7 @@ class Ui:
         else:
             step = t("texpack.step." + self.step) if self.tp_state == "working" and self.step else ""
             x0, x1, y = 56, 904, 330
-            d = ImageDraw.Draw(img)
+            d = th.SmoothDraw(img)
             d.rectangle([x0, y, x1, y + 6], fill=(30, 36, 40, 255))
             fx = x0 + int((x1 - x0) * self.progress)
             if fx > x0:

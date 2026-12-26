@@ -12,6 +12,7 @@ rendering them at start-up when the files are missing).
 
 from __future__ import annotations
 
+import functools
 import math
 import sys
 from pathlib import Path
@@ -84,6 +85,62 @@ def _beam(size, p0, p1, width0, width1, alpha) -> Image.Image:
             (x1 - nx * width1, y1 - ny * width1), (x1 + nx * width1, y1 + ny * width1)]
     d.polygon(poly, fill=alpha)
     return layer.filter(ImageFilter.GaussianBlur(10))
+
+_AA = 4  # supersampling factor of the launcher's shapes (PIL draws them without anti-aliasing)
+
+
+@functools.lru_cache(maxsize=256)
+def _aa_sprite(kind, size, pts, fill, outline, width, radius):
+    """One shape drawn 4x larger on its own layer and scaled down."""
+    big = Image.new("RGBA", (size[0] * _AA, size[1] * _AA), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    if kind in ("ellipse", "rounded_rectangle"):
+        (x0, y0), (x1, y1) = pts
+        box = [x0 * _AA, y0 * _AA, x1 * _AA + _AA - 1, y1 * _AA + _AA - 1]
+        if kind == "ellipse":
+            d.ellipse(box, fill=fill, outline=outline, width=width * _AA)
+        else:
+            d.rounded_rectangle(box, radius * _AA, fill=fill, outline=outline, width=width * _AA)
+    else:
+        big_pts = [(x * _AA + _AA // 2, y * _AA + _AA // 2) for x, y in pts]
+        if kind == "line":
+            d.line(big_pts, fill=fill, width=width * _AA)
+        else:
+            d.polygon(big_pts, fill=fill, outline=outline, width=width * _AA)
+    return big.resize(size, Image.Resampling.BOX)
+
+
+class SmoothDraw:
+    """ImageDraw on an RGBA image, with anti-aliased ellipses, lines, polygons and rounded boxes."""
+
+    def __init__(self, img):
+        self.img, self._d = img, ImageDraw.Draw(img)
+
+    def __getattr__(self, name):
+        return getattr(self._d, name)
+
+    def _shape(self, kind, xy, fill=None, outline=None, width=1, radius=0):
+        flat = list(xy)
+        pts = flat if isinstance(flat[0], (tuple, list)) else list(zip(flat[::2], flat[1::2]))
+        x0 = int(min(p[0] for p in pts)) - width - 1
+        y0 = int(min(p[1] for p in pts)) - width - 1
+        size = (int(max(p[0] for p in pts)) - x0 + width + 2, int(max(p[1] for p in pts)) - y0 + width + 2)
+        tup = lambda c: tuple(c) if isinstance(c, (list, tuple)) else c  # noqa: E731
+        layer = _aa_sprite(kind, size, tuple((x - x0, y - y0) for x, y in pts), tup(fill), tup(outline), width, radius)
+        dx, dy = max(0, -x0), max(0, -y0)                 # alpha_composite takes no negative destination
+        self.img.alpha_composite(layer, (x0 + dx, y0 + dy), (dx, dy))
+
+    def ellipse(self, xy, fill=None, outline=None, width=1):
+        self._shape("ellipse", xy, fill, outline, width)
+
+    def line(self, xy, fill=None, width=1):
+        self._shape("line", xy, fill, None, width)
+
+    def polygon(self, xy, fill=None, outline=None, width=1):
+        self._shape("polygon", xy, fill, outline, width)
+
+    def rounded_rectangle(self, xy, radius=0, fill=None, outline=None, width=1):
+        self._shape("rounded_rectangle", xy, fill, outline, width, radius)
 
 
 def render_background(w: int = W, h: int = H) -> Image.Image:
