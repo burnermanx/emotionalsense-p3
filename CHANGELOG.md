@@ -14,6 +14,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 ## [Unreleased]
 
 - **No level up prize screen with everything unlocked.** With nothing left to win, the game kept handing out "Player Male" after a song; the level up dialog no longer opens (the level still goes up and is saved). With the item unlock off it appears as before.
+- **"Keyboard" is now a choice of button symbols**, and on Android the on-screen buttons show the keys (Enter, Esc, Ctrl, Tab) when you play with a keyboard.
 - **The keyboard no longer locks you out of the menus.** Menus always use the arrows, Enter, Esc, Shift, Tab, Ctrl and Backspace, shown on screen; the keys you set are only for the songs, and the number pad can be set too. Because of this, keyboard keys changed before this version go back to the default once (also those set in RecompLauncher).
 - **High frame rate now works on Windows.** The game keeps its full speed on fast screens, and "Automatic" turns it on by itself again when your graphics driver allows it.
 - **Exact note position, always.** Each note is drawn exactly where the song has it, so long notes and speed changes no longer shake, and short notes and bar lines come in from the very top of the lane. It works whenever the high frame rate is on.

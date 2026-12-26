@@ -208,6 +208,7 @@
  "options.buttons.xbox": "Xbox",
  "options.buttons.steamdeck": "Steam Deck",
  "options.buttons.switch": "Switch",
+ "options.buttons.keyboard": "Keyboard",
  "options.hint_buttons": "The game's button prompts (OK, Cancel, Yes, No, ...) and this launcher show the buttons of the chosen pad: Xbox (coloured A B X Y), Steam Deck (A B X Y) or Switch (B A Y X by position). Auto follows the controller used last. Only the Vulkan renderer repaints the game's prompts.",
  "options.triggers": "Triggers in .2T modes",
  "options.triggers.stick": "Analog (side notes)",

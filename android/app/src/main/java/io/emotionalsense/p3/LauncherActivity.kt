@@ -64,7 +64,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         )
         private val CONFIRM_VALUES = listOf("auto", "cross", "circle")
         private val RESPECT_ORIG_VALUES = listOf("respect", "original")
-        private val BUTTONS_VALUES = listOf("auto", "playstation", "xbox", "steamdeck", "switch")
+        private val BUTTONS_VALUES = listOf("auto", "playstation", "xbox", "steamdeck", "switch", "keyboard")
         private val TRIGGERS_VALUES = listOf("stick", "lr")
         private val TOUCH_MODE_VALUES = listOf("auto", "on", "off")
         private val TOUCH_LAYOUT_VALUES = listOf("adaptive", "classic")

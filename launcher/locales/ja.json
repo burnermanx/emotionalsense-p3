@@ -208,6 +208,7 @@
  "options.buttons.xbox": "Xbox",
  "options.buttons.steamdeck": "Steam Deck",
  "options.buttons.switch": "Switch",
+ "options.buttons.keyboard": "キーボード",
  "options.hint_buttons": "ゲーム内のボタン表示（OK、Cancel、Yes、Noなど）とこのランチャーに、選んだコントローラーのボタンを表示します。Xbox（色付きのA B X Y）、Steam Deck（A B X Y）、Switch（位置順にB A Y X）。自動は最後に使ったコントローラーに合わせます。ゲーム内の表示を描き換えるのはVulkanレンダラーのみです。",
  "options.triggers": ".2Tモードのトリガー",
  "options.triggers.stick": "アナログ（サイドノーツ）",

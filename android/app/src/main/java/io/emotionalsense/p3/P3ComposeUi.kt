@@ -1100,7 +1100,7 @@ private fun OptionsScreen(
                         ) { onSetString("confirm", it) }
                     }
                     item {
-                        val vals = listOf("auto", "playstation", "xbox", "steamdeck", "switch")
+                        val vals = listOf("auto", "playstation", "xbox", "steamdeck", "switch", "keyboard")
                         val labels = listOf(Txt.s(R.string.opt_auto), "PlayStation", "Xbox", "Steam Deck", "Switch") // i18n-ok
                         OptionStepperCard(Txt.s(R.string.row_buttons), vals, labels, state.buttons) { onSetString("buttons", it) }
                     }

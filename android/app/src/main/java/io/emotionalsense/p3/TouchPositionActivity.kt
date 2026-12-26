@@ -34,6 +34,7 @@ class TouchPositionActivity : Activity() {
             "xbox" -> TouchTable.BTN_XBOX
             "switch" -> TouchTable.BTN_NINTENDO
             "steamdeck" -> TouchTable.BTN_STEAMDECK
+            "keyboard" -> TouchTable.BTN_KEYBOARD
             else -> TouchTable.BTN_PLAYSTATION
         }
         pad = TouchControlsOverlay(

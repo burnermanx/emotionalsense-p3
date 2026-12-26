@@ -110,7 +110,8 @@ LANG_VALS = [("auto", loc("options.auto"))] + [(c, lit(es_i18n.NAMES[c])) for c 
 # The first value of each option is the launcher's default (es_main.CONFIG_DEFAULTS; tests/test_options_parity.py checks it)
 OPTS = [
     ("button_style", "options.buttons", [("auto", loc("options.buttons.auto")), ("playstation", lit("PlayStation")), ("xbox", lit("Xbox")),
-                                         ("steamdeck", lit("Steam Deck")), ("switch", lit("Switch"))], 1, 0, 0),
+                                         ("steamdeck", lit("Steam Deck")), ("switch", lit("Switch")),
+                                         ("keyboard", loc("options.buttons.keyboard"))], 1, 0, 0),
     ("triggers_2t", "options.triggers", [("stick", loc("options.triggers.stick")), ("lr", loc("options.triggers.lr"))], 0, 0, 0),
     ("fever", "options.fever", [("respect", loc("options.fever.respect")), ("original", loc("options.fever.original"))], 0, 0, 0),
     ("score", "options.score", [("respect", loc("options.score.respect")), ("original", loc("options.score.original"))], 0, 0, 0),

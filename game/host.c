@@ -60,7 +60,7 @@ Java_io_emotionalsense_p3_GameActivity_nativeSetTouchState(
  *                          7=RESULT, 8=MISSION, 9=LOUNGE)
  *   bits 4..6:  keyMode (ES_STYLE_BYTE: 0=4T, 1=6T, 2=3.2T, 3=4.2T, 4=6.2T)
  *   bit  7:     showManualFever (1 when gameplay active and manual Fever is available)
- *   bits 8..10: btnStyle (0=PlayStation, 1=Xbox, 2=Switch, 4=SteamDeck)
+ *   bits 8..10: btnStyle (0=PlayStation, 1=Xbox, 2=Switch, 3=Keyboard, 4=SteamDeck)
  *   bit  11:    confirmSwap (1 when O/X swap is active)
  *   bit  12:    valid (always 1)
  *   bit  17:    V2 marker (always 1; older modules leave it 0) */
@@ -106,6 +106,7 @@ Java_io_emotionalsense_p3_GameActivity_nativeGetTouchContext(JNIEnv *env, jclass
     case 2: btn_style = 1u; break;  /* BS_XBOX */
     case 3: btn_style = 4u; break;  /* BS_STEAMDECK */
     case 4: btn_style = 2u; break;  /* BS_SWITCH */
+    case 5: btn_style = 3u; break;  /* BS_KEYBOARD */
     default: btn_style = 0u; break; /* BS_PLAYSTATION */
     }
     const uint32_t swap = djmax_swap_now() ? 1u : 0u;
@@ -169,7 +170,7 @@ int djmax_mission_active(void);   /* guest_patches.c */
 void djmax_mode_tick(void);       /* guest_patches.c */
 void djmax_speed_tick(void);      /* speed.c */
 void djmax_hfps_init(void);       /* hfps.c */
-extern int djmax_button_style;    /* buttons.c: 0 auto, 1 playstation, 2 xbox, 3 steamdeck, 4 switch */
+extern int djmax_button_style;    /* buttons.c: 0 auto, 1 playstation, 2 xbox, 3 steamdeck, 4 switch, 5 keyboard */
 extern int djmax_triggers_stick;
 void djmax_buttons_init(void);
 void djmax_buttons_tick(void);
@@ -684,7 +685,7 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     const char *score_mode = getenv("EMOTIONALSENSE_SCORE");
     /* EMOTIONALSENSE_SPEED / --speed: respect (default, Auto Velocity in steps of 0.1) or original. */
     const char *speed_mode = getenv("EMOTIONALSENSE_SPEED");
-    /* EMOTIONALSENSE_BUTTONS / --buttons: auto (default) | playstation | xbox | steamdeck | switch. */
+    /* EMOTIONALSENSE_BUTTONS / --buttons: auto (default) | playstation | xbox | steamdeck | switch | keyboard. */
     const char *buttons_mode = getenv("EMOTIONALSENSE_BUTTONS");
     /* EMOTIONALSENSE_TRIGGERS_2T / --triggers-2t: stick (default) | lr. */
     const char *trig_mode = getenv("EMOTIONALSENSE_TRIGGERS_2T");
@@ -799,9 +800,9 @@ static int es_run(es_shell_api *shell, int argc, char **argv) {
     }
     djmax_button_style = 0;                       /* auto, the default */
     if (buttons_mode && *buttons_mode) {
-        static const char *const names[] = { "auto", "playstation", "xbox", "steamdeck", "switch" };
+        static const char *const names[] = { "auto", "playstation", "xbox", "steamdeck", "switch", "keyboard" };
         int found = 0;
-        for (int k = 0; k < 5; k++) if (!strcmp(buttons_mode, names[k])) { djmax_button_style = k; found = 1; }
+        for (int k = 0; k < (int)(sizeof names / sizeof names[0]); k++) if (!strcmp(buttons_mode, names[k])) { djmax_button_style = k; found = 1; }
         if (!found) psp_log("emotionalsense: unknown buttons style '%s', using auto\n", buttons_mode);
     }
     djmax_triggers_stick = 1;                     /* the default */

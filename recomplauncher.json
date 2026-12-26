@@ -113,7 +113,8 @@
         { "label": "PlayStation", "set": { "button_style": "\"playstation\"" } },
         { "label": "Xbox", "set": { "button_style": "\"xbox\"" } },
         { "label": "Steam Deck", "set": { "button_style": "\"steamdeck\"" } },
-        { "label": "Switch", "set": { "button_style": "\"switch\"" } }
+        { "label": "Switch", "set": { "button_style": "\"switch\"" } },
+        { "label": "Keyboard", "set": { "button_style": "\"keyboard\"" } }
       ],
       "defaults": { "button_style": "\"auto\"" }
     },

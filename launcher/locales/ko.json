@@ -208,6 +208,7 @@
  "options.buttons.xbox": "Xbox",
  "options.buttons.steamdeck": "Steam Deck",
  "options.buttons.switch": "Switch",
+ "options.buttons.keyboard": "키보드",
  "options.hint_buttons": "게임 안의 버튼 안내(OK, Cancel, Yes, No 등)와 이 런처에 선택한 컨트롤러의 버튼을 표시합니다. Xbox(색깔 있는 A B X Y), Steam Deck(A B X Y), Switch(위치 기준 B A Y X). 자동은 마지막으로 사용한 컨트롤러를 따릅니다. 게임 안의 안내는 Vulkan 렌더러에서만 다시 그려집니다.",
  "options.triggers": ".2T 모드의 트리거",
  "options.triggers.stick": "아날로그(사이드 노트)",

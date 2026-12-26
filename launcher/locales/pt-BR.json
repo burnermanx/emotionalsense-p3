@@ -208,6 +208,7 @@
  "options.buttons.xbox": "Xbox",
  "options.buttons.steamdeck": "Steam Deck",
  "options.buttons.switch": "Switch",
+ "options.buttons.keyboard": "Teclado",
  "options.hint_buttons": "As indicações de botão do jogo (OK, Cancel, Yes, No, ...) e este lançador mostram os botões do controle escolhido: Xbox (A B X Y coloridos), Steam Deck (A B X Y) ou Switch (B A Y X por posição). Auto segue o último controle usado. Só o renderizador Vulkan redesenha as indicações do jogo.",
  "options.triggers": "Gatilhos nos modos .2T",
  "options.triggers.stick": "Analógico (laterais)",

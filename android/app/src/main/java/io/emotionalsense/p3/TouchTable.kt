@@ -40,6 +40,7 @@ object TouchTable {
     const val BTN_PLAYSTATION = 0
     const val BTN_XBOX = 1
     const val BTN_NINTENDO = 2
+    const val BTN_KEYBOARD = 3
     const val BTN_STEAMDECK = 4
 
     const val V2_MARKER = 1 shl 17

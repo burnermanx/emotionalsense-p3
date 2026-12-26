@@ -630,12 +630,12 @@ class Ui:
     def confirm_label(self) -> str:
         """The confirm row: "Circle confirms" in the PlayStation style, the letter of that button in the others."""
         v = self.cfg.get("confirm", "auto")
-        if v == "auto" or self.button_style() == "playstation":
+        if v == "auto" or self.button_style() in ("playstation", "keyboard"):
             return t("options.confirm." + v)
         return t("options.confirm.letter", btn=self.button_name(self.confirm_mode()))
 
     def confirm_hint(self) -> str:
-        if self.button_style() == "playstation":
+        if self.button_style() in ("playstation", "keyboard"):
             return t("options.hint_confirm")
         return t("options.hint_confirm_letter", east=self.button_name("circle"), south=self.button_name("cross"))
 
@@ -658,7 +658,7 @@ class Ui:
         d = ImageDraw.Draw(img)
         left, right = es_buttons.tab_pills(self.button_style())
         x = 32
-        pill = lambda a, b: self.text(f"{a}/{b}", 15, th.WHITE, kind="title", slant=0.0)  # noqa: E731
+        pill = lambda a, b: self.text(f"{a}/{b}" if b else a, 15, th.WHITE, kind="title", slant=0.0)  # noqa: E731
         for lab in (left,):
             im = pill(*lab)
             d.rounded_rectangle([x, y + 2, x + im.width + 14, y + 26], radius=6, fill=(16, 16, 16), outline=(90, 90, 90))

@@ -1357,7 +1357,16 @@ class TouchControlsOverlay(
         }
         val ink = withAlpha(baseInk, alphaFactor)
 
-        when (ctrl.glyph) {
+        // With a keyboard the menus' keys are fixed, whatever the gameplay map says.
+        val menuKey = if (btnStyle != TouchTable.BTN_KEYBOARD) null else when (ctrl.subGlyph) {
+            GlyphKind.CONFIRM_SUB -> "Enter" // i18n-ok
+            GlyphKind.BACK_SUB -> "Esc" // i18n-ok
+            GlyphKind.STUDIO_SUB -> "Ctrl" // i18n-ok
+            GlyphKind.EFFECT_SUB, GlyphKind.SP_MISSION_SUB -> "Tab" // i18n-ok
+            else -> null
+        }
+        if (menuKey != null) drawCenteredLabel(c, gcx, gcy, menuKey, u * 0.030f, ink)
+        else when (ctrl.glyph) {
             GlyphKind.ARROW_L -> drawArrow(c, gcx, gcy, sz, 0, ink)
             GlyphKind.ARROW_U -> drawArrow(c, gcx, gcy, sz, 1, ink)
             GlyphKind.ARROW_R -> drawArrow(c, gcx, gcy, sz, 2, ink)
@@ -1432,6 +1441,10 @@ class TouchControlsOverlay(
 
     /** sym: 0=Cross/A/B, 1=Circle/B/A, 2=Square/X/Y, 3=Triangle/Y/X */
     private fun drawFaceGlyph(c: Canvas, cx: Float, cy: Float, r: Float, sym: Int, defaultInk: Int, alphaFactor: Float) {
+        if (btnStyle == TouchTable.BTN_KEYBOARD && (sym == 1 || sym == 2)) { // the default keys of the songs
+            drawCenteredLabel(c, cx, cy, if (sym == 1) "X" else "A", r * 1.45f, defaultInk) // i18n-ok
+            return
+        }
         if (btnStyle == TouchTable.BTN_XBOX || btnStyle == TouchTable.BTN_STEAMDECK || btnStyle == TouchTable.BTN_NINTENDO) {
             val col = if (btnStyle == TouchTable.BTN_XBOX) withAlpha(xboxColor(sym), alphaFactor) else defaultInk
             drawCenteredLabel(c, cx, cy, faceText(sym), r * 1.45f, col)
@@ -1481,6 +1494,7 @@ class TouchControlsOverlay(
     }
 
     private fun shoulderLabel(right: Boolean): String = when (btnStyle) {
+        TouchTable.BTN_KEYBOARD -> "Shift" // i18n-ok
         TouchTable.BTN_XBOX -> if (right) "RB" else "LB" // i18n-ok
         TouchTable.BTN_STEAMDECK -> if (right) "R1" else "L1" // i18n-ok
         TouchTable.BTN_NINTENDO -> if (right) "R" else "L" // i18n-ok
@@ -1488,12 +1502,14 @@ class TouchControlsOverlay(
     }
 
     private fun selectLabel(): String = when (btnStyle) {
+        TouchTable.BTN_KEYBOARD -> "Bksp" // i18n-ok
         TouchTable.BTN_XBOX, TouchTable.BTN_STEAMDECK -> "VIEW" // i18n-ok
         TouchTable.BTN_NINTENDO -> "-" // i18n-ok
         else -> "SELECT" // i18n-ok
     }
 
     private fun startLabel(): String = when (btnStyle) {
+        TouchTable.BTN_KEYBOARD -> "Enter" // i18n-ok
         TouchTable.BTN_XBOX, TouchTable.BTN_STEAMDECK -> "MENU" // i18n-ok
         TouchTable.BTN_NINTENDO -> "+" // i18n-ok
         else -> "START" // i18n-ok

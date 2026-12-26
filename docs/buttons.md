@@ -4,7 +4,7 @@ Two options that are about the controller, not about the game's rules.
 
 ## Button symbols: `button_style` (`EMOTIONALSENSE_BUTTONS`, `--buttons`)
 
-`auto` (default) | `playstation` | `xbox` | `steamdeck` | `switch`.
+`auto` (default) | `playstation` | `xbox` | `steamdeck` | `switch` | `keyboard`.
 
 | Style | cross (bottom) | circle (right) | square (left) | triangle (top) | letters |
 |---|---|---|---|---|---|

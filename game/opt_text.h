@@ -4,7 +4,7 @@
 
 #define ES_OPT_LANGS 5
 #define ES_OPT_N 32
-#define ES_OPT_NSTR 184
+#define ES_OPT_NSTR 185
 #define ES_OPT_MAXV 10
 #define ES_OPT_TITLE 0       /* string ids */
 #define ES_OPT_NOTE 1

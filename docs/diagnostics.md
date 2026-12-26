@@ -100,7 +100,7 @@ EMOTIONALSENSE_SYNC_LOG=1 ./EmotionalSense-P3-0.4.1-linux-x86_64.AppImage --run
 | `EMOTIONALSENSE_TRACE_HLE_THREAD=<uid>` | one line per HLE call of that thread: `hle[uid@vblank]: name(a0..a3) ra=0x... t=us` | `all` traces every thread |
 | `EMOTIONALSENSE_POKE` | `0xADDR:value[:size]` written at every vblank | debugging only; e.g. life at `0x088D12CC:0x42C80000`; pointer paths are accepted (see the README); a leading `<` pokes only before the gameplay scene (a low-level profile for a result route) |
 | `EMOTIONALSENSE_SPEED` / `--speed` | `respect` (default) or `original` | see `speed.md` |
-| `EMOTIONALSENSE_BUTTONS` / `--buttons` | `auto` (default), `playstation`, `xbox`, `steamdeck`, `switch` | see `buttons.md` |
+| `EMOTIONALSENSE_BUTTONS` / `--buttons` | `auto` (default), `playstation`, `xbox`, `steamdeck`, `switch`, `keyboard` | see `buttons.md` |
 | `EMOTIONALSENSE_TRIGGERS_2T` / `--triggers-2t` | `stick` (default) or `lr` | see `buttons.md` |
 | `EMOTIONALSENSE_KEYMAP` / `--keymap` | `cross=z,circle=x,...` (what differs from the default) | keyboard keys per PSP action; see `buttons.md` |
 | `EMOTIONALSENSE_TEST_CAPTURE_KEY` | a key name (`k`) | test only: presses that key once when the host starts waiting for one (the options dialog's keyboard list) |
