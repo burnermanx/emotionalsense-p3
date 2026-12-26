@@ -13,6 +13,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **Smoother buttons in the launcher:** the circles, arrows and rounded boxes no longer have jagged edges.
 - **No level up prize screen with everything unlocked.** With nothing left to win, the game kept handing out "Player Male" after a song; the level up dialog no longer opens (the level still goes up and is saved). With the item unlock off it appears as before.
 - **The song's title card stays for 2 seconds** before the gameplay, however fast the song loads.
 - **"Keyboard" is now a choice of button symbols**, and on Android the on-screen buttons show the keys (Enter, Esc, Ctrl, Tab) when you play with a keyboard.
