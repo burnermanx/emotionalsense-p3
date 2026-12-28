@@ -13,6 +13,12 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **A new options screen:** choose OPTION on the title and every option of the game and of the recompilation is in one place. SELECT no longer opens anything.
+- **Some items of the original options screen are gone:** data install, save data, reset data and the custom controls.
+
+### Changed
+- The host's options screen replaces the game's OPTION screen (START or confirm on the title item); the SELECT menu and its title hint are removed. Gear position, difficulty, sound output and auto save are written to `SD.BIN` byte by byte, only when the file is the one read at opening (`docs/options-dialog.md`).
+
 ## [0.6.0] - 2026-12-26
 
 - **Smoother buttons in the launcher:** the circles, arrows and rounded boxes no longer have jagged edges.

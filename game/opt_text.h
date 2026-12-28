@@ -4,62 +4,87 @@
 
 #define ES_OPT_LANGS 5
 #define ES_OPT_N 32
-#define ES_OPT_NSTR 185
+#define ES_OPT_NSTR 209
 #define ES_OPT_MAXV 10
 #define ES_OPT_TITLE 0       /* string ids */
 #define ES_OPT_NOTE 1
-#define ES_OPT_HINT_PRE 2       /* "Press ", the SELECT word, " for options" */
-#define ES_OPT_HINT_POST 3
-#define ES_OPT_HINT_SELECT 4
-#define ES_OPT_HINT_BKSP 5
-#define ES_OPT_LAUNCHER 8      /* the last row: open the launcher */
-#define ES_OPT_RESTART 9       /* the row above it: restart the game; its question and its hint */
-#define ES_OPT_RESTART_Q 10
-#define ES_OPT_RESTART_HINT 11
-#define ES_OPT_KEYBOARD 12      /* the keyboard map: the row, "Restore default", "Press a key", "none", "reserved" */
-#define ES_OPT_KB_RESET 13
-#define ES_OPT_KB_PRESS 14
-#define ES_OPT_KB_NONE 15
-#define ES_OPT_KB_RESERVED 16
-#define ES_OPT_CONTROLLER 17    /* the controller map: the row, "Restore default", "Press a button" */
-#define ES_OPT_PAD_RESET 18
-#define ES_OPT_PAD_PRESS 19
-#define ES_OPT_TOAST_RUN 6     /* the texture upscaler's toast: "Upgrading new textures" and "New textures ready" (the count is drawn after it) */
-#define ES_OPT_TOAST_DONE 7
-#define ES_OPT_NOT_BUILT 26     /* "Not built" (the AI pack row with no pack), the two notes under the pack rows, "Restore the default options?" */
-#define ES_OPT_TEXPACK_HINT 27
-#define ES_OPT_MODEL_HINT 28
-#define ES_OPT_RESTORE_Q 29
-#define ES_OPT_APPLY_Q 30       /* "Restart to apply the changes?" and its two buttons */
-#define ES_OPT_BTN_RESTART 31
-#define ES_OPT_BTN_CANCEL 32
-#define ES_OPT_CAL_AUDIO 33     /* the calibration (game/calib.c): stage names, instructions, result screen */
-#define ES_OPT_CAL_VIDEO 34
-#define ES_OPT_CAL_TEST 35
-#define ES_OPT_CAL_HOW_AUDIO 36
-#define ES_OPT_CAL_HOW_VIDEO 37
-#define ES_OPT_CAL_HOW_TEST 38
-#define ES_OPT_CAL_GO 39
-#define ES_OPT_CAL_STOP 40
-#define ES_OPT_CAL_RESULT 41
-#define ES_OPT_CAL_ERROR 42
-#define ES_OPT_CAL_FEW 43
-#define ES_OPT_CAL_SAVE 44
-#define ES_OPT_CAL_DROP 45
-#define ES_OPT_CAL_HOW_AUDIO_KB 46  /* the same two with the keyboard's keys */
-#define ES_OPT_CAL_HOW_VIDEO_KB 47
-#define ES_OPT_CAL_BACK 48
-#define ES_OPT_CAL_TITLE 49
-#define ES_OPT_CAL_FULL 50
-#define ES_OPT_CAL_ONLY_AUDIO 51
-#define ES_OPT_CAL_ONLY_VIDEO 52
-#define ES_OPT_CAL_TRY 53
-#define ES_OPT_CAL_ZERO 54
-#define ES_OPT_CAL_EXIT 55
-#define ES_OPT_CAL_AGAIN 56
-#define ES_OPT_CAL_MENU 57
-#define ES_OPT_CAL_DISCARD 58
-#define ES_OPT_CAL_ADJUST 59
+#define ES_OPT_LAUNCHER 33      /* the last row: open the launcher */
+#define ES_OPT_RESTART 34       /* the row above it: restart the game; its question and its hint */
+#define ES_OPT_RESTART_Q 35
+#define ES_OPT_RESTART_HINT 36
+#define ES_OPT_KEYBOARD 37      /* the keyboard map: the row, "Restore default", "Press a key", "none", "reserved" */
+#define ES_OPT_KB_RESET 38
+#define ES_OPT_KB_PRESS 39
+#define ES_OPT_KB_NONE 40
+#define ES_OPT_KB_RESERVED 41
+#define ES_OPT_CONTROLLER 42    /* the controller map: the row, "Restore default", "Press a button" */
+#define ES_OPT_PAD_RESET 43
+#define ES_OPT_PAD_PRESS 44
+#define ES_OPT_TOAST_RUN 31     /* the texture upscaler's toast: "Upgrading new textures" and "New textures ready" (the count is drawn after it) */
+#define ES_OPT_TOAST_DONE 32
+#define ES_OPT_NOT_BUILT 51     /* "Not built" (the AI pack row with no pack), the two notes under the pack rows, "Restore the default options?" */
+#define ES_OPT_TEXPACK_HINT 52
+#define ES_OPT_MODEL_HINT 53
+#define ES_OPT_RESTORE_Q 54
+#define ES_OPT_APPLY_Q 55       /* "Restart to apply the changes?" and its two buttons */
+#define ES_OPT_BTN_RESTART 56
+#define ES_OPT_BTN_CANCEL 57
+#define ES_OPT_CAL_AUDIO 58     /* the calibration (game/calib.c): stage names, instructions, result screen */
+#define ES_OPT_CAL_VIDEO 59
+#define ES_OPT_CAL_TEST 60
+#define ES_OPT_CAL_HOW_AUDIO 61
+#define ES_OPT_CAL_HOW_VIDEO 62
+#define ES_OPT_CAL_HOW_TEST 63
+#define ES_OPT_CAL_GO 64
+#define ES_OPT_CAL_STOP 65
+#define ES_OPT_CAL_RESULT 66
+#define ES_OPT_CAL_ERROR 67
+#define ES_OPT_CAL_FEW 68
+#define ES_OPT_CAL_SAVE 69
+#define ES_OPT_CAL_DROP 70
+#define ES_OPT_CAL_HOW_AUDIO_KB 71  /* the same two with the keyboard's keys */
+#define ES_OPT_CAL_HOW_VIDEO_KB 72
+#define ES_OPT_CAL_BACK 73
+#define ES_OPT_CAL_TITLE 74
+#define ES_OPT_CAL_FULL 75
+#define ES_OPT_CAL_ONLY_AUDIO 76
+#define ES_OPT_CAL_ONLY_VIDEO 77
+#define ES_OPT_CAL_TRY 78
+#define ES_OPT_CAL_ZERO 79
+#define ES_OPT_CAL_EXIT 3
+#define ES_OPT_CAL_AGAIN 80
+#define ES_OPT_CAL_MENU 81
+#define ES_OPT_CAL_DISCARD 82
+#define ES_OPT_CAL_ADJUST 83
+#define ES_OPT_CAT_SCREEN 2
+#define ES_OPT_CAT_EXIT 3
+#define ES_OPT_GEAR 4
+#define ES_OPT_GEAR_LEFT 5
+#define ES_OPT_GEAR_CENTER 6
+#define ES_OPT_GEAR_RIGHT 7
+#define ES_OPT_DIFFICULTY 8
+#define ES_OPT_EASY 9
+#define ES_OPT_NORMAL 10
+#define ES_OPT_HARD 11
+#define ES_OPT_SOUND_OUT 12
+#define ES_OPT_EARPHONE 13
+#define ES_OPT_SPEAKER 14
+#define ES_OPT_AUTOSAVE 15
+#define ES_OPT_AUTOSAVE_WARN 16
+#define ES_OPT_HELP_SCREEN 17
+#define ES_OPT_HELP_RULES 18
+#define ES_OPT_HELP_CONTROLS 19
+#define ES_OPT_HELP_VIDEO 20
+#define ES_OPT_HELP_TEXTURES 21
+#define ES_OPT_HELP_AUDIO 22
+#define ES_OPT_HELP_GENERAL 23
+#define ES_OPT_HELP_EXIT 24
+#define ES_OPT_HELP_GEAR 25
+#define ES_OPT_HELP_DIFFICULTY 26
+#define ES_OPT_HELP_SOUND 27
+#define ES_OPT_HELP_AUTOSAVE 28
+#define ES_OPT_PICK 29
+#define ES_OPT_BACK 30
 #define ES_OPT_K_VAL 0          /* es_opt_def.kind */
 #define ES_OPT_K_BOOL 1         /* a JSON boolean in launcher.json (values "true" and "false") */
 #define ES_OPT_K_LANG 2         /* the language: also changes the dialog's own */

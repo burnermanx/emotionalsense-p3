@@ -280,6 +280,8 @@ static int savedata_read(const char *path, void *buf, uint32_t cap) {
     return (int)n;
 }
 
+void es_opt_save_path(const char *path);   /* exit_dialog.c */
+
 static void hle_SavedataInitStart(void) {
     uint32_t params = psp_arg(0);
     if (params) {
@@ -311,6 +313,7 @@ static void hle_SavedataInitStart(void) {
                 psp_log("util: SavedataInitStart mode=%u path=%s vblank=%llu size=%u ra=0x%08X\n",
                         mode, path, (unsigned long long)psp_display_vblanks(),
                         psp_read32(params + SD_DATASIZE), psp_cpu.r[PSP_REG_RA]);
+            if (!strcmp(file, "SD.BIN")) es_opt_save_path(path);   /* the options screen writes its bytes there */
             if (mode == 1) {          /* SAVE */
                 uint32_t buf = psp_read32(params + SD_BUF);
                 uint32_t len = psp_read32(params + SD_DATASIZE);

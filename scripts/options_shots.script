@@ -1,24 +1,51 @@
-# The host overlay's screens in one run (round 64: captures with EMOTIONALSENSE_OVERLAY_SHOT_EVERY before and after the redraw-only-on-change
-# change must match): the title's version and hint, the options dialog (open, rows, a value, the tabs, closed), the exit dialog and, with
-# EMOTIONALSENSE_LAUNCHER_BACK=1, the "Restart the game" box. CIRCLE confirms, CROSS cancels (the twin options_shots_cross.script swaps them).
+# The host overlay's screens in one run (the same pictures before and after a drawing change): the title's version, the options screen
+# (START on OPTION: a value column, a scrolling one, the auto save warning, the keyboard list, the restart box, Exit) and the title again.
+# Run with EMOTIONALSENSE_LAUNCHER_BACK=1 and EMOTIONALSENSE_SHOT=750,830,950,1110,1270,1470,1870,2270,2390,2480.
+# CIRCLE confirms, CROSS cancels (the twin options_shots_cross.script swaps them).
 400:2000:5
-520:0001:5
-600:0040:5
-640:0040:5
+600:0020:5
+640:0020:5
 680:0020:5
-720:0200:5
-760:0200:5
-800:0100:5
-840:0010:5
-880:0010:5
-920:2000:5
-980:4000:5
-1000:4000:5
-1060:0001:5
-1100:4000:5
+720:0008:5
+760:0020:5
+800:0020:5
+840:4000:5
+880:4000:5
+920:0040:5
+960:0040:5
+1000:0040:5
+1040:0020:5
+1080:0020:5
+1120:4000:5
 1160:4000:5
-1220:0001:5
-1260:0010:5
-1300:2000:5
-1360:4000:5
-1400:4000:5
+1200:0040:5
+1240:0040:5
+1280:0040:5
+1320:0020:5
+1360:0020:5
+1400:0040:5
+1440:2000:5
+1480:4000:5
+1520:0010:5
+1560:0010:5
+1600:0010:5
+1640:0010:5
+1680:0020:5
+1720:0040:5
+1760:0040:5
+1800:0040:5
+1840:2000:5
+1880:4000:5
+1920:4000:5
+1960:0040:5
+2000:0040:5
+2040:0040:5
+2080:0040:5
+2120:0020:5
+2160:0010:5
+2200:0010:5
+2240:2000:5
+2280:4000:5
+2320:4000:5
+2360:0040:5
+2440:2000:5
