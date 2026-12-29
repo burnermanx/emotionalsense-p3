@@ -13,7 +13,7 @@ While the title is on screen (scene 1, title class, substate 1: the same test as
 ## The screen
 
 It takes the place of the game's own OPTION screen: with the title's carousel on OPTION (scene object +0x14 == 3), START or confirm opens
-it and the game never sees the press. On Android the options button opens it too. SELECT opens nothing. `EMOTIONALSENSE_EXIT_DIALOG=0`
+it and the game never sees the press. On Android the options button opens it too. SELECT on the title turns the carousel to OPTION and, only the first time (`options_note_seen` in the data folder), says the options are there now. `EMOTIONALSENSE_EXIT_DIALOG=0`
 turns it off (the game's own screen comes back).
 
 Three columns: category, row, value. Up/down move (wrapping); right or confirm go in or choose; cancel (or left) goes back one level;

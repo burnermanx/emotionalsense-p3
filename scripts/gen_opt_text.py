@@ -54,6 +54,12 @@ EXTRA = {   # strings the locales have no key for: (en, pt-BR, es, ja, ko)
                 "変更を反映するため再起動しますか？", "변경 사항을 적용하려면 다시 시작할까요?"),   # closing the menu with restart-only changes (round 66)
     "btn_restart": ("RESTART", "REINICIAR", "REINICIAR", "再起動", "다시 시작"),
     "btn_cancel": ("CANCEL", "CANCELAR", "CANCELAR", "キャンセル", "취소"),
+    # SELECT on the title, shown once: where the options went
+    "moved_q": ("The options are now in OPTION.", "As opções agora ficam em OPTION.", "Las opciones ahora están en OPTION.",
+                "設定はOPTIONに移りました。", "설정은 이제 OPTION에 있습니다."),
+    "moved_hint": ("Confirm on OPTION to open them.", "Confirme em OPTION para abri-las.", "Confirma en OPTION para abrirlas.",
+                   "OPTIONで決定すると開きます。", "OPTION에서 확인을 누르면 열립니다."),
+    "moved_ok": ("OK", "OK", "OK", "OK", "OK"),
     "cal_audio": ("Audio", "Áudio", "Audio", "音声", "오디오"),   # the calibration (round 69, game/calib.c)
     "cal_video": ("Video", "Vídeo", "Vídeo", "映像", "비디오"),
     "cal_test": ("Test", "Teste", "Prueba", "テスト", "테스트"),
@@ -280,6 +286,7 @@ def main():
     kbtab, kbpos = tabof["keymap"]
     extra = [sid(EXTRA["not_built"], "value"), sid(EXTRA["texpack_hint"], "note"), sid(EXTRA["model_hint"], "note"), sid(EXTRA["restore_q"], "label"),
              sid(EXTRA["apply_q"], "label"), sid(EXTRA["btn_restart"], "value"), sid(EXTRA["btn_cancel"], "value")]
+    moved = [sid(EXTRA["moved_q"], "label"), sid(EXTRA["moved_hint"], "note"), sid(EXTRA["moved_ok"], "value")]
     cal = {n: sid(EXTRA["cal_" + n], "note" if n.startswith(("how", "few", "adjust")) else "label")
            for n in ("audio", "video", "test", "how_audio", "how_video", "how_test", "go", "stop", "result", "error", "few", "save",
                      "drop", "how_audio_kb", "how_video_kb", "back", "title", "full", "only_audio", "only_video", "try", "zero", "exit", "again", "menu", "discard", "adjust")}
@@ -356,6 +363,9 @@ def main():
 #define ES_OPT_APPLY_Q %d       /* "Restart to apply the changes?" and its two buttons */
 #define ES_OPT_BTN_RESTART %d
 #define ES_OPT_BTN_CANCEL %d
+#define ES_OPT_MOVED_Q %d       /* the box SELECT on the title shows once: two lines and its button */
+#define ES_OPT_MOVED_HINT %d
+#define ES_OPT_MOVED_OK %d
 #define ES_OPT_CAL_AUDIO %d     /* the calibration (game/calib.c): stage names, instructions, result screen */
 #define ES_OPT_CAL_VIDEO %d
 #define ES_OPT_CAL_TEST %d
@@ -415,7 +425,7 @@ extern const int es_opt_pad_act[16];
 extern const int es_opt_tab_str[ES_OPT_NTABS];
 
 #endif
-""" % (len(rows), len(strs), title, note, olaunch, *orestart, *kb, *pad, *toast, *extra, *cal.values(),
+""" % (len(rows), len(strs), title, note, olaunch, *orestart, *kb, *pad, *toast, *extra, *moved, *cal.values(),
        "".join("#define ES_OPT_%s %d\n" % (n.upper(), i) for n, i in scr.items()), len(TABS), kbtab, kbpos))
     print("wrote game/opt_text.[ch]: %d strings, %d options" % (len(strs), len(rows)))
 

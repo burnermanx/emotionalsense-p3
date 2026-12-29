@@ -142,7 +142,7 @@ check_exit() {
 }
 check_exit
 
-# --- The options screen: START on the title's OPTION item opens it (SELECT opens nothing). The routes drive its three
+# --- The options screen: START on the title's OPTION item opens it (SELECT only takes the carousel there). The routes drive its three
 # columns (category, row, value): up/down move, right or confirm go in, cancel goes back; cancel on the categories closes.
 opt_keys() {   # the edition's confirm ($k) and cancel ($kc) buttons
     if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; kc=2000; cm=cross; else k=2000; kc=4000; cm=circle; fi
@@ -158,7 +158,6 @@ check_options() {
     log=$(mktemp)
     rm -f "$tmp/launcher.json"
     opt_start options
-    printf '560:0001:6\n' >> "$scr"                                       # SELECT on the title: nothing
     st 0020 0020 0040 "$k" "$kc"                                          # Game screen: the next gear
     st 0040 0040 0020 0040 0020 0040 0040 "$k" "$kc"                      # Controls: button symbols auto -> xbox
     st 0040 0020 0020 0040 "$k" "$kc"                                     # Video: scale auto -> native
@@ -193,6 +192,35 @@ check_options() {
     echo "OK: options screen: START on OPTION opens (SELECT does not), options written to launcher.json, the gear to SD.BIN, the title stays"
 }
 check_options
+
+# SELECT on the title: the carousel turns to OPTION and the note shows once per data folder (the second run only turns).
+check_select() {
+    log=$(mktemp); scr="$wrap/select.script"
+    rm -f "$tmp/options_note_seen"
+    opt_keys
+    printf '400:2000:5\n600:0001:6\n800:%s:5\n' "$k" > "$scr"
+    ok=1
+    for run in 1 2; do
+        rc=0
+        EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$scr" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+            "$game" --data "$tmp" --frames 900 --renderer null >"$log" 2>&1 || rc=$?
+        [ "$rc" = 0 ] && [ -f "$tmp/options_note_seen" ] || ok=0
+        grep -q 'title: left' "$log" && ok=0
+        if [ "$run" = 1 ]; then   # the confirm at 800 closes the note
+            grep -q 'options: note closed' "$log" || ok=0
+            grep -q 'options: screen opened' "$log" && ok=0
+        else                      # no note: the same confirm, now on OPTION, opens the screen
+            grep -q 'exit: confirmation opened' "$log" && ok=0
+            grep -q 'options: screen opened' "$log" || ok=0
+        fi
+        [ "$ok" = 1 ] || break
+    done
+    rm -f "$tmp/options_note_seen"
+    if [ "$ok" != 1 ]; then echo "FAIL: SELECT on the title (run $run, rc=$rc)" >&2; grep -E 'options:|title:|exit:' "$log" | tail -12 >&2; rm -f "$log"; return 1; fi
+    rm -f "$log"
+    echo "OK: SELECT on the title takes the carousel to OPTION, with the note only the first time"
+}
+check_select
 
 # --- Parity of the launcher's options and the dialog's (round 65): one route changes every option the dialog gained (refresh, the AI pack's four rows,
 # key trim, both unlocks, language, update check), then "Restore defaults" (the yes/no box, YES). launcher.json must hold the values, es_main.load_config

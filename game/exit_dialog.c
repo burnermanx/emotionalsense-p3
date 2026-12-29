@@ -183,7 +183,7 @@ static int g_launcher_row;               /* two more rows at the end: "Restart t
 int es_exit_code;                        /* the process exit code the host leaves with (0, or ES_EXIT_OPEN_LAUNCHER) */
 #define ES_EXIT_OPEN_LAUNCHER 75         /* = launcher/es_main.py GAME_EXIT_OPEN_LAUNCHER */
 #define ES_EXIT_RESTART 76               /* = launcher/es_main.py GAME_EXIT_RESTART */
-static int g_restart;                    /* the confirmation box on screen is not the exit one (opened from the options): 1 "Restart the game?", 2 "Restore defaults?", 3 "Restart to apply the changes?" */
+static int g_restart;                    /* the confirmation box on screen is not the exit one (opened from the options): 1 "Restart the game?", 2 "Restore defaults?", 3 "Restart to apply the changes?", 4 the one-button note of where the options went */
 int es_shell_mode;                       /* host.c: the game runs in a shell that restarts it on the exit code 76 */
 /* The rows of a category: an option index, or one of these. */
 enum { ROW_KB = -1, ROW_PAD = -2, ROW_GEAR = -3, ROW_DIFFICULTY = -4, ROW_SOUND = -5, ROW_AUTOSAVE = -6, ROW_RESTART = -7, ROW_LAUNCHER = -8 };
@@ -562,10 +562,26 @@ static int on_title(void) {
 #define TITLE_ITEM_OPTION 3u
 static int on_option_item(void) { return psp_read32(psp_read32(psp_read32(SCENE_PTR)) + TITLE_ITEM) == TITLE_ITEM_OPTION; }
 
+static uint32_t g_goto_vb;               /* SELECT on the title: the vblank the carousel started to turn to OPTION (0 not turning) */
+static int g_moved_seen;                 /* the note below was shown in this run */
+
 static void open_dialog(void) {
     atomic_store(&g_sel, 1);        /* default: No */
     atomic_store(&g_open, 1);
     psp_log("exit: confirmation opened\n");
+}
+
+/* once per install (a file, since the launcher drops the keys it does not know from launcher.json): where the options went */
+static void moved_note(void) {
+    char path[1200];
+    snprintf(path, sizeof path, "%s/options_note_seen", g_root);
+    FILE *f = g_root[0] ? fopen(path, "r") : NULL;
+    if (f) { fclose(f); return; }
+    if (g_moved_seen) return;
+    g_moved_seen = 1;
+    if (g_root[0] && (f = fopen(path, "w")) != NULL) fclose(f);
+    g_restart = 4;
+    open_dialog();
 }
 
 #ifdef __ANDROID__
@@ -634,6 +650,7 @@ void es_exit_touch(float x, float y) {
     if (atomic_load(&g_open)) {                                   /* YES and NO: bars 90 x 25 at +-49 units, 111.5 below the panel's top */
         const float cy = 136.0f - 70.0f + 111.5f;
         if (y < cy - 14.0f || y > cy + 14.0f) return;
+        if (g_restart == 4) { if (x >= 193.0f && x <= 287.0f) synth(PAD_CONFIRM); return; }
         for (int k = 0; k < 2; k++) {
             const float cx = 240.0f + (k == 0 ? -49.0f : 49.0f);
             if (x >= cx - 47.0f && x <= cx + 47.0f) { atomic_store(&g_sel, k); synth(PAD_CONFIRM); return; }
@@ -784,6 +801,26 @@ uint32_t es_exit_filter(uint32_t btns) {
         const int enter = (btns & (PAD_START | PAD_CONFIRM)) != 0;
         const int entered = enter && !prev_enter;
         prev_enter = enter;
+        const int sel = (btns & PAD_SELECT) != 0;
+        /* SELECT, the old menu's button: the carousel turns right until OPTION, then the note */
+        if (g_enabled && title) {
+            const uint32_t vb = (uint32_t)psp_display_vblanks();
+            if (sel && !prev_select && title_reads >= ARM_FRAMES && !g_goto_vb) g_goto_vb = vb;
+            if (g_goto_vb) {
+                if (on_option_item()) {
+                    g_goto_vb = 0;
+                    moved_note();
+                    if (atomic_load(&g_open)) {
+                        prev_select = sel; prev_confirm = (btns & PAD_CONFIRM) != 0; prev_cancel = cancel != 0;
+                        prev_dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
+                        return 0;
+                    }
+                } else if (enter || cancel || (btns & (PAD_LEFT | PAD_RIGHT)) || vb - g_goto_vb > 300) g_goto_vb = 0;   /* the player's */
+                else if ((vb - g_goto_vb) % 24 < 4) btns |= PAD_RIGHT;
+            }
+            btns &= ~(uint32_t)PAD_SELECT;
+        } else g_goto_vb = 0;
+        prev_select = sel;
         if (g_enabled && title && on_option_item()) {
             if (entered) {
                 open_options();
@@ -807,6 +844,18 @@ uint32_t es_exit_filter(uint32_t btns) {
     }
 
     /* open: the game sees nothing */
+    if (g_restart == 4) {                     /* one button: confirm or cancel closes it */
+        const int cf = (btns & PAD_CONFIRM) != 0, ce = cancel != 0;
+        if ((cf && !prev_confirm) || (ce && !prev_cancel) || esc) {
+            g_restart = 0;
+            atomic_store(&g_open, 0);
+            title_reads = 0;
+            hold_mask = (int)btns;
+            psp_log("options: note closed\n");
+        }
+        prev_confirm = cf; prev_cancel = ce;
+        return 0;
+    }
     int sel = atomic_load(&g_sel);
     int dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
     int newdir = dir & ~prev_dir;
@@ -1693,13 +1742,16 @@ int es_exit_overlay(uint32_t *px, int w, int h) {
     const float rr = 6.0f * S, ow = 2.0f * S;
     draw_panel(px, w, h, pcx, pcy, pw, ph, rr, ow);
     /* the question, white, in the upper part */
-    if (g_restart) draw_text(px, w, h, opt_text(g_restart == 3 ? ES_OPT_APPLY_Q : g_restart == 2 ? ES_OPT_RESTORE_Q : ES_OPT_RESTART_Q), pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
+    if (g_restart == 4) {
+        draw_text(px, w, h, opt_text(ES_OPT_MOVED_Q), pcx, pcy - ph * 0.5f + 45.0f * S, s, 0xFFFFFF, 1.0f);
+        draw_text(px, w, h, opt_text(ES_OPT_MOVED_HINT), pcx, pcy - ph * 0.5f + 70.0f * S, s, 0x808080, 1.0f);
+    } else if (g_restart) draw_text(px, w, h, opt_text(g_restart == 3 ? ES_OPT_APPLY_Q : g_restart == 2 ? ES_OPT_RESTORE_Q : ES_OPT_RESTART_Q), pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
     else draw_text(px, w, h, &tx[0], pcx, pcy - ph * 0.5f + 56.6f * S, s, 0xFFFFFF, 1.0f);
     /* YES and NO: bars 90 x 25 units, 49 units either side of the centre */
-    for (int k = 0; k < 2; k++) {
-        const float cx = pcx + (k == 0 ? -49.0f : 49.0f) * S, cy = pcy - ph * 0.5f + 111.5f * S;
-        const es_exit_text *bt = g_restart == 3 ? opt_text(k == 0 ? ES_OPT_BTN_RESTART : ES_OPT_BTN_CANCEL) : &tx[1 + k];
-        if (sel == k) {
+    for (int k = 0; k < (g_restart == 4 ? 1 : 2); k++) {
+        const float cx = pcx + (g_restart == 4 ? 0.0f : k == 0 ? -49.0f : 49.0f) * S, cy = pcy - ph * 0.5f + 111.5f * S;
+        const es_exit_text *bt = g_restart == 4 ? opt_text(ES_OPT_MOVED_OK) : g_restart == 3 ? opt_text(k == 0 ? ES_OPT_BTN_RESTART : ES_OPT_BTN_CANCEL) : &tx[1 + k];
+        if (sel == k || g_restart == 4) {
             const float bw = 90.0f * S, bh = 25.0f * S;
             for (int y = (int)(cy - bh * 0.5f); y < (int)(cy + bh * 0.5f); y++)
                 for (int x = (int)(cx - bw * 0.5f); x < (int)(cx + bw * 0.5f); x++) {

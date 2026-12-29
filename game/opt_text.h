@@ -4,7 +4,7 @@
 
 #define ES_OPT_LANGS 5
 #define ES_OPT_N 32
-#define ES_OPT_NSTR 209
+#define ES_OPT_NSTR 212
 #define ES_OPT_MAXV 10
 #define ES_OPT_TITLE 0       /* string ids */
 #define ES_OPT_NOTE 1
@@ -29,33 +29,36 @@
 #define ES_OPT_APPLY_Q 55       /* "Restart to apply the changes?" and its two buttons */
 #define ES_OPT_BTN_RESTART 56
 #define ES_OPT_BTN_CANCEL 57
-#define ES_OPT_CAL_AUDIO 58     /* the calibration (game/calib.c): stage names, instructions, result screen */
-#define ES_OPT_CAL_VIDEO 59
-#define ES_OPT_CAL_TEST 60
-#define ES_OPT_CAL_HOW_AUDIO 61
-#define ES_OPT_CAL_HOW_VIDEO 62
-#define ES_OPT_CAL_HOW_TEST 63
-#define ES_OPT_CAL_GO 64
-#define ES_OPT_CAL_STOP 65
-#define ES_OPT_CAL_RESULT 66
-#define ES_OPT_CAL_ERROR 67
-#define ES_OPT_CAL_FEW 68
-#define ES_OPT_CAL_SAVE 69
-#define ES_OPT_CAL_DROP 70
-#define ES_OPT_CAL_HOW_AUDIO_KB 71  /* the same two with the keyboard's keys */
-#define ES_OPT_CAL_HOW_VIDEO_KB 72
-#define ES_OPT_CAL_BACK 73
-#define ES_OPT_CAL_TITLE 74
-#define ES_OPT_CAL_FULL 75
-#define ES_OPT_CAL_ONLY_AUDIO 76
-#define ES_OPT_CAL_ONLY_VIDEO 77
-#define ES_OPT_CAL_TRY 78
-#define ES_OPT_CAL_ZERO 79
+#define ES_OPT_MOVED_Q 58       /* the box SELECT on the title shows once: two lines and its button */
+#define ES_OPT_MOVED_HINT 59
+#define ES_OPT_MOVED_OK 60
+#define ES_OPT_CAL_AUDIO 61     /* the calibration (game/calib.c): stage names, instructions, result screen */
+#define ES_OPT_CAL_VIDEO 62
+#define ES_OPT_CAL_TEST 63
+#define ES_OPT_CAL_HOW_AUDIO 64
+#define ES_OPT_CAL_HOW_VIDEO 65
+#define ES_OPT_CAL_HOW_TEST 66
+#define ES_OPT_CAL_GO 67
+#define ES_OPT_CAL_STOP 68
+#define ES_OPT_CAL_RESULT 69
+#define ES_OPT_CAL_ERROR 70
+#define ES_OPT_CAL_FEW 71
+#define ES_OPT_CAL_SAVE 72
+#define ES_OPT_CAL_DROP 73
+#define ES_OPT_CAL_HOW_AUDIO_KB 74  /* the same two with the keyboard's keys */
+#define ES_OPT_CAL_HOW_VIDEO_KB 75
+#define ES_OPT_CAL_BACK 76
+#define ES_OPT_CAL_TITLE 77
+#define ES_OPT_CAL_FULL 78
+#define ES_OPT_CAL_ONLY_AUDIO 79
+#define ES_OPT_CAL_ONLY_VIDEO 80
+#define ES_OPT_CAL_TRY 81
+#define ES_OPT_CAL_ZERO 82
 #define ES_OPT_CAL_EXIT 3
-#define ES_OPT_CAL_AGAIN 80
-#define ES_OPT_CAL_MENU 81
-#define ES_OPT_CAL_DISCARD 82
-#define ES_OPT_CAL_ADJUST 83
+#define ES_OPT_CAL_AGAIN 83
+#define ES_OPT_CAL_MENU 84
+#define ES_OPT_CAL_DISCARD 85
+#define ES_OPT_CAL_ADJUST 86
 #define ES_OPT_CAT_SCREEN 2
 #define ES_OPT_CAT_EXIT 3
 #define ES_OPT_GEAR 4
