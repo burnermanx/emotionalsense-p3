@@ -12,8 +12,8 @@ While the title is on screen (scene 1, title class, substate 1: the same test as
 
 ## The screen
 
-It takes the place of the game's own OPTION screen: with the title's carousel on OPTION (scene object +0x14 == 3), START or confirm opens
-it and the game never sees the press. On Android the options button opens it too. The title's corner says "Press [SELECT] for options"; SELECT there turns the carousel to OPTION and, only the first time (`options_note_seen` in the data folder), says the options are there now. `EMOTIONALSENSE_EXIT_DIALOG=0`
+It covers the game's own OPTION screen: with the title's carousel on OPTION (scene object +0x14 == 3), START or confirm opens
+it. On Android the options button opens it too (from the title, through the carousel). The title's corner says "Press [SELECT] for options"; SELECT there turns the carousel to OPTION and, only the first time (`options_note_seen` in the data folder), says the options are there now. `EMOTIONALSENSE_EXIT_DIALOG=0`
 turns it off (the game's own screen comes back).
 
 Three columns: category, row, value. Up/down move (wrapping); right or confirm go in or choose; cancel (or left) goes back one level;
@@ -42,6 +42,22 @@ key shows a note; the change is applied at once and written to `launcher.json` (
 list for the controller buttons (`pad_<action>`; with no controller, Esc or 10 seconds end the wait). The key names are drawn from an ASCII glyph atlas
 (`es_opt_glyphs`, generated like the other texts); the action names are English literals, like "PlayStation". `opt_json.c` now also keeps a nested value
 (the launcher's `app_update_info`) as it is: before, one cached update made the file "unreadable" and no option of the dialog was saved.
+
+### The game's OPTION runs underneath (rounds 119 and 120)
+
+So that the game plays its own OPTION music, leaving effect and return to the title, the press goes through (as START) and the game
+opens its screen, which the player never sees: an edition table with `ES_TITLE_SUB_OPTION` (the title object's sub-state, +0x10, while
+OPTION is open; 5 in the six editions, each proven by a run) turns this on. States (`g_over`, `exit_dialog.c`):
+
+- **enter:** black fades in over 4 vblanks and stays; the player's pad does nothing. When the sub-state is OPTION's, our screen opens.
+  After 120 vblanks without it the pad goes back to the game.
+- **shown:** our screen (and its boxes and lists) covers the frame; the game receives no control.
+- **leave:** black, and the game gets its cancel button in pulses until the title is back (limit 600 vblanks). **Never confirm:** its
+  "SAVE & EXIT" writes back what the game read on entry. If something changed it asks "Save changes and quit?", where the second
+  cancel answers No, so the values written by our screen stay. "Calibrate" opens only after this, on the title.
+
+Measured on the presented frame (PC, Vulkan): from the press to our screen and from our screen to the title only black and the two
+screens appear; the first frame after the black is already the title fading in.
 
 ## Live or after a restart (measured)
 
