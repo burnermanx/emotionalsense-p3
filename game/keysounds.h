@@ -10,12 +10,14 @@
 #define ES_TRACK_WORDS 0xA02
 #define ES_TRACK_N     0xA01             /* index of the count */
 #define ES_NO_SOUND    0x407F0000u       /* an event's data: pan, volume, sound id 0 */
+/* The 5th word of an event that plays alone on tracks 18..63: | the track whose sounds it uses. The game has sound tables
+ * for tracks 0..20 only (es_av_player). It stays in the chart, which a Retry plays again without parsing it anew. */
+#define ES_BANK_MARK   0x4B530000u
 
 /* tr[t] is track t's words, NULL if there is none. One source track, one destination (a track has one voice: a new sound
  * cuts the previous one). A silent note is never copied, so a second call on the same chart (seek, resume) does nothing.
- * bank[dest] receives the source track: the game finds a track's sounds by it (es_av_player).
  * Returns the number of sounds moved out, -1 if a track found no destination (its notes keep their sound). */
-static inline int es_keysounds_split(uint32_t *const tr[64], uint8_t bank[64])
+static inline int es_keysounds_split(uint32_t *const tr[64])
 {
     int moved = 0, dest = 18, full = 0;
     for (int t = 1; t <= 16; t++) {
@@ -28,13 +30,13 @@ static inline int es_keysounds_split(uint32_t *const tr[64], uint8_t bank[64])
         while (dest < 64 && (!tr[dest] || tr[dest][ES_TRACK_N])) dest++;
         if (dest == 64) { full = 1; continue; }
         uint32_t *to = tr[dest], o = 0;
-        bank[dest] = (uint8_t)t;
         for (i = 0; i < n; i++) {
             uint32_t *e = src + 1 + i * 5;
             const uint32_t type = e[1] & 0xFFu;
             if (type != 4 && !(type == 1 && (e[2] & 0xFFFFu))) continue;      /* notes that sound, and volumes */
             memcpy(to + 1 + o * 5, e, 20);
             to[1 + o * 5 + 1] = type | (uint32_t)dest << 8;
+            to[1 + o * 5 + 4] = ES_BANK_MARK | (uint32_t)t;
             o++;
             if (type == 1) { e[2] = ES_NO_SOUND; moved++; }
         }
