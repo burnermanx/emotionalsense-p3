@@ -136,7 +136,7 @@
  "options.keysounds": "키음",
  "options.keysounds.buttons": "버튼으로 재생",
  "options.keysounds.music": "음악과 함께",
- "options.hint_keysounds": "음악과 함께: 모든 노트 소리가 곡에 맞춰 저절로 재생되고 버튼은 소리를 내지 않습니다. 오디오 오프셋과 함께 사용하세요. 판정과 점수는 바뀌지 않습니다.",
+ "options.hint_keysounds": "음악과 함께: 모든 노트 소리가 곡에 맞춰 저절로 재생되고 버튼은 소리를 내지 않습니다. 오디오 오프셋과 함께 사용하세요. 판정과 점수는 바뀌지 않습니다. 다음 곡부터 적용됩니다.",
  "options.audio_output": "오디오 출력",
  "options.audio_output.stereo": "스테레오",
  "options.audio_output.mono": "모노",

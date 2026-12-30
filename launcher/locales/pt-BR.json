@@ -136,7 +136,7 @@
  "options.keysounds": "Keysounds",
  "options.keysounds.buttons": "Pelos botões",
  "options.keysounds.music": "Junto com a música",
- "options.hint_keysounds": "Junto com a música: cada nota soa sozinha, no tempo da música, e os botões não fazem som. Use com o offset de áudio. Julgamento e pontos não mudam.",
+ "options.hint_keysounds": "Junto com a música: cada nota soa sozinha, no tempo da música, e os botões não fazem som. Use com o offset de áudio. Julgamento e pontos não mudam. Vale a partir da próxima música.",
  "options.audio_output": "Saída de áudio",
  "options.audio_output.stereo": "Estéreo",
  "options.audio_output.mono": "Mono",

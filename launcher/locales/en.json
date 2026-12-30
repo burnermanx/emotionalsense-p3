@@ -136,7 +136,7 @@
  "options.keysounds": "Keysounds",
  "options.keysounds.buttons": "On the buttons",
  "options.keysounds.music": "With the music",
- "options.hint_keysounds": "With the music: every note sounds by itself, in time with the song, and the buttons make no sound. Use it with an audio offset. Judgment and score do not change.",
+ "options.hint_keysounds": "With the music: every note sounds by itself, in time with the song, and the buttons make no sound. Use it with an audio offset. Judgment and score do not change. Takes effect at the next song.",
  "options.audio_output": "Audio output",
  "options.audio_output.stereo": "Stereo",
  "options.audio_output.mono": "Mono",

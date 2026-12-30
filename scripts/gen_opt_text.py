@@ -177,7 +177,7 @@ OPTS = [
     ("vrr", "options.vrr", [("auto", loc("options.auto")), ("on", loc("options.on")), ("off", loc("options.off"))], 0, -1, 0),
     ("video_upscale", "options.video_upscale", [("on", loc("options.on")), ("off", loc("options.off"))], 1, 0, 0),
     ("bga_smooth", "options.bga", [("0", loc("options.bga.0")), ("blend", loc("options.bga.blend"))], 0, 0, 0),
-    ("keysounds", "options.keysounds", [(v, loc("options.keysounds." + v)) for v in ("buttons", "music")], 0, 0, 0),
+    ("keysounds", "options.keysounds", [(v, loc("options.keysounds." + v)) for v in ("buttons", "music")], 1, 0, 0),
     ("audio_offset", "options.audio_offset", (-200, 500, 5), 0, 0, K_NUM),
     ("video_offset", "options.video_offset", (-200, 200, 5), 0, 0, K_NUM),
     ("calibrate", "options.calibrate", [], 2, 0, K_ACT),

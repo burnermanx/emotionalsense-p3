@@ -136,7 +136,7 @@
  "options.keysounds": "Keysounds",
  "options.keysounds.buttons": "Con los botones",
  "options.keysounds.music": "Con la música",
- "options.hint_keysounds": "Con la música: cada nota suena sola, a tiempo con la canción, y los botones no suenan. Úsalo con el ajuste de audio. El juicio y la puntuación no cambian.",
+ "options.hint_keysounds": "Con la música: cada nota suena sola, a tiempo con la canción, y los botones no suenan. Úsalo con el ajuste de audio. El juicio y la puntuación no cambian. Se aplica desde la próxima canción.",
  "options.audio_output": "Salida de audio",
  "options.audio_output.stereo": "Estéreo",
  "options.audio_output.mono": "Mono",
