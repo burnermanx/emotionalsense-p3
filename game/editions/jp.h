@@ -66,6 +66,7 @@
 #define ES_APP_PTR           0x000CA72Cu  /* pointer to the scene machine [JP: match from us200: unique] */
 #define ES_SCENE_WORD      0x0805E874u  /* a fallback only (the pointer at ES_APP_PTR is read first); KR value, not measured here */
 #define ES_TITLE_CLASS       0x000CC774u  /* JP: match from us200: unique */
+#define ES_TITLE_SUB_OPTION  5u           /* the title object's sub-state (+0x10) while the game's OPTION is open */
 #define ES_AES_TD            0x000C6270u  /* the game's own AES tables [JP: match from us200: unique] */
 #define ES_AES_S             0x000C5170u  /* JP: match from us200: unique */
 #define ES_UMD_FMT_LO        0x000BB5E8u  /* JP: the anti-copy check's format strings: the KR block (0xB9A00..0xB9D00) found by its first string; same 0x300 span */

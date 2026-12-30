@@ -67,6 +67,7 @@
 #define ES_APP_PTR           0x000CA330u  /* pointer to the scene machine [KR102: match from us200: unique] */
 #define ES_SCENE_WORD      0x0805E874u  /* a fallback only (the pointer at ES_APP_PTR is read first); KR value, not measured here */
 #define ES_TITLE_CLASS       0x000CC37Cu  /* KR102: match from us200: unique */
+#define ES_TITLE_SUB_OPTION  5u           /* the title object's sub-state (+0x10) while the game's OPTION is open */
 #define ES_AES_TD            0x000C5E80u  /* the game's own AES tables [KR102: match from us200: unique] */
 #define ES_AES_S             0x000C4D80u  /* KR102: match from us200: unique */
 #define ES_UMD_FMT_LO        0x00000000u  /* the anti-copy check's format strings -- no anti-copy check in the PSN executable: the trace filter stays off */

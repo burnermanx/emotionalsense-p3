@@ -178,6 +178,22 @@ static int pick_lang(void) { return pick_lang_from(1); }
 extern int djmax_button_style;           /* buttons.c: the one live option so far (docs/options-dialog.md) */
 
 static atomic_int g_opt_open;
+/* The game's own OPTION runs under the screen (rounds 119 and 120): the press goes through, the game opens its OPTION (its music,
+ * its leaving and coming back to the title), black covers all of it, and on closing the game is sent back with its cancel button.
+ * Only an edition whose table names the title sub-state of OPTION; the others open the screen without the game's. */
+#ifndef ES_TITLE_SUB_OPTION
+#define ES_TITLE_SUB_OPTION 0u
+#endif
+enum { OVER_OFF, OVER_ENTER, OVER_SHOWN, OVER_LEAVE };
+static atomic_int g_over;
+static atomic_uint g_over_vb;            /* when it entered the state */
+static int g_over_calib;                 /* "calibrate" was chosen: it opens once the game is back on the title */
+static void over_set(int state) {
+    atomic_store(&g_over_vb, (unsigned)psp_display_vblanks());
+    atomic_store(&g_over, state);
+    psp_log("options: game's OPTION %s at vblank %llu\n", state == OVER_OFF ? "gone" : state == OVER_ENTER ? "asked for" : state == OVER_SHOWN ? "covered" : "leaving",
+            (unsigned long long)psp_display_vblanks());
+}
 static int g_opt_row, g_opt_top;         /* selected row; first visible row (indexes into g_vis) */
 static int g_kb;                         /* the list open (below): 1 keyboard, 2 controller */
 static int g_launcher_row;               /* two more rows at the end: "Restart the game" and "Open the launcher" (only when a launcher started the game) */
@@ -549,15 +565,18 @@ static void opt_restore(void) {
     psp_log("options: defaults restored\n");
 }
 
-/* Is the game showing its title screen, and has it been for a moment? */
-static int on_title(void) {
+/* the title scene's sub-state (1 title, 3 menus, ES_TITLE_SUB_OPTION), 0 in any other scene */
+static uint32_t title_sub(void) {
     if (psp_scene_now() != TITLE_SCENE) return 0;
     uint32_t app = psp_read32(SCENE_PTR);
     if (app < PSP_RAM_BASE || app >= PSP_RAM_BASE + 0x02000000u) return 0;
     uint32_t obj = psp_read32(app + 0);
     if (obj < PSP_RAM_BASE || obj >= PSP_RAM_BASE + 0x02000000u) return 0;
-    return psp_read32(obj) == TITLE_CLASS && psp_read32(obj + TITLE_SUBSTATE) == 1;
+    return psp_read32(obj) == TITLE_CLASS ? psp_read32(obj + TITLE_SUBSTATE) : 0;
 }
+
+/* Is the game showing its title screen? */
+static int on_title(void) { return title_sub() == 1; }
 
 /* the title's carousel is on OPTION (0 ARCADE, 1 MISSION, 2 LOUNGE, 3 OPTION); call only when on_title() */
 #define TITLE_ITEM        0x14u
@@ -565,6 +584,7 @@ static int on_title(void) {
 static int on_option_item(void) { return psp_read32(psp_read32(psp_read32(SCENE_PTR)) + TITLE_ITEM) == TITLE_ITEM_OPTION; }
 
 static uint32_t g_goto_vb;               /* SELECT on the title: the vblank the carousel started to turn to OPTION (0 not turning) */
+static int g_goto_open;                  /* ... and open the screen there (the Android options button) */
 static int g_moved_seen;                 /* the note below was shown in this run */
 
 static void open_dialog(void) {
@@ -597,7 +617,7 @@ static atomic_int g_synth_n;             /* how many reads are left */
 static void synth(uint32_t b) { atomic_store(&g_synth, b); atomic_store(&g_synth_n, 3); }
 
 /* 0 none, 1 the yes/no box (exit, restart), 2 the options (or its keyboard list) */
-int es_exit_dialog_kind(void) { return atomic_load(&g_opt_open) ? 2 : atomic_load(&g_open) ? 1 : 0; }
+int es_exit_dialog_kind(void) { return atomic_load(&g_opt_open) ? 2 : atomic_load(&g_open) ? 1 : atomic_load(&g_over) ? 2 : 0; }
 static atomic_int g_open_opt_req;
 int es_exit_on_title(void) { return atomic_load(&g_on_title); }
 void es_exit_request_options(void) { atomic_store(&g_open_opt_req, 1); }
@@ -744,7 +764,7 @@ uint32_t es_exit_filter(uint32_t btns) {
                 psp_window_request_close();
             } else if (cf && r >= 0 && !strcmp(es_opt_defs[r].key, "calibrate")) {
                 screen_hide();
-                es_calib_open();
+                if (atomic_load(&g_over)) g_over_calib = 1; else es_calib_open();
             } else if (cf && r >= 0 && es_opt_defs[r].kind == ES_OPT_K_ACT) {   /* "Restore defaults": the same yes/no box */
                 g_restart = 2;
                 screen_hide();
@@ -782,6 +802,33 @@ uint32_t es_exit_filter(uint32_t btns) {
         }
         return 0;
     }
+    if (atomic_load(&g_over) == OVER_SHOWN && !atomic_load(&g_open) && !es_exit_code) over_set(OVER_LEAVE);   /* nothing of ours left */
+    const int over = atomic_load(&g_over);
+    if (over == OVER_ENTER || over == OVER_LEAVE) {      /* black: the player's pad does nothing, the game gets our presses */
+        const uint32_t dt = (uint32_t)psp_display_vblanks() - atomic_load(&g_over_vb);
+        const int pulse = dt % 24 >= 4 && dt % 24 < 8;
+        prev_cancel = cancel != 0; prev_confirm = (btns & PAD_CONFIRM) != 0;
+        prev_dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
+        if (over == OVER_ENTER) {
+            if (ES_TITLE_SUB_OPTION && title_sub() == ES_TITLE_SUB_OPTION) {
+                open_options();
+                over_set(OVER_SHOWN);
+            } else if (dt > 120) {                       /* it never opened: the pad goes back */
+                over_set(OVER_OFF);
+                hold_mask = (int)btns;
+            } else return dt % 24 < 8 ? PAD_START : 0;
+            return 0;
+        }
+        /* never confirm: the game's "SAVE & EXIT" writes back what it read on entry. Cancel leaves; after a change it asks
+         * "Save changes and quit?", where a second cancel answers No and our values stay */
+        if (!on_title() && dt <= 600) return pulse ? PAD_CANCEL : 0;
+        over_set(OVER_OFF);
+        hold_mask = (int)btns;
+        title_reads = 0;
+        if (g_over_calib && on_title()) es_calib_open();
+        g_over_calib = 0;
+        return 0;
+    }
     if (!atomic_load(&g_open)) {
         if (hold_mask) {                      /* just closed: hide the keys still held */
             hold_mask &= (int)btns;
@@ -794,8 +841,13 @@ uint32_t es_exit_filter(uint32_t btns) {
         atomic_store(&g_on_title, title);
 #ifdef __ANDROID__
         if (atomic_exchange(&g_open_opt_req, 0) && g_enabled) {
-            open_options();
-            return 0;
+            if (ES_TITLE_SUB_OPTION && title) {          /* through the carousel, so the game opens its OPTION underneath */
+                g_goto_vb = (uint32_t)psp_display_vblanks();
+                g_goto_open = 1;
+            } else {
+                open_options();
+                return 0;
+            }
         }
 #endif
         if (title) title_reads++; else title_reads = 0;
@@ -807,10 +859,11 @@ uint32_t es_exit_filter(uint32_t btns) {
         /* SELECT, the old menu's button: the carousel turns right until OPTION, then the note */
         if (g_enabled && title) {
             const uint32_t vb = (uint32_t)psp_display_vblanks();
-            if (sel && !prev_select && title_reads >= ARM_FRAMES && !g_goto_vb) g_goto_vb = vb;
+            if (sel && !prev_select && title_reads >= ARM_FRAMES && !g_goto_vb) { g_goto_vb = vb; g_goto_open = 0; }
             if (g_goto_vb) {
                 if (on_option_item()) {
                     g_goto_vb = 0;
+                    if (g_goto_open) { over_set(OVER_ENTER); atomic_store(&g_on_title, 0); return 0; }
                     moved_note();
                     if (atomic_load(&g_open)) {
                         prev_select = sel; prev_confirm = (btns & PAD_CONFIRM) != 0; prev_cancel = cancel != 0;
@@ -825,10 +878,15 @@ uint32_t es_exit_filter(uint32_t btns) {
         prev_select = sel;
         if (g_enabled && title && on_option_item()) {
             if (entered) {
-                open_options();
                 prev_confirm = 1;
                 prev_cancel = cancel != 0;
                 prev_dir = (int)(btns & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
+                if (ES_TITLE_SUB_OPTION) {       /* START, whichever was pressed: the game opens its OPTION */
+                    over_set(OVER_ENTER);
+                    atomic_store(&g_on_title, 0);
+                    return PAD_START;
+                }
+                open_options();
                 return 0;
             }
             btns &= ~(uint32_t)(PAD_START | PAD_CONFIRM);
@@ -1726,7 +1784,15 @@ static void draw_toast(uint32_t *px, int w, int h, float a) {
 
 /* The overlay: called by the present thread. Returns 1 when it drew. */
 /* The dialog is on screen (it dims the whole frame). */
-int es_exit_is_open(void) { return atomic_load(&g_open) || atomic_load(&g_opt_open); }
+int es_exit_is_open(void) { return atomic_load(&g_open) || atomic_load(&g_opt_open) || atomic_load(&g_over); }
+
+/* the black over the game while its OPTION is there or on the way: a short fade in, then solid */
+static float over_alpha(void) {
+    const int o = atomic_load(&g_over);
+    if (o != OVER_ENTER) return o ? 1.0f : 0.0f;
+    const float a = (float)((uint32_t)psp_display_vblanks() - atomic_load(&g_over_vb) + 1) / 4.0f;
+    return a > 1.0f ? 1.0f : a;
+}
 
 /* A number that changes whenever what es_exit_overlay draws changes (psp_window_set_overlay_gen): a hash of every
  * variable the drawing reads, so no change of state can be forgotten. Never 0. */
@@ -1734,6 +1800,7 @@ static uint64_t gen_mix(uint64_t h, uint64_t v) { return (h ^ v) * 1099511628211
 uint64_t es_exit_overlay_gen(void) {
     uint64_t h = 14695981039346656037ull;
     const int opt = atomic_load(&g_opt_open), open = atomic_load(&g_open), title = atomic_load(&g_on_title);
+    h = gen_mix(h, (uint64_t)atomic_load(&g_over) | (uint64_t)(over_alpha() * 255.0f) << 8);
     h = gen_mix(h, (uint64_t)opt | (uint64_t)open << 1 | (uint64_t)title << 2 | (uint64_t)g_lang << 4);
     if (es_calib_active()) {             /* draw_calib reads nothing but the view */
         es_calib_view v;
@@ -1771,6 +1838,14 @@ uint64_t es_exit_overlay_gen(void) {
 int es_exit_overlay(uint32_t *px, int w, int h) {
     if (es_calib_active()) { draw_calib(px, w, h); return 1; }
     if (atomic_load(&g_opt_open)) { opt_overlay(px, w, h); return 1; }
+    const float black = over_alpha();
+    if (black > 0.0f) {
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (black >= 1.0f) px[y * w + x] = 0xFF000000u;
+                else put(px, w, x, y, 0.0f, 0.0f, 0.0f, black);
+        if (!atomic_load(&g_open)) return 1;
+    }
     if (!atomic_load(&g_open)) {
         int drew = 0;
         if (atomic_load(&g_on_title)) { draw_version(px, w, h); draw_hint(px, w, h); drew = 1; }

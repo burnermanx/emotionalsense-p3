@@ -65,6 +65,7 @@
 #define ES_APP_PTR           0x000C89F0u  /* pointer to the scene machine */
 #define ES_SCENE_WORD      0x0805E874u  /* a fallback only (the pointer at ES_APP_PTR is read first); KR value, not measured here */
 #define ES_TITLE_CLASS       0x000CAA3Cu
+#define ES_TITLE_SUB_OPTION  5u           /* the title object's sub-state (+0x10) while the game's OPTION is open */
 #define ES_AES_TD            0x000C4538u  /* the game's own AES tables */
 #define ES_AES_S             0x000C3438u
 #define ES_UMD_FMT_LO        0x000B98F8u  /* the anti-copy check's format strings */

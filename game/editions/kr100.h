@@ -67,6 +67,7 @@
 #define ES_APP_PTR         0x000C8B30u  /* pointer to the scene machine */
 #define ES_SCENE_WORD      0x0805E874u  /* where the scene id lands with the 1.00 data */
 #define ES_TITLE_CLASS     0x000CAB7Cu
+#define ES_TITLE_SUB_OPTION  5u           /* the title object's sub-state (+0x10) while the game's OPTION is open */
 #define ES_AES_TD          0x000C4648u  /* the game's own AES tables */
 #define ES_AES_S           0x000C3548u
 #define ES_UMD_FMT_LO      0x000B9A00u  /* the anti-copy check's format strings */
