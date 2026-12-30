@@ -17,7 +17,7 @@ release notes on GitHub. The technical list under `###` headings stays here.
 - **Some items of the original options screen are gone:** data install, save data, reset data and the custom controls.
 
 ### Changed
-- The host's options screen replaces the game's OPTION screen (START or confirm on the title item); the SELECT menu and its title hint are removed, and SELECT on the title turns the carousel to OPTION, with a note shown once. Gear position, difficulty, sound output and auto save are written to `SD.BIN` byte by byte, only when the file is the one read at opening (`docs/options-dialog.md`).
+- The host's options screen replaces the game's OPTION screen (START or confirm on the title item); the SELECT menu is removed; SELECT on the title now turns the carousel to OPTION, with a note shown once, and the title keeps the "Press SELECT for options" hint. Gear position, difficulty, sound output and auto save are written to `SD.BIN` byte by byte, only when the file is the one read at opening (`docs/options-dialog.md`).
 
 ## [0.6.0] - 2026-12-26
 

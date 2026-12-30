@@ -1394,6 +1394,50 @@ static void ring_rrect(uint32_t *px, int w, int h, float cx, float cy, float hx,
 }
 
 
+/* draws the symbol with its left edge at x, vertically centred on cy; returns its width in pixels */
+static float draw_select_symbol(uint32_t *px, int w, int h, float x, float cy, float S) {
+    const int style = djmax_button_effective_style();
+    if (style == 2 || style == 3 || style == 4) {          /* a dark disc, 9 units across */
+        const float r = 4.6f * S, cx = x + r;
+        fill_rrect(px, w, h, cx, cy, r, r, r, 0x303030, 1.0f);
+        ring_rrect(px, w, h, cx, cy, r, r, r, 0.6f * S, 0xB0B0B0);
+        if (style == 4) fill_rrect(px, w, h, cx, cy, 2.0f * S, 0.45f * S, 0.2f * S, 0xFFFFFF, 1.0f);
+        else {                                              /* View: two overlapping squares */
+            ring_rrect(px, w, h, cx - 0.9f * S, cy + 0.9f * S, 1.5f * S, 1.5f * S, 0.2f * S, 0.55f * S, 0xFFFFFF);
+            ring_rrect(px, w, h, cx + 0.9f * S, cy - 0.9f * S, 1.5f * S, 1.5f * S, 0.2f * S, 0.55f * S, 0xFFFFFF);
+        }
+        return 2.0f * r;
+    }
+    const es_exit_text *t = opt_text(style == 5 ? ES_OPT_HINT_BKSP : ES_OPT_HINT_SELECT);   /* the pill: dark grey, the word (or the key) on it */
+    const float tw = t ? (float)t->w * S * 0.5f : 24.0f * S, pw = tw + 5.0f * S;
+    fill_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0x585858, 1.0f);
+    ring_rrect(px, w, h, x + pw * 0.5f, cy, pw * 0.5f, 4.5f * S, 4.5f * S, 0.5f * S, 0xB0B0B0);
+    if (t) draw_text(px, w, h, t, x + pw * 0.5f, cy, S, 0xFFFFFF, 1.0f);
+    return pw;
+}
+
+static void draw_hint(uint32_t *px, int w, int h) {
+    float s = (float)w / 480.0f;
+    if (s < 1.0f) s = 1.0f;
+    const float cy = 20.5f * s;
+    float x = 6.0f * s;
+    const es_exit_text *a = opt_text(ES_OPT_HINT_PRE), *b = opt_text(ES_OPT_HINT_POST);
+    for (int pass = 0; pass < 2; pass++) {        /* 0: a dark shadow one pixel down-right, 1: the hint */
+        const float o = pass ? 0.0f : (s > 1.0f ? s * 0.6f : 1.0f);
+        const unsigned col = pass ? 0xFFFFFF : 0x000000;
+        float px_ = x + o;
+        if (a && a->w > 2) { draw_text_left(px, w, h, a, px_, cy + o, s, col, pass ? 0.95f : 0.8f); px_ += (float)a->w * s * 0.5f + 2.0f * s; }
+        if (pass) px_ += draw_select_symbol(px, w, h, px_, cy, s) + 0.0f;
+        else px_ += 0;
+        if (!pass) {                              /* the shadow needs the symbol's width too */
+            const int st = djmax_button_effective_style();
+            const es_exit_text *t = opt_text(st == 5 ? ES_OPT_HINT_BKSP : ES_OPT_HINT_SELECT);
+            px_ += (st >= 2 && st <= 4) ? 9.2f * s : (t ? (float)t->w * s * 0.5f : 24.0f * s) + 5.0f * s;
+        }
+        if (b) draw_text_left(px, w, h, b, px_ + 2.0f * s, cy + o, s, col, pass ? 0.95f : 0.8f);
+    }
+}
+
 static void draw_version(uint32_t *px, int w, int h) {
     float s = (float)w / 480.0f;
     if (s < 1.0f) s = 1.0f;
@@ -1727,7 +1771,7 @@ int es_exit_overlay(uint32_t *px, int w, int h) {
     if (atomic_load(&g_opt_open)) { opt_overlay(px, w, h); return 1; }
     if (!atomic_load(&g_open)) {
         int drew = 0;
-        if (atomic_load(&g_on_title)) { draw_version(px, w, h); drew = 1; }
+        if (atomic_load(&g_on_title)) { draw_version(px, w, h); draw_hint(px, w, h); drew = 1; }
         const float ta = toast_alpha();
         if (ta > 0.0f) { draw_toast(px, w, h, ta); drew = 1; }
         return drew;

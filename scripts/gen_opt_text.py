@@ -55,6 +55,10 @@ EXTRA = {   # strings the locales have no key for: (en, pt-BR, es, ja, ko)
     "btn_restart": ("RESTART", "REINICIAR", "REINICIAR", "再起動", "다시 시작"),
     "btn_cancel": ("CANCEL", "CANCELAR", "CANCELAR", "キャンセル", "취소"),
     # SELECT on the title, shown once: where the options went
+    "hint_pre": ("Press ", "Pressione ", "Pulsa ", "", ""),     # the title's hint: pre + the SELECT symbol + post (round 50)
+    "hint_post": (" for options", " para as opções", " para las opciones", "でオプション", " 으로 옵션 열기"),
+    "select": ("SELECT",) * 5,                                    # the pill's word
+    "bksp": ("Backspace",) * 5,                                   # the same pill with the keyboard's symbols
     "moved_q": ("The options are now in OPTION.", "As opções agora ficam em OPTION.", "Las opciones ahora están en OPTION.",
                 "設定はOPTIONに移りました。", "설정은 이제 OPTION에 있습니다."),
     "moved_hint": ("Confirm on OPTION to open them.", "Confirme em OPTION para abri-las.", "Confirma en OPTION para abrirlas.",
@@ -287,6 +291,7 @@ def main():
     extra = [sid(EXTRA["not_built"], "value"), sid(EXTRA["texpack_hint"], "note"), sid(EXTRA["model_hint"], "note"), sid(EXTRA["restore_q"], "label"),
              sid(EXTRA["apply_q"], "label"), sid(EXTRA["btn_restart"], "value"), sid(EXTRA["btn_cancel"], "value")]
     moved = [sid(EXTRA["moved_q"], "label"), sid(EXTRA["moved_hint"], "note"), sid(EXTRA["moved_ok"], "value")]
+    hints = [sid(EXTRA[n], "hint") for n in ("hint_pre", "hint_post", "select", "bksp")]
     cal = {n: sid(EXTRA["cal_" + n], "note" if n.startswith(("how", "few", "adjust")) else "label")
            for n in ("audio", "video", "test", "how_audio", "how_video", "how_test", "go", "stop", "result", "error", "few", "save",
                      "drop", "how_audio_kb", "how_video_kb", "back", "title", "full", "only_audio", "only_video", "try", "zero", "exit", "again", "menu", "discard", "adjust")}
@@ -366,6 +371,10 @@ def main():
 #define ES_OPT_MOVED_Q %d       /* the box SELECT on the title shows once: two lines and its button */
 #define ES_OPT_MOVED_HINT %d
 #define ES_OPT_MOVED_OK %d
+#define ES_OPT_HINT_PRE %d       /* the title's hint: "Press ", the SELECT word, " for options" */
+#define ES_OPT_HINT_POST %d
+#define ES_OPT_HINT_SELECT %d
+#define ES_OPT_HINT_BKSP %d
 #define ES_OPT_CAL_AUDIO %d     /* the calibration (game/calib.c): stage names, instructions, result screen */
 #define ES_OPT_CAL_VIDEO %d
 #define ES_OPT_CAL_TEST %d
@@ -425,7 +434,7 @@ extern const int es_opt_pad_act[16];
 extern const int es_opt_tab_str[ES_OPT_NTABS];
 
 #endif
-""" % (len(rows), len(strs), title, note, olaunch, *orestart, *kb, *pad, *toast, *extra, *moved, *cal.values(),
+""" % (len(rows), len(strs), title, note, olaunch, *orestart, *kb, *pad, *toast, *extra, *moved, *hints, *cal.values(),
        "".join("#define ES_OPT_%s %d\n" % (n.upper(), i) for n, i in scr.items()), len(TABS), kbtab, kbpos))
     print("wrote game/opt_text.[ch]: %d strings, %d options" % (len(strs), len(rows)))
 
