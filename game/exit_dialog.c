@@ -638,7 +638,7 @@ void es_exit_touch(float x, float y) {
             if (g_opt_top + k >= g_nvis) return;
             g_opt_row = g_opt_top + k; g_col = 1;
             synth(PAD_CONFIRM);
-        } else if (g_nvis) {                     /* a value of the highlighted row */
+        } else if (g_nvis && g_col) {            /* a value of the highlighted row */
             const int r = g_vis[g_opt_row];
             if (row_is_num(r)) { g_col = 2; synth(x < 393.0f ? PAD_LEFT : PAD_RIGHT); return; }
             const int skip = g_col == 2 && g_vsel >= OPT_ROWS ? g_vsel - OPT_ROWS + 1 : 0;   /* shortcut: no value list is that long on Android */
@@ -1215,8 +1215,8 @@ static void draw_columns(uint32_t *px, int w, int h, float s) {
         if (on && (r == ROW_KB || r == ROW_PAD)) draw_tri(px, w, h, 301.0f * s, cy * s, 4.0f * s, 1, 0xFFFFFF);
     }
     scroll_marks(px, w, h, 301.0f, g_opt_top, g_nvis, s);
-    /* before entering the rows, the values of the first one */
-    if (has) draw_values(px, w, h, g_vis[g_opt_row], s);
+    /* the third column stays empty while the cursor is on the categories */
+    if (has && g_col) draw_values(px, w, h, g_vis[g_opt_row], s);
 
     int help = -1;
     unsigned col = 0xD0D0D0;
