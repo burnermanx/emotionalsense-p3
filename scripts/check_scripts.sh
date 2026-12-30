@@ -223,6 +223,35 @@ check_option_over() {
 }
 check_option_over
 
+# ... and on a new profile (made with unlock off) with unlock on: the game holds in RAM unlocks that are not on disk, and only
+# its "SAVE & EXIT" would write them (1509 bytes, measured). Gear, difficulty, sound and auto save change exactly 4 bytes.
+check_option_over_new() {
+    grep -q '^#define ES_TITLE_SUB_OPTION' "$table" || return 0
+    mkdata "$tmp/newprof" && rm -rf "$(edir "$tmp/newprof")/ms" && mkdir -p "$(edir "$tmp/newprof")/ms"
+    opt_start newprof
+    EMOTIONALSENSE_UNLOCK=0 EMOTIONALSENSE_UNLOCK_ITEMS=0 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_CLOCK=virtual \
+        EMOTIONALSENSE_UNCAP=1 EMOTIONALSENSE_SCRIPT="@$(rt_profile)" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp/newprof" --frames 2700 --renderer null >/dev/null 2>&1 || true
+    sd=$(ls "$(edir "$tmp/newprof")"/ms/PSP/SAVEDATA/*/SD.BIN 2>/dev/null | head -1)
+    [ -n "$sd" ] || { echo "FAIL: the profile route did not create a save" >&2; return 1; }
+    cp "$sd" "$wrap/sd.new"
+    st 0020 0020 0040 "$k" "$kc" 0040 0020 0020 0040 "$k" "$kc" 0040 0040 0040 0040 0020 0020 0040 "$k" "$kc" 0040 0020 0020 0040 "$k" "$kc" "$kc"
+    log=$(mktemp)
+    EMOTIONALSENSE_UNLOCK=1 EMOTIONALSENSE_UNLOCK_ITEMS=1 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$scr" \
+        SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy "$game" --data "$tmp/newprof" --frames $((t+90)) --renderer null >"$log" 2>&1 || true
+    changed=$(cmp -l "$wrap/sd.new" "$sd" | awk '{ printf "%s ", $1 }')
+    if [ "$changed" != "2 3 5 7 " ] || ! grep -q "options: game's OPTION gone" "$log"; then
+        echo "FAIL: new profile, unlock on: SD.BIN bytes changed: $(cmp -l "$wrap/sd.new" "$sd" | wc -l) (wanted 2 3 5 7)" >&2; rm -f "$log"; return 1
+    fi
+    rm -rf "$log" "$tmp/newprof" "$tmp/launcher.json"
+    echo "OK: options screen over the game's OPTION, new profile with unlock on: only the 4 chosen bytes in SD.BIN"
+}
+rt_profile() {   # the profile route, with the edition's confirm button
+    if [ "$cm" = cross ]; then sed 's/:2000:/:X:/; s/:4000:/:2000:/; s/:X:/:4000:/' "$root/scripts/dump/profile.script" > "$wrap/profile.script"; echo "$wrap/profile.script"
+    else echo "$root/scripts/dump/profile.script"; fi
+}
+check_option_over_new
+
 # SELECT on the title: the carousel turns to OPTION and the note shows once per data folder (the second run only turns).
 check_select() {
     log=$(mktemp); scr="$wrap/select.script"

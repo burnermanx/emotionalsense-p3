@@ -54,7 +54,9 @@ OPTION is open; 5 in the six editions, each proven by a run) turns this on. Stat
 - **shown:** our screen (and its boxes and lists) covers the frame; the game receives no control.
 - **leave:** black, and the game gets its cancel button in pulses until the title is back (limit 600 vblanks). **Never confirm:** its
   "SAVE & EXIT" writes back what the game read on entry. If something changed it asks "Save changes and quit?", where the second
-  cancel answers No, so the values written by our screen stay. "Calibrate" opens only after this, on the title.
+  cancel answers No, so the values written by our screen stay. Measured on new profiles with unlock on, six editions: only the chosen bytes
+  change in `SD.BIN`; the game's own "SAVE & EXIT" would write its whole block, unlocks that are only in RAM included
+  (1509 bytes, kr100). "Calibrate" opens only after this, on the title.
 
 Measured on the presented frame (PC, Vulkan): from the press to our screen and from our screen to the title only black and the two
 screens appear; the first frame after the black is already the title fading in.
