@@ -11,7 +11,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 FONT = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc"
-CHARS = "AV0123456789."
+CHARS = "AV0123456789.x"
 EM = 64
 
 font = ImageFont.truetype(FONT, EM)
