@@ -30,6 +30,18 @@ The object at `[scene+0xC]` (the "judge") is also the score player. Offsets in i
 
 `docs/calibration.md` measures both by tapping.
 
+## Keysounds: on the buttons or with the music
+
+`--keysounds`, `EMOTIONALSENSE_KEYSOUNDS`, `launcher.json` `keysounds`: `buttons` (default, the original) or `music`. With an
+audio offset the sound of a note played on a button leaves the song; `music` takes it off the buttons.
+
+In the same wrap of `ES_FN_CHART_PARSED`, before the notes move and also with offset 0 (`game/keysounds.h`): the sounding
+notes and the volume events of each track 1..16 are copied, at their own ticks, to one empty track of 18..63 (one each: a
+track has one voice), and the note the judge keeps is made silent. Draw, judgment, score, combo and Fever do not change. A
+silent note is not copied again, so a seek or a resume adds nothing. The value is read at start (a change in the options
+takes a restart). Counted on the six editions: at most 16 source tracks, at least 26 empty ones per chart; a chart without
+an empty track would keep those notes on the buttons and log it.
+
 ## Editions
 
 All six have the addresses (`game/editions/<key>.h`); the draw, the resume return address and the functions that write and read the

@@ -110,6 +110,9 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(test_atrac_skip game/tests/test_atrac_skip.c)
     add_test(NAME atrac_skip COMMAND test_atrac_skip)
 
+    add_executable(test_keysounds game/tests/test_keysounds.c)
+    add_test(NAME keysounds COMMAND test_keysounds)
+
     add_executable(test_button_style game/tests/test_button_style.c)
     add_test(NAME button_style COMMAND test_button_style)
 

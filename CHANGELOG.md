@@ -13,8 +13,12 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **New: Keysounds with the music.** If you play with an audio offset, the sound of your notes can now stay with the song: each one plays by itself, on time, and the buttons make no sound. It is in the Audio options; the original way stays the default.
 - **A new options screen:** choose OPTION on the title and every option of the game and of the recompilation is in one place. SELECT on the title now takes you to OPTION, and tells you once that the options moved there.
 - **Some items of the original options screen are gone:** data install, save data, reset data and the custom controls.
+
+### Added
+- `keysounds` = `buttons` (default) | `music`: `--keysounds`, `EMOTIONALSENSE_KEYSOUNDS`, `launcher.json`, the launchers, the options screen and RecompLauncher (`docs/av-offset.md`).
 
 ### Changed
 - The speed slider (music list and pause) shows the number alone, "4.3x", without "AV".

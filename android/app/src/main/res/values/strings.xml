@@ -62,6 +62,10 @@
     <string name="hint_calibrate">Tap to the sound and to the notes, then try the result</string>
     <string name="lbl_audio_offset">Audio offset (ms): positive if sound arrives late</string>
     <string name="lbl_video_offset">Video offset (ms): positive draws notes earlier</string>
+    <string name="row_keysounds">Keysounds</string>
+    <string name="opt_keysounds_buttons">On the buttons</string>
+    <string name="opt_keysounds_music">With the music</string>
+    <string name="hint_keysounds">With the music: every note sounds by itself, in time with the song, and the buttons make no sound. Use it with an audio offset. Judgment and score do not change.</string>
     <string name="row_audio_output">Audio output</string>
     <string name="opt_stereo">Stereo</string>
     <string name="opt_mono">Mono</string>

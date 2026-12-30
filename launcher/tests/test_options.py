@@ -37,6 +37,14 @@ class GameOptions(unittest.TestCase):
         self.assertEqual(env_for(score="original")["EMOTIONALSENSE_SCORE"], "original")
         self.assertEqual(env_for(score="nonsense")["EMOTIONALSENSE_SCORE"], "respect")
 
+    def test_keysounds_argument(self):
+        def argv(**over):
+            return es_main.game_command(Path("/x/game"), Path("/d"), dict(es_main.CONFIG_DEFAULTS, **over))[0]
+        for value in ("buttons", "nonsense"):
+            self.assertNotIn("--keysounds", argv(keysounds=value))
+        a = argv(keysounds="music")
+        self.assertEqual(a[a.index("--keysounds") + 1], "music")
+
     def test_audio_output_and_buffer_arguments(self):
         def argv(**over):
             return es_main.game_command(Path("/x/game"), Path("/d"), dict(es_main.CONFIG_DEFAULTS, **over))[0]

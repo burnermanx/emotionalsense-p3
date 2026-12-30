@@ -49,6 +49,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         private val RENDERER_VALUES = listOf("vulkan", "software")
         private val SCALE_VALUES = listOf("auto", "1", "2", "3", "4")
         private val AUDIO_OUTPUT_VALUES = listOf("stereo", "mono")
+        private val KEYSOUNDS_VALUES = listOf("buttons", "music")
         private val TEX_FILTER_VALUES = listOf("auto", "linear", "nearest")
         private val PRESENT_VALUES = listOf("sharp", "nearest", "linear")
         private val AA_VALUES = listOf("off", "ssaa2", "ssaa4")
@@ -513,6 +514,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 "renderer" to Pair("renderer", RENDERER_VALUES),
                 "tex_upscale" to Pair("tex_upscale", TEX_UPSCALE_VALUES),
                 "audio_output" to Pair("audio_output", AUDIO_OUTPUT_VALUES),
+                "keysounds" to Pair("keysounds", KEYSOUNDS_VALUES),
                 "app_update_check" to Pair("app_update_check", APP_UPDATE_VALUES),
             )
             savePref {
@@ -649,6 +651,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             audioDriver = prefs.getString("audio_driver", "auto") ?: "auto",
             audioLatencyMs = msPref("audio_latency_ms"),
             audioOutput = prefs.getString("audio_output", "stereo") ?: "stereo",
+            keysounds = prefs.getString("keysounds", "buttons") ?: "buttons",
             audioOffsetMs = msPref("audio_offset"),
             videoOffsetMs = msPref("video_offset"),
             texPackAvail = texAvail,
@@ -1029,6 +1032,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             putExtra(GameActivity.EXTRA_UNLOCK_ITEMS, prefs.getBoolean("unlock_items", true))
             putExtra(GameActivity.EXTRA_AUDIO_LATENCY_MS, msPref("audio_latency_ms"))
             putExtra(GameActivity.EXTRA_AUDIO_OUTPUT, prefs.getString("audio_output", "stereo") ?: "stereo")
+            putExtra(GameActivity.EXTRA_KEYSOUNDS, prefs.getString("keysounds", "buttons") ?: "buttons")
             putExtra(GameActivity.EXTRA_AUDIO_OFFSET, msPref("audio_offset"))
             putExtra(GameActivity.EXTRA_VIDEO_OFFSET, msPref("video_offset"))
             putExtra(GameActivity.EXTRA_TOUCH_MODE, prefs.getString("touch_mode", "auto") ?: "auto")

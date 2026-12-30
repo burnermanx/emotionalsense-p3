@@ -11,6 +11,7 @@
 #include "calib.h"
 #include "calib_song.h"
 #include "av_offset.h"
+#include "keysounds.h"
 #include "opt_json.h"
 
 #include <psprecomp/audio_hist.h>
@@ -122,12 +123,11 @@ static void put_note(uint32_t track, int t, double tick_ms, int ms, int hold_ms,
     psp_write32(track + TRACK_COUNT, n + 1);
 }
 
-#define NO_SOUND 0x407F0000u   /* an event's data: pan, volume, sound id 0 */
 
 /* the keysound the song's notes use most: short and percussive in practice */
 static uint32_t common_sound(uint32_t chart)
 {
-    uint32_t id[128], n_id = 0, best = NO_SOUND;
+    uint32_t id[128], n_id = 0, best = ES_NO_SOUND;
     int count[128], most = 0;
     for (int t = 1; t <= 16; t++) {
         const uint32_t tr = psp_read32(chart + CHART_TRACKS + 4u * (uint32_t)t);
@@ -171,7 +171,7 @@ static void write_chart(uint32_t chart, int stage)
         if (!psp_mem_ptr(tr[l], TRACK_COUNT + 4)) return;
     }
     if (stage == ES_CAL_VIDEO) {
-        for (int b = WARMUP; b < VIDEO_BEATS; b++) put_note(tr[1], k_lane_track[1], tick_ms, b * ES_CALIB_BEAT_MS, 0, NO_SOUND);
+        for (int b = WARMUP; b < VIDEO_BEATS; b++) put_note(tr[1], k_lane_track[1], tick_ms, b * ES_CALIB_BEAT_MS, 0, ES_NO_SOUND);
     } else if (stage == ES_CAL_TEST) {
         int n;
         const es_calib_note *c = es_calib_chart(&n);
