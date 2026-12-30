@@ -193,6 +193,36 @@ check_options() {
 }
 check_options
 
+# The game's own OPTION runs under the screen (round 120; an edition whose table has ES_TITLE_SUB_OPTION). Three visits:
+# "Restore defaults?" answered No, unchanged close; the next gear (SD.BIN changes in that byte only, so the game's "Save changes
+# and quit?" was answered No); "Calibrate", which opens only once the game is back on the title.
+check_option_over() {
+    grep -q '^#define ES_TITLE_SUB_OPTION' "$table" || { echo "SKIP: the edition has no ES_TITLE_SUB_OPTION"; return 0; }
+    opt_start over
+    st 0040 0040 0040 0040 0040 0040 0020 0010 "$k" "$k" "$kc" "$kc"; t=$((t+90))
+    st 0008; t=$((t+45)); st 0020 0020 0040 "$k" "$kc" "$kc"; t=$((t+120))
+    st 0008; t=$((t+45)); st 0040 0040 0040 0040 0040 0020 0010 "$k"; t=$((t+120)); st "$kc"
+    log=$(mktemp); rc=0
+    sd=$(ls "$(edir "$tmp")"/ms/PSP/SAVEDATA/*/SD.BIN 2>/dev/null | head -1)
+    [ -z "$sd" ] || cp "$sd" "$wrap/sd.before"
+    EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$scr" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames $((t+90)) --renderer null >"$log" 2>&1 || rc=$?
+    ok=1; [ "$rc" = 0 ] || ok=0
+    for w in 'asked for' covered leaving gone; do [ "$(grep -c "options: game's OPTION $w at" "$log")" = 3 ] || ok=0; done
+    grep -q 'exit: dialog closed, staying' "$log" || ok=0
+    grep -q 'calib: opened on scene 1' "$log" || ok=0
+    grep -q 'calib: closed' "$log" || ok=0
+    [ "$(grep -c 'title: shown' "$log")" = 4 ] || ok=0
+    if [ -n "$sd" ]; then
+        [ "$(cmp -l "$wrap/sd.before" "$sd" | awk '{ print $1 }')" = 2 ] || ok=0
+        cp "$wrap/sd.before" "$sd"
+    fi
+    if [ "$ok" != 1 ]; then echo "FAIL: the game's OPTION under the options screen (rc=$rc)" >&2; grep -E 'options:|title:|calib:|exit:' "$log" | tail -30 >&2; rm -f "$log"; return 1; fi
+    rm -f "$log" "$tmp/launcher.json"
+    echo "OK: options screen over the game's OPTION: three visits, back on the title each time, only the gear changed in SD.BIN"
+}
+check_option_over
+
 # SELECT on the title: the carousel turns to OPTION and the note shows once per data folder (the second run only turns).
 check_select() {
     log=$(mktemp); scr="$wrap/select.script"
@@ -365,6 +395,7 @@ check_shell_restart() {   # row | b | undo
     grep -q ' mapped 0 ' "$log" || ok=0
     if [ "$mode" = undo ]; then
         grep -q '^options: restart-only changes undone' "$log" || ok=0
+        if grep -q '^#define ES_TITLE_SUB_OPTION' "$table"; then grep -q "^options: game's OPTION gone" "$log" || ok=0; fi
         case $json in *'"scale": "auto"'*'"present_filter": "sharp"'*) ;; *) ok=0 ;; esac
         [ "$(grep -c '^present: filter sharp, aa [a-z0-9]*$' "$log")" = 1 ] || ok=0
     else
