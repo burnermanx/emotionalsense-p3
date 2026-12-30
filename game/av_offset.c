@@ -15,6 +15,7 @@
 #include <string.h>
 
 static int g_audio_ms, g_video_ms, g_music;
+static uint8_t g_bank[64];          /* track -> whose sounds it plays, for the chart just parsed; 0 = its own */
 
 static int parse(const char *name, const char *s, int lo, int hi)
 {
@@ -97,13 +98,23 @@ static void split_keysounds(uint32_t chart)
 {
     uint32_t *tr[64];
     for (int t = 0; t < 64; t++) tr[t] = (uint32_t *)psp_mem_ptr(psp_read32(chart + CHART_TRACKS + 4u * (uint32_t)t), ES_TRACK_WORDS * 4);
-    const int n = es_keysounds_split(tr);
+    const int n = es_keysounds_split(tr, g_bank);
     if (n < 0) psp_log("av_offset: no free track for some keysounds, they stay on the buttons\n");
     else if (n) psp_log("av_offset: %d keysounds play with the music\n", n);
 }
 
-void es_av_chart(uint32_t chart)
+/* A player has sound tables for tracks 0..20 only, picked by the word at +4 of each track's state (20 bytes each, from
+ * +72). The chart's parse resets it, so it is written when the player starts. */
+void es_av_player(uint32_t player)
 {
+    for (uint32_t t = 18; t < 64; t++)
+        if (g_bank[t]) psp_write32(player + 72u + 20u * t + 4u, g_bank[t]);
+}
+
+void es_av_chart(uint32_t chart, int alone_bank)
+{
+    memset(g_bank, 0, sizeof g_bank);
+    g_bank[18] = (uint8_t)alone_bank;       /* the calibration's metronome (calib.c); the split skips a track in use */
     if (g_music) split_keysounds(chart);
     if (!g_audio_ms) return;
     const double beat = psp_read32(chart + 8) >= 4 ? psp_read32(chart + 8) / 4 : 192;
@@ -175,5 +186,6 @@ void ES_WRAP(ES_FN_SCORE_DRAW)(void)
     write64(obj + ES_SCORE_OFF_ELAPSED, elapsed);
 }
 #else
-void es_av_chart(uint32_t chart) { (void)chart; }
+void es_av_chart(uint32_t chart, int alone_bank) { (void)chart; (void)alone_bank; }
+void es_av_player(uint32_t player) { (void)player; }
 #endif

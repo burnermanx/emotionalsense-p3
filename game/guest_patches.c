@@ -4,6 +4,7 @@
  * stays untouched and can be regenerated freely. */
 
 #include "edition.h"
+#include "av_offset.h"
 #include <psprecomp/cpu.h>
 #include "psprecomp/log.h"
 #include <psprecomp/dispatch.h>
@@ -172,7 +173,7 @@ void ES_REAL(ES_FN_SOUND_START_B)(void);
 void ES_WRAP(ES_FN_SOUND_START_A)(void)
 {
     uint32_t obj = psp_cpu.r[PSP_REG_A0];
-    if (SCENE_WORD == SCENE_PLAY) { g_song_player = obj; djmax_speed_song_start(obj); }
+    if (SCENE_WORD == SCENE_PLAY) { g_song_player = obj; es_av_player(obj); djmax_speed_song_start(obj); }
     if (getenv("EMOTIONALSENSE_TRACE_PLAYER"))
         psp_log("player: start obj=%08X vb=%llu scene=%u ra=%08X\n",
                 obj, (unsigned long long)psp_display_vblanks(),

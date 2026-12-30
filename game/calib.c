@@ -125,7 +125,7 @@ static void put_note(uint32_t track, int t, double tick_ms, int ms, int hold_ms,
 
 
 /* the keysound the song's notes use most: short and percussive in practice */
-static uint32_t common_sound(uint32_t chart)
+static uint32_t common_sound(uint32_t chart, int *from)
 {
     uint32_t id[128], n_id = 0, best = ES_NO_SOUND;
     int count[128], most = 0;
@@ -139,20 +139,22 @@ static uint32_t common_sound(uint32_t chart)
             uint32_t k = 0;
             while (k < n_id && id[k] != d) k++;
             if (k == n_id) { if (n_id == 128) continue; id[n_id] = d; count[n_id++] = 0; }
-            if (++count[k] > most) { most = count[k]; best = d; }
+            if (++count[k] > most) { most = count[k]; best = d; *from = t; }
         }
     }
     return best;
 }
 
-static void write_chart(uint32_t chart, int stage)
+/* returns the track whose sounds the metronome of ALONE_TRACK uses, 0 without one */
+static int write_chart(uint32_t chart, int stage)
 {
     float tempo;
     const uint32_t bits = psp_read32(chart + ES_O_CHART_BPM_BITS);
     memcpy(&tempo, &bits, sizeof tempo);
-    if (!(tempo > 30.0f && tempo < 1000.0f)) { psp_log("calib: no tempo in the chart\n"); return; }
+    if (!(tempo > 30.0f && tempo < 1000.0f)) { psp_log("calib: no tempo in the chart\n"); return 0; }
     const double tick_ms = 60000.0 / (tempo * 192.0);
-    const uint32_t sound = common_sound(chart);      /* before the song's notes go */
+    int from = 0;
+    const uint32_t sound = common_sound(chart, &from);  /* before the song's notes go */
     for (int t = 0; t < 64; t++) {
         const uint32_t tr = psp_read32(chart + CHART_TRACKS + 4u * (uint32_t)t);
         if (t == BGM_TRACK || !psp_mem_ptr(tr, TRACK_COUNT + 4)) continue;
@@ -168,7 +170,7 @@ static void write_chart(uint32_t chart, int stage)
     uint32_t tr[4];
     for (int l = 0; l < 4; l++) {
         tr[l] = psp_read32(chart + CHART_TRACKS + 4u * (uint32_t)k_lane_track[l]);
-        if (!psp_mem_ptr(tr[l], TRACK_COUNT + 4)) return;
+        if (!psp_mem_ptr(tr[l], TRACK_COUNT + 4)) return 0;
     }
     if (stage == ES_CAL_VIDEO) {
         for (int b = WARMUP; b < VIDEO_BEATS; b++) put_note(tr[1], k_lane_track[1], tick_ms, b * ES_CALIB_BEAT_MS, 0, ES_NO_SOUND);
@@ -182,6 +184,7 @@ static void write_chart(uint32_t chart, int stage)
             put_note(alone, ALONE_TRACK, tick_ms, ms, 0, sound);
     }
     psp_log("calib: chart of stage %d written (tempo %.3f)\n", stage, tempo);
+    return stage == ES_CAL_TEST ? from : 0;
 }
 
 void ES_REAL(ES_FN_CHART_PARSED)(void);
@@ -189,8 +192,9 @@ void ES_WRAP(ES_FN_CHART_PARSED)(void)
 {
     const uint32_t chart = psp_read32(psp_cpu.r[PSP_REG_A0]);
     if (psp_mem_ptr(chart, CHART_TRACKS + 64 * 4)) {
-        if (atomic_load(&g_state) == ES_CAL_LOADING) { write_chart(chart, atomic_load(&g_stage)); g_chart_done = 1; }
-        es_av_chart(chart);                     /* after the rewrite: the test stage plays with the offsets */
+        int alone = 0;
+        if (atomic_load(&g_state) == ES_CAL_LOADING) { alone = write_chart(chart, atomic_load(&g_stage)); g_chart_done = 1; }
+        es_av_chart(chart, alone);                     /* after the rewrite: the test stage plays with the offsets */
     }
     ES_REAL(ES_FN_CHART_PARSED)();
 }
