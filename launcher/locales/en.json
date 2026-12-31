@@ -315,5 +315,17 @@
  "keymap.action.stick_left": "Left turntable",
  "keymap.action.stick_right": "Right turntable",
  "keymap.action.trigger_left": "Trigger L (LT)",
- "keymap.action.trigger_right": "Trigger R (RT)"
+ "keymap.action.trigger_right": "Trigger R (RT)",
+ "main.import_save": "Import PSP / PPSSPP save",
+ "import.done": "Save imported.",
+ "import.confirm": "Replace the current save with this one? A backup of the current save is kept.",
+ "import.running": "Close the game before importing a save.",
+ "import.no_save": "No SD.BIN found in {path}.",
+ "import.bad_sfo": "That PARAM.SFO cannot be read.",
+ "import.other_game": "This save is from another game ({other}), not {name}.",
+ "import.need_folder": "The save is encrypted: choose SD.BIN inside its folder, with PARAM.SFO next to it.",
+ "import.bad_size": "This is not a save of this game (wrong size).",
+ "import.no_key": "The key was not found in the prepared game.",
+ "import.bad_mac": "The save does not match its PARAM.SFO. It is damaged or comes from another version of the game: prepare that version and import there.",
+ "import.failed": "The import failed: {error}"
 }
