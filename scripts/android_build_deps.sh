@@ -226,6 +226,7 @@ if [[ ! -d "$DL/pspdecrypt/.git" ]]; then
 fi
 git -C "$DL/pspdecrypt" checkout -q -f "$PSPDECRYPT_REV"
 git -C "$DL/pspdecrypt" apply "$ROOT/packaging/pspdecrypt-pboot-seed.patch"
+git -C "$DL/pspdecrypt" apply "$ROOT/packaging/pspdecrypt-savedata.patch"
 
 rm -rf "$WORK/pspdecrypt"
 cp -a "$DL/pspdecrypt" "$WORK/pspdecrypt"
