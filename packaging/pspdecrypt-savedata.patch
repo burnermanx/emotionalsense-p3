@@ -34,10 +34,10 @@ index 26c2fcf..cb6fd04 100644
          {"help",         no_argument,       0, 'h'},
 diff --git a/savedata.cpp b/savedata.cpp
 new file mode 100644
-index 0000000..41fe76f
+index 0000000..3855e90
 --- /dev/null
 +++ b/savedata.cpp
-@@ -0,0 +1,607 @@
+@@ -0,0 +1,626 @@
 +// pspdecrypt --savedata: decrypts a PSP/PPSSPP SD.BIN.
 +// Added by EmotionalSense (packaging/pspdecrypt-savedata.patch).
 +//
@@ -543,14 +543,28 @@ index 0000000..41fe76f
 +    return false;
 +}
 +
-+// The 16 bytes before "<>\0\0%s\0\0SD.BIN\0" in the game's executable.
-+void gameKeys(const Bytes &elf, std::vector<Bytes> &keys) {
-+    static const u8 mark[] = "<>\0\0%s\0\0SD.BIN";   // sizeof counts the last NUL
-+    for (size_t i = 16; i + sizeof mark <= elf.size(); i++)
-+        if (!memcmp(&elf[i], mark, sizeof mark)) keys.push_back(Bytes(elf.begin() + i - 16, elf.begin() + i));
++size_t align16(size_t n) { return (n + 15) & ~(size_t)15; }
++
++// The MAC of buf (IV + ciphertext). The key only enters sceSdMacFinal, so one pass serves every candidate key.
++bool macBody(int mode, const Bytes &buf, Ctx1 &c1) {
++    Bytes copy(buf);
++    return sceSdMacInit(c1, mode) >= 0 && sceSdMacUpdate(c1, copy.data(), 16) >= 0
++        && sceSdMacUpdate(c1, copy.data() + 16, (int)copy.size() - 16) >= 0;
 +}
 +
-+size_t align16(size_t n) { return (n + 15) & ~(size_t)15; }
++// The game keeps its key somewhere in its data, and where differs between games and editions: try every
++// word-aligned 16 bytes of the executable against the save's MAC (a 128-bit match is not chance).
++const u8 *findKey(int mode, const Ctx1 &body, const Bytes &elf, const u8 *expected) {
++    static const u8 zero[16] = {0};
++    for (size_t i = 0; i + 16 <= elf.size(); i += 4) {
++        if (!memcmp(&elf[i], zero, 16)) continue;
++        Ctx1 c1 = body;
++        u8 mac[16];
++        if (sceSdMacFinal(c1, mac, mode > 1 ? &elf[i] : 0) >= 0 && !memcmp(mac, expected, 16)) return &elf[i];
++        if (mode == 1) break;          // no key in this mode
++    }
++    return 0;
++}
 +
 +// buf = IV (16) + ciphertext padded with zeros to 16. Decrypts in place and fills mac.
 +bool decrypt(int mode, Bytes &buf, const u8 *key, u8 *mac) {
@@ -596,7 +610,7 @@ index 0000000..41fe76f
 +    bool enc = !strcmp(argv[1], "--savedata-encrypt");
 +    const char *in = argc > 2 ? argv[2] : 0, *sfoPath = 0, *out = 0;
 +    int mode = 0;
-+    std::vector<Bytes> keys;
++    std::vector<Bytes> elfs;
 +    for (int i = 3; i < argc; i += 2) {
 +        if (i + 1 >= argc) return say(FAILED, "missing value");
 +        if (!strcmp(argv[i], "--sfo")) sfoPath = argv[i+1];
@@ -605,7 +619,8 @@ index 0000000..41fe76f
 +        else if (!strcmp(argv[i], "--elf")) {
 +            Bytes elf;
 +            if (!readFile(argv[i+1], 64u << 20, elf)) return say(FAILED, "cannot read the executable");
-+            gameKeys(elf, keys);
++            if (elf.size() < 16) return say(FAILED, "the executable is too short");
++            elfs.push_back(elf);
 +        } else return say(FAILED, "unknown argument");
 +    }
 +    if (!in || !out || (!enc && !sfoPath) || (enc && mode != 1 && mode != 3 && mode != 5))
@@ -613,12 +628,12 @@ index 0000000..41fe76f
 +    Bytes data;
 +    if (!readFile(in, 1u << 20, data) || data.empty() || (!enc && data.size() <= 16))
 +        return say(BAD_INPUT, "cannot read the save, or its size is wrong");
-+    if (keys.empty()) return say(NO_KEY, "no save key in the executable");
++    if (elfs.empty()) return say(NO_KEY, "no executable given");
 +    kirk_init();
 +    u8 mac[16];
-+    if (enc) {
++    if (enc) {          // self-test: the key is the first 16 bytes of the --elf file
 +        Bytes enced;
-+        if (!encrypt(mode, data, keys[0].data(), enced, mac) || !writeFile(out, enced.data(), enced.size()))
++        if (!encrypt(mode, data, elfs[0].data(), enced, mac) || !writeFile(out, enced.data(), enced.size()))
 +            return say(FAILED, "could not encrypt");
 +        for (int i = 0; i < 16; i++) printf("%02x", mac[i]);
 +        printf("\n");
@@ -637,11 +652,15 @@ index 0000000..41fe76f
 +        if (!memcmp(&sfo[e], "SD.BIN", 7)) expected = &sfo[e + 13];
 +    if (!expected) return say(BAD_SFO, "PARAM.SFO does not list SD.BIN");
 +
-+    for (const Bytes &key : keys) {
-+        Bytes buf(data);
-+        buf.resize(16 + align16(data.size() - 16), 0);
-+        if (decrypt(mode, buf, key.data(), mac) && !memcmp(mac, expected, 16))
-+            return writeFile(out, buf.data() + 16, data.size() - 16) ? OK : say(FAILED, "could not write the output");
++    Bytes buf(data);
++    buf.resize(16 + align16(data.size() - 16), 0);
++    Ctx1 body;
++    if (!macBody(mode, buf, body)) return say(FAILED, "could not read the save");
++    for (const Bytes &elf : elfs) {
++        const u8 *key = findKey(mode, body, elf, expected);
++        if (!key) continue;
++        if (!decrypt(mode, buf, key, mac) || memcmp(mac, expected, 16)) return say(FAILED, "could not decrypt");
++        return writeFile(out, buf.data() + 16, data.size() - 16) ? OK : say(FAILED, "could not write the output");
 +    }
 +    return say(BAD_MAC, "the save does not match PARAM.SFO and this game");
 +}

@@ -136,8 +136,10 @@ class TestDecrypt(Base):
         for key in ("kr100", "us100"):
             module = es_edition.edition_dir(self.data, key) / "module"
             module.mkdir(parents=True)
-            (module / "eboot.raw.elf").write_bytes(os.urandom(16) + b"<>\0\0%s\0\0SD.BIN\0")
-            self.elfs.append(module / "eboot.raw.elf")
+            secret = os.urandom(16)
+            (self.root / f"{key}.key").write_bytes(secret)          # --savedata-encrypt takes the file's first 16 bytes
+            (module / "eboot.raw.elf").write_bytes(os.urandom(4096) + secret + os.urandom(64))
+            self.elfs.append(self.root / f"{key}.key")
         shutil.copy2(TOOL, self.kit / "bin" / EXE)
 
     def encrypt(self, mode: int, elf: int) -> tuple:
