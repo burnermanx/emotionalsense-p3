@@ -219,4 +219,19 @@
     <string name="haptics_low">弱</string>
     <string name="haptics_medium">中</string>
     <string name="haptics_high">強</string>
+    <string name="imp_title">PSP / PPSSPP のセーブ</string>
+    <string name="imp_button">セーブを読み込む</string>
+    <string name="imp_pick">セーブのフォルダー（SD.BIN と PARAM.SFO があるもの）を選んでください。</string>
+    <string name="imp_running">セーブを読み込む前にゲームを終了してください。</string>
+    <string name="imp_confirm">現在のセーブをこれに置き換えますか？現在のセーブはバックアップされます。</string>
+    <string name="imp_done">セーブを読み込みました。</string>
+    <string name="imp_no_save">そのフォルダーに SD.BIN がありません。</string>
+    <string name="imp_bad_sfo">この PARAM.SFO は読み取れません。</string>
+    <string name="imp_other_game">このセーブは別のゲーム（%1$s）のものです。</string>
+    <string name="imp_need_sfo">セーブは暗号化されています。同じフォルダーに PARAM.SFO が必要です。</string>
+    <string name="imp_bad_size">このゲームのセーブではありません（サイズが違います）。</string>
+    <string name="imp_prepare_first">先にゲームを準備してください。</string>
+    <string name="imp_no_key">準備済みのゲームに鍵が見つかりません。</string>
+    <string name="imp_bad_mac">セーブが PARAM.SFO と一致しません。破損しているか、別のバージョンのゲームのものです。そのバージョンを準備して読み込んでください。</string>
+    <string name="imp_failed">読み込みに失敗しました: %1$s</string>
 </resources>

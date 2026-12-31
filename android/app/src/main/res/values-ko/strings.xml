@@ -219,4 +219,19 @@
     <string name="haptics_low">약함</string>
     <string name="haptics_medium">보통</string>
     <string name="haptics_high">강함</string>
+    <string name="imp_title">PSP / PPSSPP 세이브</string>
+    <string name="imp_button">세이브 가져오기</string>
+    <string name="imp_pick">세이브 폴더(SD.BIN과 PARAM.SFO가 있는 폴더)를 선택하세요.</string>
+    <string name="imp_running">세이브를 가져오기 전에 게임을 종료하세요.</string>
+    <string name="imp_confirm">현재 세이브를 이것으로 바꿀까요? 현재 세이브는 백업됩니다.</string>
+    <string name="imp_done">세이브를 가져왔습니다.</string>
+    <string name="imp_no_save">그 폴더에 SD.BIN이 없습니다.</string>
+    <string name="imp_bad_sfo">이 PARAM.SFO를 읽을 수 없습니다.</string>
+    <string name="imp_other_game">이 세이브는 다른 게임(%1$s)의 것입니다.</string>
+    <string name="imp_need_sfo">세이브가 암호화되어 있습니다. 같은 폴더에 PARAM.SFO가 있어야 합니다.</string>
+    <string name="imp_bad_size">이 게임의 세이브가 아닙니다(크기가 다름).</string>
+    <string name="imp_prepare_first">먼저 게임을 준비하세요.</string>
+    <string name="imp_no_key">준비된 게임에서 키를 찾지 못했습니다.</string>
+    <string name="imp_bad_mac">세이브가 PARAM.SFO와 일치하지 않습니다. 손상되었거나 다른 버전의 게임 것입니다. 해당 버전을 준비한 뒤 가져오세요.</string>
+    <string name="imp_failed">가져오기에 실패했습니다: %1$s</string>
 </resources>
