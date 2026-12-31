@@ -13,6 +13,8 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-31
+
 - **New: Keysounds with the music.** If you play with an audio offset, the sound of your notes can now stay with the song: each one plays by itself, on time, and the buttons make no sound. It is in the Audio options; the original way stays the default.
 - **A new options screen:** choose OPTION on the title and every option of the game and of the recompilation is in one place. SELECT on the title now takes you to OPTION, and tells you once that the options moved there.
 - **The options screen has the game's sound and return:** choosing OPTION on the title now plays what the game's own options screen plays, and leaving comes back to the title with its effect.
