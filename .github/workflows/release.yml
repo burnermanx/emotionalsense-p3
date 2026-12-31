@@ -327,11 +327,11 @@ jobs:
           if [ "${{ matrix.target }}" = windows-arm64 ]; then CC=clang; CXX=clang++; else CC=gcc; CXX=g++; fi
           make -C tools-src/pspdecrypt -j4 CC=$CC CXX=$CXX
 
+      # the job's bash, where Python is; no screen test here: this job has no launcher assets
       - name: Save import with the built pspdecrypt.exe
-        shell: msys2 {0}
         run: |
           set -eu
-          ES_PSPDECRYPT="$PWD/tools-src/pspdecrypt/pspdecrypt.exe" python -m unittest discover -s launcher/tests -p test_saveimport.py
+          ES_PSPDECRYPT="$GITHUB_WORKSPACE/tools-src/pspdecrypt/pspdecrypt.exe" python -m unittest discover -s launcher/tests -p test_saveimport.py -k TestImport -k TestDecrypt
 
       - name: Toolchain and libraries (pinned, checksummed)
         env:
