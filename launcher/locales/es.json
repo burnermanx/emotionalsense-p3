@@ -315,5 +315,17 @@
  "keymap.action.stick_left": "Turntable izquierdo",
  "keymap.action.stick_right": "Turntable derecho",
  "keymap.action.trigger_left": "Gatillo L (LT)",
- "keymap.action.trigger_right": "Gatillo R (RT)"
+ "keymap.action.trigger_right": "Gatillo R (RT)",
+ "main.import_save": "Importar partida de PSP / PPSSPP",
+ "import.done": "Partida importada.",
+ "import.confirm": "¿Sustituir la partida actual por esta? Se guarda una copia de la actual.",
+ "import.running": "Cierra el juego antes de importar una partida.",
+ "import.no_save": "No hay ningún SD.BIN en {path}.",
+ "import.bad_sfo": "No se puede leer ese PARAM.SFO.",
+ "import.other_game": "Esta partida es de otro juego ({other}), no de {name}.",
+ "import.need_folder": "La partida está cifrada: elige el SD.BIN dentro de su carpeta, con el PARAM.SFO al lado.",
+ "import.bad_size": "No es una partida de este juego (tamaño incorrecto).",
+ "import.no_key": "No se encontró la clave en el juego preparado.",
+ "import.bad_mac": "La partida no coincide con su PARAM.SFO. Está dañada o es de otra versión del juego: prepara esa versión e impórtala allí.",
+ "import.failed": "La importación falló: {error}"
 }

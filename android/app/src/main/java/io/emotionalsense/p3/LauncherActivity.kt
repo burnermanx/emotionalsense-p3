@@ -42,6 +42,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         private const val REQ_INSTALL_PERM = 1002
         private const val REQ_NOTIF_PERM = 1003
         private const val REQ_PICK_UPDATE = 1004
+        private const val REQ_PICK_SAVE = 1005
         private const val STATE_ISO_URI = "iso_uri"
         private const val STATE_ISO_NAME = "iso_name"
         private const val TEXPACK_AUTO_DEFAULT = true
@@ -206,6 +207,7 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
                 onKeymapCancelCapture = { keymapCapture = null; keymapMessage = ""; syncUiState() },
                 onRestoreDefaults = { restoreDefaults() },
                 onExportPerf = { exportPerfLogs() },
+                onImportSave = { pickSave() },
                 onToggleLog = { logExpanded = !logExpanded; syncUiState() },
                 onTexInviteAccept = {
                     showTexInvite = false
@@ -731,6 +733,44 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_PICK_UPDATE)
     }
 
+    private fun pickSave() {
+        if (isGameProcessRunning() || PrepareJob.busy) {      // the game would write over it
+            showMessage(Txt.s(R.string.imp_running))
+            return
+        }
+        Toast.makeText(this, Txt.s(R.string.imp_pick), Toast.LENGTH_LONG).show()
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_PICK_SAVE)
+    }
+
+    private fun showMessage(text: String) {
+        appendLog(text)
+        android.app.AlertDialog.Builder(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show()
+    }
+
+    private fun importSave(uri: Uri) {
+        val key = edition
+        val go = {
+            Thread {
+                val msg = try {
+                    val backup = SaveImport.run(this, uri, key)
+                    Txt.s(R.string.imp_done) + (backup?.let { "\n" + it.name } ?: "")
+                } catch (e: Exception) {
+                    e.message ?: Txt.s(R.string.imp_failed, e.javaClass.simpleName)
+                }
+                runOnUiThread { if (!isDestroyed) { showMessage(msg); syncUiState() } }
+            }.start()
+        }
+        if (!SaveImport.current(filesDir, key).isFile) {
+            go()
+            return
+        }
+        android.app.AlertDialog.Builder(this).setMessage(Txt.s(R.string.imp_confirm))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ -> go() }
+            .show()
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -745,6 +785,8 @@ class LauncherActivity : ComponentActivity(), PrepareJob.Listener {
             appendLog("Selected SAF URI: $name") // i18n-ok
             identifyIso()
             syncUiState()
+        } else if (requestCode == REQ_PICK_SAVE && resultCode == RESULT_OK) {
+            importSave(data?.data ?: return)
         } else if (requestCode == REQ_PICK_UPDATE && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             val iso = selectedIso

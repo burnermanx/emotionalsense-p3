@@ -315,5 +315,17 @@
  "keymap.action.stick_left": "Turntable esquerdo",
  "keymap.action.stick_right": "Turntable direito",
  "keymap.action.trigger_left": "Gatilho L (LT)",
- "keymap.action.trigger_right": "Gatilho R (RT)"
+ "keymap.action.trigger_right": "Gatilho R (RT)",
+ "main.import_save": "Importar save do PSP / PPSSPP",
+ "import.done": "Save importado.",
+ "import.confirm": "Substituir o save atual por este? Uma cópia do save atual é guardada.",
+ "import.running": "Feche o jogo antes de importar um save.",
+ "import.no_save": "Nenhum SD.BIN em {path}.",
+ "import.bad_sfo": "Não foi possível ler esse PARAM.SFO.",
+ "import.other_game": "Este save é de outro jogo ({other}), não de {name}.",
+ "import.need_folder": "O save está cifrado: escolha o SD.BIN dentro da pasta dele, com o PARAM.SFO ao lado.",
+ "import.bad_size": "Isto não é um save deste jogo (tamanho errado).",
+ "import.no_key": "A chave não foi encontrada no jogo preparado.",
+ "import.bad_mac": "O save não confere com o PARAM.SFO. Está danificado ou é de outra versão do jogo: prepare essa versão e importe nela.",
+ "import.failed": "A importação falhou: {error}"
 }

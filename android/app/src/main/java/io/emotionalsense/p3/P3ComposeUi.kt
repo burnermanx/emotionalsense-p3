@@ -175,6 +175,7 @@ fun P3LauncherScreen(
     onRestoreDefaults: () -> Unit,
     onCalibrate: () -> Unit,
     onExportPerf: () -> Unit,
+    onImportSave: () -> Unit,
     onToggleLog: () -> Unit,
     onTexInviteAccept: () -> Unit,
     onTexInviteLater: () -> Unit,
@@ -337,6 +338,7 @@ fun P3LauncherScreen(
                             onRestoreDefaults = onRestoreDefaults,
                             onCalibrate = onCalibrate,
                             onExportPerf = onExportPerf,
+                            onImportSave = onImportSave,
                             onToggleLog = onToggleLog,
                         )
                     }
@@ -893,6 +895,7 @@ private fun OptionsScreen(
     onRestoreDefaults: () -> Unit,
     onCalibrate: () -> Unit,
     onExportPerf: () -> Unit,
+    onImportSave: () -> Unit,
     onToggleLog: () -> Unit,
 ) {
     val tabNames = listOf(
@@ -1174,6 +1177,9 @@ private fun OptionsScreen(
                     }
                     item {
                         OptionSwitchCard(Txt.s(R.string.cb_min_delay), state.minDelay) { onSetBool("min_delay", it) }
+                    }
+                    item {
+                        ActionCard(Txt.s(R.string.imp_title), Txt.s(R.string.imp_button), P3Colors.Cyan, onImportSave)
                     }
                     item {
                         ActionCard(Txt.s(R.string.sec_diag), Txt.s(R.string.btn_export_perf), P3Colors.Cyan, onExportPerf)

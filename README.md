@@ -92,6 +92,11 @@ an older version in the old places, it offers to **copy** it into the new folder
 (nothing is moved or deleted). The launcher's "Back up save" button copies `SD.BIN`
 and `es_scores.json` to `save-backups/`.
 
+**Save from a PSP or PPSSPP:** "Disc and save", "Import PSP / PPSSPP save" (or `--import-save <folder> --edition KEY`; on
+Android, Options, General). Pick the `SD.BIN` inside its save folder, with `PARAM.SFO` next to it. Encrypted saves are
+decrypted with the key of your own prepared game, and the current save is backed up first. Saves of editions that share a
+disc ID use different keys: import into the version that made the save.
+
 ## Controls
 
 | Keyboard | Controller | PSP |

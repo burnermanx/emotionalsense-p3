@@ -315,5 +315,17 @@
  "keymap.action.stick_left": "왼쪽 턴테이블",
  "keymap.action.stick_right": "오른쪽 턴테이블",
  "keymap.action.trigger_left": "왼쪽 트리거(LT)",
- "keymap.action.trigger_right": "오른쪽 트리거(RT)"
+ "keymap.action.trigger_right": "오른쪽 트리거(RT)",
+ "main.import_save": "PSP / PPSSPP 세이브 가져오기",
+ "import.done": "세이브를 가져왔습니다.",
+ "import.confirm": "현재 세이브를 이것으로 바꿀까요? 현재 세이브는 백업됩니다.",
+ "import.running": "세이브를 가져오기 전에 게임을 종료하세요.",
+ "import.no_save": "{path}에 SD.BIN이 없습니다.",
+ "import.bad_sfo": "이 PARAM.SFO를 읽을 수 없습니다.",
+ "import.other_game": "이 세이브는 {name}이(가) 아닌 다른 게임({other})의 것입니다.",
+ "import.need_folder": "세이브가 암호화되어 있습니다. PARAM.SFO와 같은 폴더에 있는 SD.BIN을 선택하세요.",
+ "import.bad_size": "이 게임의 세이브가 아닙니다(크기가 다름).",
+ "import.no_key": "준비된 게임에서 키를 찾지 못했습니다.",
+ "import.bad_mac": "세이브가 PARAM.SFO와 일치하지 않습니다. 손상되었거나 다른 버전의 게임 것입니다. 해당 버전을 준비한 뒤 가져오세요.",
+ "import.failed": "가져오기에 실패했습니다: {error}"
 }

@@ -18,12 +18,15 @@ release notes on GitHub. The technical list under `###` headings stays here.
 - **The options screen has the game's sound and return:** choosing OPTION on the title now plays what the game's own options screen plays, and leaving comes back to the title with its effect.
 - **Some items of the original options screen are gone:** data install, save data, reset data and the custom controls.
 - **The calibration's test song plays its metronome:** the sound on each bar was silent.
+- **Bring your save from a PSP or PPSSPP:** "Disc and save", "Import PSP / PPSSPP save" (on Android: Options, General). Your current save is backed up first.
 
 ### Added
 - `keysounds` = `buttons` (default) | `music`: `--keysounds`, `EMOTIONALSENSE_KEYSOUNDS`, `launcher.json`, the launchers, the options screen and RecompLauncher (`docs/av-offset.md`).
+- Save import (`--import-save PATH --edition K`, the launcher and the Android app). Encrypted saves are decrypted by `pspdecrypt --savedata` (`packaging/pspdecrypt-savedata.patch`) with the key read from the prepared executable.
 
 ### Fixed
 - The metronome of the calibration's test stage (track 18) made no sound: the game finds a track's sounds by a word of its state, now written for it too (`es_av_player`).
+- An encrypted PSP save copied over by hand is set aside as `SD.BIN.psp` instead of being loaded as garbage and overwritten.
 
 ### Changed
 - The speed slider (music list and pause) shows the number alone, "4.3x", without "AV".

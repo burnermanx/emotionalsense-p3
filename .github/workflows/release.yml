@@ -97,7 +97,7 @@ jobs:
           curl -fsSL -o "out/pspdecrypt-source-${PSPDECRYPT_REV%${PSPDECRYPT_REV#???????}}.tar.gz" \
             "https://github.com/John-K/pspdecrypt/archive/${PSPDECRYPT_REV}.tar.gz"
           # the same patch the binaries are built with (GPL-3.0 corresponding source = the archive + this file)
-          cp packaging/pspdecrypt-pboot-seed.patch "out/pspdecrypt-pboot-seed.patch"
+          cp packaging/pspdecrypt-pboot-seed.patch packaging/pspdecrypt-savedata.patch out/
 
       - name: Release notes from CHANGELOG.md
         if: github.event_name == 'push'
@@ -184,11 +184,13 @@ jobs:
           git clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
           git -C tools-src/pspdecrypt checkout -q "$PSPDECRYPT_REV"
           git -C tools-src/pspdecrypt apply "$GITHUB_WORKSPACE/packaging/pspdecrypt-pboot-seed.patch"
+          git -C tools-src/pspdecrypt apply "$GITHUB_WORKSPACE/packaging/pspdecrypt-savedata.patch"
           # libcrypto and libz are linked statically so the program runs on any distro;
           # this link-line edit is the only change to the pinned source
           sed -i 's/-lz -lcrypto/-Wl,-Bstatic -lz -lcrypto -Wl,-Bdynamic -ldl -lpthread/' tools-src/pspdecrypt/Makefile
           make -C tools-src/pspdecrypt -j"$(nproc)" CC=gcc CXX=g++
           ldd tools-src/pspdecrypt/pspdecrypt
+          ES_PSPDECRYPT="$PWD/tools-src/pspdecrypt/pspdecrypt" python -m unittest discover -s launcher/tests -p test_saveimport.py
 
       - name: libchdr (BSD-3, shared library for CHD images, pinned revision)
         run: |
@@ -320,9 +322,16 @@ jobs:
           git -c core.autocrlf=false clone https://github.com/John-K/pspdecrypt.git tools-src/pspdecrypt
           git -C tools-src/pspdecrypt checkout -q "$PSPDECRYPT_REV"
           git -C tools-src/pspdecrypt apply "$GITHUB_WORKSPACE/packaging/pspdecrypt-pboot-seed.patch"
+          git -C tools-src/pspdecrypt apply "$GITHUB_WORKSPACE/packaging/pspdecrypt-savedata.patch"
           sed -i 's/-lz -lcrypto/-static -lz -lcrypto -lws2_32 -lcrypt32/' tools-src/pspdecrypt/Makefile
           if [ "${{ matrix.target }}" = windows-arm64 ]; then CC=clang; CXX=clang++; else CC=gcc; CXX=g++; fi
           make -C tools-src/pspdecrypt -j4 CC=$CC CXX=$CXX
+
+      - name: Save import with the built pspdecrypt.exe
+        shell: msys2 {0}
+        run: |
+          set -eu
+          ES_PSPDECRYPT="$PWD/tools-src/pspdecrypt/pspdecrypt.exe" python -m unittest discover -s launcher/tests -p test_saveimport.py
 
       - name: Toolchain and libraries (pinned, checksummed)
         env:
@@ -547,7 +556,7 @@ jobs:
           # the source tarball is named ...-source.tar.gz (never "-src": RecompLauncher must not take it for a game package)
           test "$(ls release/emotionalsense-*-source.tar.gz | wc -l)" = 1
           test "$(ls release/*-src.tar.gz 2>/dev/null | wc -l)" = 0
-          test "$(ls release/*.patch | wc -l)" = 1   # the pspdecrypt patch (GPL corresponding source)
+          test "$(ls release/*.patch | wc -l)" = 2   # the pspdecrypt patches (GPL corresponding source)
           python3 scripts/release_guard.py release/*
           # SHA256SUMS: the program's update checker installs a package only if its sha256 is listed here (launcher/es_appupdate.py)
           (cd release && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)

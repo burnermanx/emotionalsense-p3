@@ -12,13 +12,20 @@ Corresponding source of the exact revision shipped:
 
     https://github.com/John-K/pspdecrypt
     revision c156627db7634d395c380c0a9589130f603307fc
-    plus one patch (2 lines: the key seed of the PBOOT.PBP update files),
-    packaging/pspdecrypt-pboot-seed.patch in the EmotionalSense source, applied
-    with `git apply` after the checkout
+    plus two patches of ours, in packaging/ of the EmotionalSense source,
+    applied with `git apply` after the checkout:
+      pspdecrypt-pboot-seed.patch  2 lines: the key seed of the PBOOT.PBP updates
+      pspdecrypt-savedata.patch    the `--savedata` command, which decrypts a PSP
+                                   or PPSSPP save
+
+The patches are GPL-3.0. The cipher code of the savedata one is taken from PPSSPP
+v1.20.4 (Core/HLE/sceChnnlsv.cpp, Copyright (c) 2012- PPSSPP Project, GPL-2.0 or
+later, https://github.com/hrydgard/ppsspp). It carries firmware constants and no
+game key: the key is read from the executable the player prepared from their own
+disc.
 
 Every release also attaches that revision's source archive
-(pspdecrypt-source-c156627.tar.gz) and the patch
-(pspdecrypt-pboot-seed.patch) next to the launcher. If you received the
+(pspdecrypt-source-c156627.tar.gz) and the two patches next to the launcher. If you received the
 binary without it, you may request the source for three years from the
 release date by opening an issue at the EmotionalSense repository; it is also
 available at the URL above for as long as that repository exists.

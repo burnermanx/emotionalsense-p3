@@ -223,4 +223,19 @@
     <string name="haptics_low">Baixa</string>
     <string name="haptics_medium">Média</string>
     <string name="haptics_high">Alta</string>
+    <string name="imp_title">Save do PSP / PPSSPP</string>
+    <string name="imp_button">Importar save</string>
+    <string name="imp_pick">Escolha a pasta do save (a que tem o SD.BIN e o PARAM.SFO).</string>
+    <string name="imp_running">Feche o jogo antes de importar um save.</string>
+    <string name="imp_confirm">Substituir o save atual por este? Uma cópia do save atual é guardada.</string>
+    <string name="imp_done">Save importado.</string>
+    <string name="imp_no_save">Nenhum SD.BIN nessa pasta.</string>
+    <string name="imp_bad_sfo">Não foi possível ler esse PARAM.SFO.</string>
+    <string name="imp_other_game">Este save é de outro jogo (%1$s).</string>
+    <string name="imp_need_sfo">O save está cifrado: o PARAM.SFO precisa estar na mesma pasta.</string>
+    <string name="imp_bad_size">Isto não é um save deste jogo (tamanho errado).</string>
+    <string name="imp_prepare_first">Prepare o jogo primeiro.</string>
+    <string name="imp_no_key">A chave não foi encontrada no jogo preparado.</string>
+    <string name="imp_bad_mac">O save não confere com o PARAM.SFO. Está danificado ou é de outra versão do jogo: prepare essa versão e importe nela.</string>
+    <string name="imp_failed">A importação falhou: %1$s</string>
 </resources>

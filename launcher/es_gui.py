@@ -398,7 +398,7 @@ class Ui:
             rows.append(("other_disc", t("main.other_disc")))
         if self.es_main.preparable_updates(self.data, self.kit):
             rows.append(("update", t("main.update")))
-        return rows + [("save", t("main.save")), ("open_save", t("main.open_save"))]
+        return rows + [("save", t("main.save")), ("open_save", t("main.open_save")), ("import_save", t("main.import_save"))]
 
     def app_update_offer(self) -> Optional[dict]:
         """The new version of this program to announce on the play screen (round 52): known, not skipped, not put off."""
@@ -424,6 +424,21 @@ class Ui:
 
     def save_of(self) -> Path:
         return self.es_prepare.save_file(self.edata(), es_edition.EDITIONS[self.edition].disc_id)
+
+    def import_save(self, host) -> None:
+        import es_saveimport as si
+        if host.running and host.running.poll() is None:      # the game would write over it
+            self.message = t("import.running")
+            return
+        p = host.ask_save(si.ppsspp_dirs())
+        if not p or (self.save_of().is_file() and not host.confirm(t("import.confirm"))):
+            return
+        try:
+            backup = si.import_save(self.data, self.edition, Path(p), self.kit)
+        except si.SaveImportError as e:
+            self.message = str(e)
+            return
+        self.message = t("import.done") + (" " + t("main.backup_done", path=backup) if backup else "")
 
     def cycle_edition(self, d: int) -> None:
         keys = self.es_main.prepared_editions(self.data, self.kit)
@@ -950,6 +965,8 @@ class Ui:
                         self.message = t("main.backup_done", path=self.es_main.backup_save(self.edata(), disc))
                     except OSError as e:
                         self.message = t("main.backup_failed", error=str(e)) if self.save_of().exists() else t("main.backup_none")
+                elif cur == "import_save":
+                    self.import_save(host)
                 elif cur == "open_save":
                     try:
                         open_folder(self.save_of().parent)
@@ -1396,6 +1413,19 @@ class App:
     def ask_dir(self):
         return self._modal(lambda: self.fd.askopenfilename(
             title=t("welcome.update_dialog"), filetypes=[("PBOOT.PBP", "*.PBP *.pbp"), ("*", "*")]))
+
+    def ask_save(self, dirs):
+        kw = {"initialdir": str(dirs[0])} if dirs else {}
+        return self._modal(lambda: self.fd.askopenfilename(
+            title=t("main.import_save"), filetypes=[("SD.BIN", "SD.BIN SD.BIN.psp"), ("*", "*")], **kw))
+
+    def confirm(self, text):
+        from tkinter import messagebox
+        return self._modal(lambda: messagebox.askokcancel(t("main.import_save"), text, default="cancel"))
+
+    @property
+    def running(self):
+        return self.ui.running
 
     def quit(self):
         if self.ui.running and self.ui.running.poll() is None:

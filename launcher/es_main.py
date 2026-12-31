@@ -526,7 +526,11 @@ def backup_save(data: Path, disc_id: Optional[str] = None) -> Path:
         raise FileNotFoundError(t("main.backup_none"))
     dst_dir = data / "save-backups"
     dst_dir.mkdir(parents=True, exist_ok=True)
-    dst = dst_dir / f"SD-{time.strftime('%Y%m%d-%H%M%S')}.BIN"
+    stamp = time.strftime('%Y%m%d-%H%M%S')
+    dst, n = dst_dir / f"SD-{stamp}.BIN", 1
+    while dst.exists():
+        n += 1
+        dst = dst_dir / f"SD-{stamp}-{n}.BIN"
     shutil.copy2(src, dst)
     # The Respect records (<data>/es_scores.json) are part of the save: back them up together.
     scores = data / "es_scores.json"
@@ -636,6 +640,7 @@ def main(argv=None) -> int:
     ap.add_argument("--run", action="store_true", help="run the prepared game")
     ap.add_argument("--calibrate", action="store_true", help="run the game into its audio/video calibration (docs/calibration.md)")
     ap.add_argument("--backup-save", action="store_true")
+    ap.add_argument("--import-save", type=Path, metavar="PATH", help="import a PSP or PPSSPP save (its folder or SD.BIN) into --edition")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--gui-smoke", action="store_true", help="open the window briefly, press keys, exit")
     ap.add_argument("--data", type=Path)
@@ -709,7 +714,7 @@ def main(argv=None) -> int:
             es_portable.apply_env(data)
         except es_portable.PortableError as e:
             print(str(e), file=sys.stderr)
-            if not (a.iso or a.prepare or a.run or a.backup_save or a.selftest or a.update or a.remove_update
+            if not (a.iso or a.prepare or a.run or a.backup_save or a.import_save or a.selftest or a.update or a.remove_update
                     or a.migrate_legacy):
                 _show_error(str(e))
             return 1
@@ -762,6 +767,17 @@ def main(argv=None) -> int:
         except OSError as e:
             print(t("main.backup_failed", error=str(e)), file=sys.stderr)
             return 1
+    if a.import_save:
+        import es_saveimport
+        try:
+            backup = es_saveimport.import_save(data, a.edition, a.import_save, kit)
+        except es_saveimport.SaveImportError as e:
+            print(str(e), file=sys.stderr)
+            return 1
+        print(t("import.done"))
+        if backup:
+            print(t("cli.save_backup", path=backup))
+        return 0
     if a.build_textures and not a.prepare:      # with --prepare it runs after the preparation, below
         return _build_textures(data, kit, cfg, a)
     if a.remove_update:

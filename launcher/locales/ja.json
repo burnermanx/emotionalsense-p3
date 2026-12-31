@@ -315,5 +315,17 @@
  "keymap.action.stick_left": "左ターンテーブル",
  "keymap.action.stick_right": "右ターンテーブル",
  "keymap.action.trigger_left": "左トリガー(LT)",
- "keymap.action.trigger_right": "右トリガー(RT)"
+ "keymap.action.trigger_right": "右トリガー(RT)",
+ "main.import_save": "PSP / PPSSPP のセーブを読み込む",
+ "import.done": "セーブを読み込みました。",
+ "import.confirm": "現在のセーブをこれに置き換えますか？現在のセーブはバックアップされます。",
+ "import.running": "セーブを読み込む前にゲームを終了してください。",
+ "import.no_save": "{path} に SD.BIN がありません。",
+ "import.bad_sfo": "この PARAM.SFO は読み取れません。",
+ "import.other_game": "このセーブは {name} ではなく別のゲーム（{other}）のものです。",
+ "import.need_folder": "セーブは暗号化されています。PARAM.SFO と同じフォルダーにある SD.BIN を選んでください。",
+ "import.bad_size": "このゲームのセーブではありません（サイズが違います）。",
+ "import.no_key": "準備済みのゲームに鍵が見つかりません。",
+ "import.bad_mac": "セーブが PARAM.SFO と一致しません。破損しているか、別のバージョンのゲームのものです。そのバージョンを準備して読み込んでください。",
+ "import.failed": "読み込みに失敗しました: {error}"
 }

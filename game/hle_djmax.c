@@ -282,6 +282,18 @@ static int savedata_read(const char *path, void *buf, uint32_t cap) {
 
 void es_opt_save_path(const char *path);   /* exit_dialog.c */
 
+/* A PSP writes its save encrypted, 16 bytes (the IV) longer than the game's buffer. Copied over by hand it
+ * would load as garbage, and the next save would destroy it: set it aside, never overwriting. */
+static void savedata_set_aside(const char *path, uint32_t cap) {
+    struct stat st;
+    if (!cap || stat(path, &st) != 0 || (uint64_t)st.st_size != (uint64_t)cap + 16) return;
+    char to[540];
+    snprintf(to, sizeof to, "%s.psp", path);
+    for (int n = 2; stat(to, &st) == 0; n++) snprintf(to, sizeof to, "%s.psp.%d", path, n);
+    if (rename(path, to) == 0)
+        psp_fatal("emotionalsense: %s is an encrypted PSP save, kept as %s; import it from the launcher\n", path, to);
+}
+
 static void hle_SavedataInitStart(void) {
     uint32_t params = psp_arg(0);
     if (params) {
@@ -323,6 +335,7 @@ static void hle_SavedataInitStart(void) {
                 uint32_t buf = psp_read32(params + SD_BUF);
                 uint32_t cap = psp_read32(params + SD_BUFSIZE);
                 void *p = cap ? psp_mem_ptr(buf, cap) : NULL;
+                savedata_set_aside(path, cap);
                 int n = p ? savedata_read(path, p, cap) : -1;
                 if (p) psp_mem_note_write(buf, cap);
                 if (n >= 0) psp_write32(params + SD_DATASIZE, (uint32_t)n);

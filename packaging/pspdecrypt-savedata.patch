@@ -1,0 +1,675 @@
+diff --git a/Makefile b/Makefile
+index 2b7f4c3..edfe33c 100644
+--- a/Makefile
++++ b/Makefile
+@@ -7,7 +7,7 @@ CXXFLAGS=-O3
+ 
+ BIN=pspdecrypt
+ LIBKIRK_SRCS=$(wildcard libkirk/*.c)
+-OBJS=libLZR.o kl4e.o common.o syscon_ipl_keys.o ipl_decrypt.o pspdecrypt_lib.o PrxDecrypter.o pspdecrypt.o PsarDecrypter.o $(LIBKIRK_SRCS:%.c=%.o)
++OBJS=libLZR.o kl4e.o common.o syscon_ipl_keys.o ipl_decrypt.o pspdecrypt_lib.o PrxDecrypter.o pspdecrypt.o PsarDecrypter.o savedata.o $(LIBKIRK_SRCS:%.c=%.o)
+ 
+ all: $(BIN)
+ 
+diff --git a/pspdecrypt.cpp b/pspdecrypt.cpp
+index 26c2fcf..cb6fd04 100644
+--- a/pspdecrypt.cpp
++++ b/pspdecrypt.cpp
+@@ -5,6 +5,8 @@
+ #include <fstream>
+ #include <string>
+ #include <string.h>
++#include <string.h>
++#include "savedata.h"
+ #include <getopt.h>
+ #include "PsarDecrypter.h"
+ #include "PrxDecrypter.h"
+@@ -45,6 +47,7 @@ void help(const char* exeName) {
+ }
+ 
+ int main(int argc, char *argv[]) {
++    if (argc > 1 && !strncmp(argv[1], "--savedata", 10)) return savedata_main(argc, argv);
+ 
+     static struct option long_options[] = {
+         {"help",         no_argument,       0, 'h'},
+diff --git a/savedata.cpp b/savedata.cpp
+new file mode 100644
+index 0000000..3855e90
+--- /dev/null
++++ b/savedata.cpp
+@@ -0,0 +1,626 @@
++// pspdecrypt --savedata: decrypts a PSP/PPSSPP SD.BIN.
++// Added by EmotionalSense (packaging/pspdecrypt-savedata.patch).
++//
++// The cipher below (sceSd*, the constants and their helpers) is taken from
++// PPSSPP v1.20.4, Core/HLE/sceChnnlsv.cpp:
++//   Copyright (c) 2012- PPSSPP Project.
++// This program is free software: you can redistribute it and/or modify it under
++// the terms of the GNU General Public License as published by the Free Software
++// Foundation, version 2.0 or later versions. It is distributed here under
++// version 3, as the rest of pspdecrypt. It is distributed WITHOUT ANY WARRANTY.
++// https://github.com/hrydgard/ppsspp
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <string>
++#include <vector>
++#include "savedata.h"
++extern "C" {
++#include "libkirk/kirk_engine.h"
++}
++
++namespace {
++
++typedef signed char s8;
++typedef unsigned long long u64;
++
++struct Ctx1 { int mode; u8 result[0x10]; u8 key[0x10]; int keyLength; };
++struct Ctx2 { int mode; int unkn; u8 cryptedData[0x92]; };
++
++int sceSdMacInit(Ctx1& ctx, int value);
++static u8 dataBuf[2048+20];
++static u8 *dataBuf2 = dataBuf + 20;
++
++static const u8 hash198C[16] = {0xFA, 0xAA, 0x50, 0xEC, 0x2F, 0xDE, 0x54, 0x93, 0xAD, 0x14, 0xB2, 0xCE, 0xA5, 0x30, 0x05, 0xDF};
++static const u8 hash19BC[16] = {0xCB, 0x15, 0xF4, 0x07, 0xF9, 0x6A, 0x52, 0x3C, 0x04, 0xB9, 0xB2, 0xEE, 0x5C, 0x53, 0xFA, 0x86};
++
++static const u8 key19CC[16]  = {0x70, 0x44, 0xA3, 0xAE, 0xEF, 0x5D, 0xA5, 0xF2, 0x85, 0x7F, 0xF2, 0xD6, 0x94, 0xF5, 0x36, 0x3B};
++static const u8 key19DC[16]  = {0xEC, 0x6D, 0x29, 0x59, 0x26, 0x35, 0xA5, 0x7F, 0x97, 0x2A, 0x0D, 0xBC, 0xA3, 0x26, 0x33, 0x00};
++static const u8 key199C[16]  = {0x36, 0xA5, 0x3E, 0xAC, 0xC5, 0x26, 0x9E, 0xA3, 0x83, 0xD9, 0xEC, 0x25, 0x6C, 0x48, 0x48, 0x72};
++static const u8 key19AC[16]  = {0xD8, 0xC0, 0xB0, 0xF3, 0x3E, 0x6B, 0x76, 0x85, 0xFD, 0xFB, 0x4D, 0x7D, 0x45, 0x1E, 0x92, 0x03};
++
++static void *memxor(void * dest, const void * src, size_t n)
++{
++	char const *s = (char const*)src;
++	char *d = (char*)dest;
++
++	for (; n > 0; n--)
++		*d++ ^= *s++;
++
++	return dest;
++}
++
++// The reason for the values from *FromMode calculations are not known.
++static int numFromMode(int mode)
++{
++	int num = 0;
++	switch(mode)
++	{
++	case 1:
++		num = 3;
++		break;
++	case 2:
++		num = 5;
++		break;
++	case 3:
++		num = 12;
++		break;
++	case 4:
++		num = 13;
++		break;
++	case 6:
++		num = 17;
++		break;
++	default:
++		num = 16;
++		break;
++	}
++	return num;
++}
++static int numFromMode2(int mode)
++{
++	int num = 18;
++	if (mode == 1)
++		num = 4;
++	else if (mode == 3)
++		num = 14;
++	return num;
++}
++
++static int typeFromMode(int mode)
++{
++	return (mode == 1 || mode == 2) ? 83 :
++	      ((mode == 3 || mode == 4) ? 87 : 100);	
++}
++
++static int kirkSendCmd(u8* data, int length, int num, bool encrypt)
++{
++	*(int*)(data+0) = encrypt ? KIRK_MODE_ENCRYPT_CBC : KIRK_MODE_DECRYPT_CBC;
++	*(int*)(data+4) = 0;
++	*(int*)(data+8) = 0;
++	*(int*)(data+12) = num;
++	*(int*)(data+16) = length;
++
++	if (sceUtilsBufferCopyWithRange(data, length + 20, data, length + 20, encrypt ? KIRK_CMD_ENCRYPT_IV_0 : KIRK_CMD_DECRYPT_IV_0))
++		return -257;
++
++	return 0;
++}
++
++static int kirkSendFuseCmd(u8* data, int length, bool encrypt)
++{
++	*(int*)(data+0) = encrypt ? KIRK_MODE_ENCRYPT_CBC : KIRK_MODE_DECRYPT_CBC;
++	*(int*)(data+4) = 0;
++	*(int*)(data+8) = 0;
++	*(int*)(data+12) = 256;
++	*(int*)(data+16) = length;
++
++	// Note: CMD 5 and 8 are not available, will always return -1
++	if (sceUtilsBufferCopyWithRange(data, length + 20, data, length + 20, encrypt ? KIRK_CMD_ENCRYPT_IV_FUSE : KIRK_CMD_DECRYPT_IV_FUSE))
++		return -258;
++
++	return 0;
++}
++
++static int sub_15B0(u8* data, int alignedLen, u8* buf, int val)
++{
++	u8 sp0[16];
++	memcpy(sp0, data+alignedLen+4, 16);
++
++	int res = kirkSendCmd(data, alignedLen, val, false);
++	if (res)
++		return res;
++
++	memxor(data, buf, 16);
++	memcpy(buf, sp0, 16);
++	return 0;
++}
++
++static int sub_0000(u8* data_out, u8* data, int alignedLen, const u8* data2, int& data3, int mode)
++{
++	memcpy(data_out+20, data2, 16);
++	// Mode 1:2 is 83, 3:4 is 87, 5:6 is 100
++	int type = typeFromMode(mode);
++	int res;
++
++	if (type == 87)
++		memxor(data_out+20, key19AC, 16);
++	else if (type == 100)
++		memxor(data_out+20, key19DC, 16);
++
++	// Odd is Cmd, Even is FuseCmd
++	switch(mode)
++	{
++	case 2: case 4:	case 6:	res = kirkSendFuseCmd(data_out, 16, false);
++	break;
++	case 1:	case 3:	default:res = kirkSendCmd(data_out, 16, numFromMode2(mode), false);
++	break;
++	}
++
++	if (type == 87)
++		memxor(data_out, key199C, 16);
++	else if (type == 100)
++		memxor(data_out, key19CC, 16);
++
++	if (res)
++		return res;
++
++	u8 sp0[16], sp16[16];
++	memcpy(sp16, data_out, 16);
++	if (data3 == 1)
++	{
++		memset(sp0, 0, 16);
++	}
++	else
++	{
++		memcpy(sp0, sp16, 12);
++		*(u32*)(sp0+12) = data3-1;
++	}
++
++	if (alignedLen > 0)
++	{
++		for(int i = 20; i < alignedLen + 20; i += 16)
++		{
++			memcpy(data_out+i, sp16, 12);
++			*(u32*)(data_out+12+i) = data3;
++			data3++;
++		}
++	}
++
++	res = sub_15B0(data_out, alignedLen, sp0, type);
++	if (res)
++		return res;
++
++	if (alignedLen > 0)
++		memxor(data, data_out, alignedLen);
++
++	return 0;
++}
++
++static int sub_1510(u8* data, int size, u8* result , int num)
++{
++	memxor(data+20, result, 16);
++
++	int res = kirkSendCmd(data, size, num, true);
++	if(res)
++		return res;
++
++	memcpy(result, data+size+4, 16);
++	return 0;
++}
++
++static int sub_17A8(u8* data)
++{
++	if (sceUtilsBufferCopyWithRange(data, 20, 0, 0, 14) == 0)
++		return 0;
++	return -261;
++}
++
++int sceSdMacFinal(Ctx1& ctx, u8* in_hash, const u8* in_key)
++{
++	if(ctx.keyLength >= 17)
++		return -1026;
++
++	int num = numFromMode(ctx.mode);
++
++	memset(dataBuf2, 0, 16);
++
++	int res = kirkSendCmd(dataBuf, 16, num, true);
++	if(res)
++		return res;
++
++	u8 data1[16], data2[16];
++
++	memcpy(data1, dataBuf2, 16);
++	int tmp1 = (data1[0] & 0x80) ? 135 : 0;
++
++	for(int i = 0; i < 15; i++)
++	{
++		u8 val1 = data1[i] << 1;
++		u8 val2 = data1[i+1] >> 7;
++		data1[i] = val1 | val2;
++	}
++
++	u8 tmp2 = data1[15] << 1;
++	tmp2 = tmp1 ^ tmp2;
++	data1[15] = tmp2;
++
++	if(ctx.keyLength < 16)
++	{
++		tmp1 = 0;
++		if((s8)data1[0] < 0)
++		{
++			tmp1 = 135;
++		}
++		for(int i = 0; i < 15; i++)
++		{
++			u8 val1 = data1[i] << 1;
++			u8 val2 = data1[i+1] >> 7;
++			data1[i] = val1 | val2;
++		}
++		u8 tmp2 = data1[15] << 1;
++		tmp2 = tmp1 ^ tmp2;
++		data1[15] = tmp2;
++
++		int oldKeyLength = ctx.keyLength;
++		*(s8*)(ctx.key + ctx.keyLength) = -128;
++		int i = oldKeyLength + 1;
++		if(i < 16)
++			memset(ctx.key + i, 0, 16 - i);
++	}
++
++	memxor(ctx.key, data1, 16);
++	memcpy(dataBuf2, ctx.key, 16);
++	memcpy(data2, ctx.result, 16);
++
++	int ret = sub_1510(dataBuf, 16, data2, num);
++	if(ret)
++		return ret;
++
++	if(ctx.mode == 3 || ctx.mode == 4)
++		memxor(data2, hash198C, 16);
++	else if(ctx.mode == 5 || ctx.mode == 6)
++		memxor(data2, hash19BC, 16);
++
++	int cond = ((ctx.mode ^ 0x2) < 1 || (ctx.mode ^ 0x4) < 1 || ctx.mode == 6);
++	if(cond != 0)
++	{
++		memcpy(dataBuf2, data2, 16);
++		int ret = kirkSendFuseCmd(dataBuf, 16, true);
++		if(ret)
++			return ret;
++
++		int res = kirkSendCmd(dataBuf, 16, num, true);
++		if(res)
++			return res;
++
++		memcpy(data2, dataBuf2, 16);
++	}
++
++	if(in_key != 0)
++	{
++		for(int i = 0; i < 16; i++)
++		{
++			data2[i] = in_key[i] ^ data2[i];
++		}
++
++		memcpy(dataBuf2, data2, 16);
++
++		int res = kirkSendCmd(dataBuf, 16, num, true);
++		if(res)
++			return res;
++
++		memcpy(data2, dataBuf2, 16);
++	}
++	memcpy(in_hash, data2, 16);
++	sceSdMacInit(ctx, 0);
++
++	return 0;
++}
++
++int sceSdMacInit(Ctx1& ctx, int value)
++{
++	ctx.mode = value;
++	memset(ctx.result, 0, 16);
++	memset(ctx.key, 0, 16);
++	ctx.keyLength = 0;
++	return 0;
++}
++
++
++int sceSdMacUpdate(Ctx1& ctx, const u8* data, int length)
++{
++	if(ctx.keyLength >= 17)
++		return -1026;
++
++	if(ctx.keyLength + length < 17)
++	{
++		memcpy(ctx.key+ctx.keyLength, data, length);
++		ctx.keyLength = ctx.keyLength + length;
++		return 0;
++	}
++	int num = numFromMode(ctx.mode);
++
++	memset(dataBuf2, 0, 2048);
++	memcpy(dataBuf2, ctx.key, ctx.keyLength);
++
++	int len = (ctx.keyLength + length) & 0xF;
++	if(len == 0) len = 16;
++
++	int newSize = ctx.keyLength;
++	ctx.keyLength = len;
++
++	int diff = length - len;
++	memcpy(ctx.key, data+diff, len);
++	for(int i = 0; i < diff; i++)
++	{
++		if(newSize == 2048)
++		{
++			int res = sub_1510(dataBuf, 2048, ctx.result, num);
++			if(res)
++				return res;
++			newSize = 0;
++		}
++		dataBuf2[newSize] = data[i];
++		newSize++;
++	}
++	if(newSize)
++		sub_1510(dataBuf, newSize, ctx.result, num);
++	// The RE code showed this always returning 0. I suspect it would want to return res instead.
++	return 0;
++}
++
++int sceSdCipherInit(Ctx2& ctx2, int mode, int uknw, u8* data, const u8* cryptkey)
++{
++	ctx2.mode = mode;
++	ctx2.unkn = 1;
++	if (uknw == 2)
++	{
++		memcpy(ctx2.cryptedData, data, 16);
++		if (cryptkey)
++			memxor(ctx2.cryptedData, cryptkey, 16);
++
++		return 0;
++	}
++	else if (uknw == 1)
++	{
++		u8 kirkHeader[37];
++		u8* kirkData = kirkHeader+20;
++		int res = sub_17A8(kirkHeader);
++		if (res)
++			return res;
++
++		memcpy(kirkHeader+20, kirkHeader, 16);
++		memset(kirkHeader+32, 0, 4);
++
++		int type = typeFromMode(mode);
++		if (type == 87)
++			memxor(kirkData, key199C, 16);
++		else if (type == 100)
++			memxor(kirkData, key19CC, 16);
++
++		switch (mode)
++		{
++		case 2:	case 4:	case 6:	res = kirkSendFuseCmd(kirkHeader, 16, true);
++		break;
++		case 1:	case 3:	default:res = kirkSendCmd(kirkHeader, 16, numFromMode2(mode), true);
++		break;
++		}
++
++		if (type == 87)
++			memxor(kirkData, key19AC, 16);
++		else if (type == 100)
++			memxor(kirkData, key19DC, 16);
++
++		if (res)
++			return res;
++
++		memcpy(ctx2.cryptedData, kirkData, 16);
++		memcpy(data, kirkData, 16);
++		if (cryptkey)
++			memxor(ctx2.cryptedData, cryptkey, 16);
++	}
++
++	return 0;
++}
++
++int sceSdCipherUpdate(Ctx2& ctx, u8* data, int alignedLen)
++{
++	if (alignedLen == 0)
++	{
++		return 0;
++	}
++	if ((alignedLen & 0xF) != 0)
++	{
++		return -1025;
++	}
++	int i = 0;
++	u8 kirkData[20+2048];
++	if ((u32)alignedLen >= (u32)2048)
++	{
++		for(i = 0; alignedLen >= 2048; i += 2048)
++		{
++			int ctx_unkn = ctx.unkn;
++			int res = sub_0000(kirkData, data + i, 2048, ctx.cryptedData, ctx_unkn, ctx.mode);
++			ctx.unkn = ctx_unkn;
++			alignedLen -= 2048;
++			if (res)
++				return res;
++		}
++	}
++	if (alignedLen == 0)
++	{
++		return 0;
++	}
++	int ctx_unkn = ctx.unkn;
++	int res = sub_0000(kirkData, data + i, alignedLen, ctx.cryptedData, ctx_unkn, ctx.mode);
++	ctx.unkn = ctx_unkn;
++	return res;
++}
++
++int sceSdCipherFinal(Ctx2& ctx)
++{
++	memset(ctx.cryptedData, 0, 16);
++	ctx.unkn = 0;
++	ctx.mode = 0;
++
++	return 0;
++}
++
++// Exit codes, read by the launcher.
++enum { OK = 0, BAD_SFO = 2, NO_KEY = 3, BAD_MAC = 4, BAD_INPUT = 5, FAILED = 6 };
++
++typedef std::vector<u8> Bytes;
++
++bool readFile(const char *path, size_t cap, Bytes &out) {
++    FILE *f = fopen(path, "rb");
++    if (!f) return false;
++    out.clear();
++    u8 buf[65536];
++    size_t n;
++    while ((n = fread(buf, 1, sizeof buf, f)) > 0 && out.size() <= cap) out.insert(out.end(), buf, buf + n);
++    bool ok = !ferror(f) && out.size() <= cap;
++    fclose(f);
++    return ok;
++}
++
++u32 rd32(const Bytes &b, size_t at) { return b[at] | b[at+1] << 8 | b[at+2] << 16 | (u32)b[at+3] << 24; }
++
++// Finds `key` in a PARAM.SFO; every offset and length is checked against the file.
++bool sfoValue(const Bytes &s, const char *key, size_t &off, size_t &len) {
++    if (s.size() < 20 || memcmp(s.data(), "\0PSF", 4)) return false;
++    u64 keys = rd32(s, 8), data = rd32(s, 12), count = rd32(s, 16);
++    if (count > 256 || 20 + count * 16 > s.size()) return false;
++    for (u64 i = 0; i < count; i++) {
++        size_t e = 20 + i * 16;
++        u64 k = keys + (s[e] | s[e+1] << 8), n = rd32(s, e + 4), d = data + rd32(s, e + 12);
++        if (k + strlen(key) + 1 > s.size() || memcmp(&s[k], key, strlen(key) + 1)) continue;
++        if (d > s.size() || n > s.size() - d) return false;
++        off = d; len = n;
++        return true;
++    }
++    return false;
++}
++
++size_t align16(size_t n) { return (n + 15) & ~(size_t)15; }
++
++// The MAC of buf (IV + ciphertext). The key only enters sceSdMacFinal, so one pass serves every candidate key.
++bool macBody(int mode, const Bytes &buf, Ctx1 &c1) {
++    Bytes copy(buf);
++    return sceSdMacInit(c1, mode) >= 0 && sceSdMacUpdate(c1, copy.data(), 16) >= 0
++        && sceSdMacUpdate(c1, copy.data() + 16, (int)copy.size() - 16) >= 0;
++}
++
++// The game keeps its key somewhere in its data, and where differs between games and editions: try every
++// word-aligned 16 bytes of the executable against the save's MAC (a 128-bit match is not chance).
++const u8 *findKey(int mode, const Ctx1 &body, const Bytes &elf, const u8 *expected) {
++    static const u8 zero[16] = {0};
++    for (size_t i = 0; i + 16 <= elf.size(); i += 4) {
++        if (!memcmp(&elf[i], zero, 16)) continue;
++        Ctx1 c1 = body;
++        u8 mac[16];
++        if (sceSdMacFinal(c1, mac, mode > 1 ? &elf[i] : 0) >= 0 && !memcmp(mac, expected, 16)) return &elf[i];
++        if (mode == 1) break;          // no key in this mode
++    }
++    return 0;
++}
++
++// buf = IV (16) + ciphertext padded with zeros to 16. Decrypts in place and fills mac.
++bool decrypt(int mode, Bytes &buf, const u8 *key, u8 *mac) {
++    Ctx1 c1; Ctx2 c2;
++    int len = (int)buf.size() - 16;
++    const u8 *k = mode > 1 ? key : 0;
++    if (sceSdMacInit(c1, mode) < 0 || sceSdCipherInit(c2, mode, 2, buf.data(), k) < 0) return false;
++    if (sceSdMacUpdate(c1, buf.data(), 16) < 0 || sceSdMacUpdate(c1, buf.data() + 16, len) < 0) return false;
++    if (sceSdCipherUpdate(c2, buf.data() + 16, len) < 0 || sceSdCipherFinal(c2) < 0) return false;
++    return sceSdMacFinal(c1, mac, k) >= 0;
++}
++
++// The reverse, for the self-test (--savedata-encrypt).
++bool encrypt(int mode, const Bytes &plain, const u8 *key, Bytes &out, u8 *mac) {
++    Ctx1 c1; Ctx2 c2;
++    int len = (int)align16(plain.size());
++    const u8 *k = mode > 1 ? key : 0;
++    out.assign(16 + len, 0);
++    memcpy(out.data() + 16, plain.data(), plain.size());
++    if (sceSdCipherInit(c2, mode, 1, out.data(), k) < 0 || sceSdMacInit(c1, mode) < 0) return false;
++    if (sceSdMacUpdate(c1, out.data(), 16) < 0 || sceSdCipherUpdate(c2, out.data() + 16, len) < 0) return false;
++    memset(out.data() + 16 + plain.size(), 0, len - plain.size());
++    if (sceSdMacUpdate(c1, out.data() + 16, len) < 0 || sceSdCipherFinal(c2) < 0) return false;
++    if (sceSdMacFinal(c1, mac, k) < 0) return false;
++    out.resize(16 + plain.size());
++    return true;
++}
++
++bool writeFile(const char *path, const u8 *data, size_t n) {
++    FILE *f = fopen(path, "wb");
++    if (!f) return false;
++    bool ok = fwrite(data, 1, n, f) == n;
++    ok = !fclose(f) && ok;
++    if (!ok) remove(path);
++    return ok;
++}
++
++int say(int code, const char *what) { fprintf(stderr, "savedata: %s\n", what); return code; }
++
++}  // namespace
++
++int savedata_main(int argc, char *argv[]) {
++    bool enc = !strcmp(argv[1], "--savedata-encrypt");
++    const char *in = argc > 2 ? argv[2] : 0, *sfoPath = 0, *out = 0;
++    int mode = 0;
++    std::vector<Bytes> elfs;
++    for (int i = 3; i < argc; i += 2) {
++        if (i + 1 >= argc) return say(FAILED, "missing value");
++        if (!strcmp(argv[i], "--sfo")) sfoPath = argv[i+1];
++        else if (!strcmp(argv[i], "-o")) out = argv[i+1];
++        else if (!strcmp(argv[i], "--mode")) mode = atoi(argv[i+1]);
++        else if (!strcmp(argv[i], "--elf")) {
++            Bytes elf;
++            if (!readFile(argv[i+1], 64u << 20, elf)) return say(FAILED, "cannot read the executable");
++            if (elf.size() < 16) return say(FAILED, "the executable is too short");
++            elfs.push_back(elf);
++        } else return say(FAILED, "unknown argument");
++    }
++    if (!in || !out || (!enc && !sfoPath) || (enc && mode != 1 && mode != 3 && mode != 5))
++        return say(FAILED, "usage: --savedata SD.BIN --sfo PARAM.SFO --elf eboot.elf [--elf other] -o out");
++    Bytes data;
++    if (!readFile(in, 1u << 20, data) || data.empty() || (!enc && data.size() <= 16))
++        return say(BAD_INPUT, "cannot read the save, or its size is wrong");
++    if (elfs.empty()) return say(NO_KEY, "no executable given");
++    kirk_init();
++    u8 mac[16];
++    if (enc) {          // self-test: the key is the first 16 bytes of the --elf file
++        Bytes enced;
++        if (!encrypt(mode, data, elfs[0].data(), enced, mac) || !writeFile(out, enced.data(), enced.size()))
++            return say(FAILED, "could not encrypt");
++        for (int i = 0; i < 16; i++) printf("%02x", mac[i]);
++        printf("\n");
++        return OK;
++    }
++
++    Bytes sfo;
++    size_t off, len;
++    if (!readFile(sfoPath, 1u << 20, sfo)) return say(BAD_SFO, "cannot read PARAM.SFO");
++    if (!sfoValue(sfo, "SAVEDATA_PARAMS", off, len) || !len) return say(BAD_SFO, "PARAM.SFO has no SAVEDATA_PARAMS");
++    mode = sfo[off] == 0x01 ? 1 : sfo[off] == 0x21 ? 3 : sfo[off] == 0x41 ? 5 : 0;
++    if (!mode) return say(BAD_SFO, "unknown encryption mode in PARAM.SFO");
++    if (!sfoValue(sfo, "SAVEDATA_FILE_LIST", off, len)) return say(BAD_SFO, "PARAM.SFO has no SAVEDATA_FILE_LIST");
++    const u8 *expected = 0;
++    for (size_t e = off; e + 32 <= off + len && !expected; e += 32)   // name[13], hash[16], pad[3]
++        if (!memcmp(&sfo[e], "SD.BIN", 7)) expected = &sfo[e + 13];
++    if (!expected) return say(BAD_SFO, "PARAM.SFO does not list SD.BIN");
++
++    Bytes buf(data);
++    buf.resize(16 + align16(data.size() - 16), 0);
++    Ctx1 body;
++    if (!macBody(mode, buf, body)) return say(FAILED, "could not read the save");
++    for (const Bytes &elf : elfs) {
++        const u8 *key = findKey(mode, body, elf, expected);
++        if (!key) continue;
++        if (!decrypt(mode, buf, key, mac) || memcmp(mac, expected, 16)) return say(FAILED, "could not decrypt");
++        return writeFile(out, buf.data() + 16, data.size() - 16) ? OK : say(FAILED, "could not write the output");
++    }
++    return say(BAD_MAC, "the save does not match PARAM.SFO and this game");
++}
+diff --git a/savedata.h b/savedata.h
+new file mode 100644
+index 0000000..3529ac3
+--- /dev/null
++++ b/savedata.h
+@@ -0,0 +1,3 @@
++#pragma once
++// argv[1] is "--savedata" or "--savedata-encrypt".
++int savedata_main(int argc, char *argv[]);

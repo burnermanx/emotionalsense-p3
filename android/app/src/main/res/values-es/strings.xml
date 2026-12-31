@@ -223,4 +223,19 @@
     <string name="haptics_low">Baja</string>
     <string name="haptics_medium">Media</string>
     <string name="haptics_high">Alta</string>
+    <string name="imp_title">Partida de PSP / PPSSPP</string>
+    <string name="imp_button">Importar partida</string>
+    <string name="imp_pick">Elige la carpeta de la partida (la que tiene SD.BIN y PARAM.SFO).</string>
+    <string name="imp_running">Cierra el juego antes de importar una partida.</string>
+    <string name="imp_confirm">¿Sustituir la partida actual por esta? Se guarda una copia de la actual.</string>
+    <string name="imp_done">Partida importada.</string>
+    <string name="imp_no_save">No hay ningún SD.BIN en esa carpeta.</string>
+    <string name="imp_bad_sfo">No se puede leer ese PARAM.SFO.</string>
+    <string name="imp_other_game">Esta partida es de otro juego (%1$s).</string>
+    <string name="imp_need_sfo">La partida está cifrada: PARAM.SFO debe estar en la misma carpeta.</string>
+    <string name="imp_bad_size">No es una partida de este juego (tamaño incorrecto).</string>
+    <string name="imp_prepare_first">Prepara el juego primero.</string>
+    <string name="imp_no_key">No se encontró la clave en el juego preparado.</string>
+    <string name="imp_bad_mac">La partida no coincide con su PARAM.SFO. Está dañada o es de otra versión del juego: prepara esa versión e impórtala allí.</string>
+    <string name="imp_failed">La importación falló: %1$s</string>
 </resources>
