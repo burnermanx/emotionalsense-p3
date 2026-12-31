@@ -3,6 +3,7 @@
  * offset, and the audio one for the bar lines, shift what the draw of the notes reads, only while it draws. */
 #include "edition.h"
 #include "av_offset.h"
+#include "keysounds.h"
 #include "lane.h"
 
 #include <psprecomp/cpu.h>
@@ -13,7 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int g_audio_ms, g_video_ms;
+static int g_audio_ms, g_video_ms, g_music;
 
 static int parse(const char *name, const char *s, int lo, int hi)
 {
@@ -35,6 +36,13 @@ void es_av_offset_set(const char *audio, const char *video)
     g_audio_ms = parse("audio offset", audio, ES_AUDIO_OFFSET_MIN, ES_AUDIO_OFFSET_MAX);
     g_video_ms = parse("video offset", video, ES_VIDEO_OFFSET_MIN, ES_VIDEO_OFFSET_MAX);
     if (g_audio_ms || g_video_ms) psp_log("av_offset: audio %d ms, video %d ms\n", g_audio_ms, g_video_ms);
+}
+
+void es_keysounds_set(const char *s)
+{
+    g_music = s && !strcmp(s, "music");
+    if (s && *s && !g_music && strcmp(s, "buttons")) psp_log("emotionalsense: unknown keysounds '%s', using buttons\n", s);
+    if (g_music) psp_log("av_offset: keysounds play with the music\n");
 }
 
 void es_av_offset_get(int *audio_ms, int *video_ms) { *audio_ms = g_audio_ms; *video_ms = g_video_ms; }
@@ -84,8 +92,32 @@ static uint32_t track_of(uint32_t chart, int t, uint32_t *n)
     return *n <= 512 ? tr : 0;
 }
 
+/* before the notes move: the copies stay on their ticks, with the music */
+static void split_keysounds(uint32_t chart)
+{
+    uint32_t *tr[64];
+    for (int t = 0; t < 64; t++) tr[t] = (uint32_t *)psp_mem_ptr(psp_read32(chart + CHART_TRACKS + 4u * (uint32_t)t), ES_TRACK_WORDS * 4);
+    const int n = es_keysounds_split(tr);
+    if (n < 0) psp_log("av_offset: no free track for some keysounds, they stay on the buttons\n");
+    else if (n) psp_log("av_offset: %d keysounds play with the music\n", n);
+}
+
+/* A sound player is starting. Which sounds a track plays is the word at +4 of its state (20 bytes each, from +72 of the
+ * player), reset by the game: point the tracks of ES_BANK_MARK to theirs. */
+void es_av_player(uint32_t player)
+{
+    const uint32_t chart = psp_read32(player);
+    if (!psp_mem_ptr(chart, CHART_TRACKS + 64 * 4)) return;
+    for (int t = 18; t < 64; t++) {
+        uint32_t n, tr = track_of(chart, t, &n);
+        const uint32_t w = tr && n ? psp_read32(tr + 4 + (n - 1) * 20 + 16) : 0;      /* the last event: calib.c appends */
+        if ((w & ~0xFFu) == ES_BANK_MARK) psp_write32(player + 72u + 20u * (uint32_t)t + 4u, w & 0xFFu);
+    }
+}
+
 void es_av_chart(uint32_t chart)
 {
+    if (g_music) split_keysounds(chart);
     if (!g_audio_ms) return;
     const double beat = psp_read32(chart + 8) >= 4 ? psp_read32(chart + 8) / 4 : 192;
     tempo map[64];
@@ -157,4 +189,5 @@ void ES_WRAP(ES_FN_SCORE_DRAW)(void)
 }
 #else
 void es_av_chart(uint32_t chart) { (void)chart; }
+void es_av_player(uint32_t player) { (void)player; }
 #endif

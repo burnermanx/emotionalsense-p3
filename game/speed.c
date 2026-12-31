@@ -402,7 +402,7 @@ void ES_WRAP(ES_FN_LANE_DOWN)(void)
  * badge "SPEED 2.5" at the bottom left (0x2D618); the pause menu shows the same pill. Their art has frames for
  * .0 and .5 only, so in Respect the host patches the frame it presents (the overlay): it paints over the digits
  * with the colours of the pixels beside them (per row, nothing from the game's art is stored) and draws the
- * speed in tenths, "AV 2.3", with the same rasterised glyphs as the in-song label.
+ * speed in tenths, "2.3x", with the same rasterised glyphs as the in-song label.
  *
  * R and L in the list: the game's own handler (0x30938) steps its index by 0.5 and plays its sound; the host sees
  * the press through the button test 0x6D234 (called with the list's two return sites) and, a tick later, takes
@@ -565,7 +565,7 @@ int es_speed_ui_overlay(uint32_t *px, int w, int h)
     const float s = (float)w / 480.0f < 1.0f ? 1.0f : (float)w / 480.0f;
     const int scene = (int)psp_scene_now();
     char txt[16];
-    snprintf(txt, sizeof txt, "AV %d.%d", g_v / 10, g_v % 10);
+    snprintf(txt, sizeof txt, "%d.%dx", g_v / 10, g_v % 10);   /* the slider: the number alone */
     int drew = 0;
     if (scene == 2) {
         const int pv = atomic_load(&g_pill_vb) != 0, bv = atomic_load(&g_badge_vb) != 0;   /* drawn since the list was entered */

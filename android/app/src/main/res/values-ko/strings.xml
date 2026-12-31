@@ -61,6 +61,10 @@
     <string name="hint_calibrate">소리와 노트에 맞춰 누른 뒤 결과를 시험합니다</string>
     <string name="lbl_audio_offset">오디오 오프셋(ms): 소리가 늦으면 양수</string>
     <string name="lbl_video_offset">비디오 오프셋(ms): 양수는 노트를 더 일찍 표시</string>
+    <string name="row_keysounds">키음</string>
+    <string name="opt_keysounds_buttons">버튼으로 재생</string>
+    <string name="opt_keysounds_music">음악과 함께</string>
+    <string name="hint_keysounds">음악과 함께: 모든 노트 소리가 곡에 맞춰 저절로 재생되고 버튼은 소리를 내지 않습니다. 오디오 오프셋과 함께 사용하세요. 판정과 점수는 바뀌지 않습니다.</string>
     <string name="row_audio_output">오디오 출력</string>
     <string name="opt_stereo">스테레오</string>
     <string name="opt_mono">모노</string>

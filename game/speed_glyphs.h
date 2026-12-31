@@ -3,7 +3,7 @@
 #ifndef ES_SPEED_GLYPHS_H
 #define ES_SPEED_GLYPHS_H
 
-#define ES_SPEED_NGLYPHS 13
+#define ES_SPEED_NGLYPHS 14
 
 typedef struct {
     char ch;

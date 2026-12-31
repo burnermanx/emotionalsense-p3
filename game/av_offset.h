@@ -14,5 +14,10 @@ void es_av_offset_set(const char *audio, const char *video);
 void es_av_offset_get(int *audio_ms, int *video_ms);
 void es_av_offset_apply(int audio_ms, int video_ms);
 
-/* The chart is parsed and the judge's note list about to be built (calib.c's wrap): applies the audio offset to it. */
+/* "buttons" (the original, default; NULL or "" too) or "music": the keysounds play alone, on time (keysounds.h). */
+void es_keysounds_set(const char *s);
+
+/* The chart is parsed and the judge's note list about to be built (calib.c's wrap): applies keysounds and the audio offset. */
 void es_av_chart(uint32_t chart);
+/* A sound player is starting: gives the sounds that play alone (keysounds.h, ES_BANK_MARK) their sound tables. */
+void es_av_player(uint32_t player);

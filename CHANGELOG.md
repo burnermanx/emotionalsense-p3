@@ -13,6 +13,23 @@ release notes on GitHub. The technical list under `###` headings stays here.
 
 ## [Unreleased]
 
+- **New: Keysounds with the music.** If you play with an audio offset, the sound of your notes can now stay with the song: each one plays by itself, on time, and the buttons make no sound. It is in the Audio options; the original way stays the default.
+- **A new options screen:** choose OPTION on the title and every option of the game and of the recompilation is in one place. SELECT on the title now takes you to OPTION, and tells you once that the options moved there.
+- **The options screen has the game's sound and return:** choosing OPTION on the title now plays what the game's own options screen plays, and leaving comes back to the title with its effect.
+- **Some items of the original options screen are gone:** data install, save data, reset data and the custom controls.
+- **The calibration's test song plays its metronome:** the sound on each bar was silent.
+
+### Added
+- `keysounds` = `buttons` (default) | `music`: `--keysounds`, `EMOTIONALSENSE_KEYSOUNDS`, `launcher.json`, the launchers, the options screen and RecompLauncher (`docs/av-offset.md`).
+
+### Fixed
+- The metronome of the calibration's test stage (track 18) made no sound: the game finds a track's sounds by a word of its state, now written for it too (`es_av_player`).
+
+### Changed
+- The speed slider (music list and pause) shows the number alone, "4.3x", without "AV".
+- The host's options screen covers the game's OPTION screen, which runs underneath, unseen, for its music and its return to the title (`ES_TITLE_SUB_OPTION`, all six editions; `docs/options-dialog.md`).
+- The host's options screen replaces the game's OPTION screen (START or confirm on the title item); the SELECT menu is removed; SELECT on the title now turns the carousel to OPTION, with a note shown once, and the title keeps the "Press SELECT for options" hint. Gear position, difficulty, sound output and auto save are written to `SD.BIN` byte by byte, only when the file is the one read at opening (`docs/options-dialog.md`).
+
 ## [0.6.0] - 2026-12-26
 
 - **Smoother buttons in the launcher:** the circles, arrows and rounded boxes no longer have jagged edges.

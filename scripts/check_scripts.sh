@@ -142,60 +142,163 @@ check_exit() {
 }
 check_exit
 
-# --- The options dialog (round 50): SELECT on the title opens it, RIGHT twice makes the button symbols Xbox (live) and writes
-# <root>/launcher.json, SELECT closes it (R/L change the tab: Video, Textures, Controls, Game rules, General; round 55, five tabs since round 65). The title must stay (no exit dialog, nothing leaked to the game) and the title's
-# version line must be the CMake project() version without a trailing ".0".
+# --- The options screen: START on the title's OPTION item opens it (SELECT only takes the carousel there). The routes drive its three
+# columns (category, row, value): up/down move, right or confirm go in, cancel goes back; cancel on the categories closes.
+opt_keys() {   # the edition's confirm ($k) and cancel ($kc) buttons
+    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; kc=2000; cm=cross; else k=2000; kc=4000; cm=circle; fi
+}
+opt_start() {   # <name>: a route that reaches the title, moves to OPTION and opens the screen; st appends presses to it
+    opt_keys; scr="$wrap/$1.script"; t=750
+    printf '400:2000:5\n600:0020:5\n640:0020:5\n680:0020:5\n720:0008:5\n' > "$scr"
+}
+st() { for key; do printf '%s:%s:5\n' "$t" "$key" >> "$scr"; t=$((t+15)); done; }   # 10 up, 20 right, 40 down, 80 left
+
+# Xbox symbols (live), a restart-only scale, the speed rule and the song gear (the game's own byte: SD.BIN changes in that byte only).
 check_options() {
     log=$(mktemp)
     rm -f "$tmp/launcher.json"
-    printf '400:2000:5\n600:0001:6\n680:0020:5\n700:0200:5\n712:0200:5\n720:0200:5\n728:0040:5\n742:0020:5\n756:0020:5\n772:0200:5\n792:0020:5\n812:0100:5\n850:0001:6\n' > "$wrap/options.script"
+    opt_start options
+    st 0020 0020 0040 "$k" "$kc"                                          # Game screen: the next gear
+    st 0040 0040 0020 0040 0020 0040 0040 "$k" "$kc"                      # Controls: button symbols auto -> xbox
+    st 0040 0020 0020 0040 "$k" "$kc"                                     # Video: scale auto -> native
+    st 0010 0010 0020 0040 0020 0040 "$k" "$kc" "$kc"                     # Rules: speed -> original; close
+    sd=$(ls "$(edir "$tmp")"/ms/PSP/SAVEDATA/*/SD.BIN 2>/dev/null | head -1)
+    [ -z "$sd" ] || cp "$sd" "$wrap/sd.before"
     rc=0
-    EMOTIONALSENSE_BUTTONS=auto EMOTIONALSENSE_SCRIPT="@$wrap/options.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
-        "$game" --data "$tmp" --frames 900 --renderer null >"$log" 2>&1 || rc=$?
+    EMOTIONALSENSE_BUTTONS=auto EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$scr" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames $((t+60)) --renderer null >"$log" 2>&1 || rc=$?
     ok=1
     [ "$rc" = 0 ] || ok=0
-    [ "$(grep -c 'options: dialog opened' "$log")" = 1 ] || ok=0
-    [ "$(grep -c 'options: dialog closed' "$log")" = 1 ] || ok=0
+    [ "$(grep -c 'options: screen opened' "$log")" = 1 ] || ok=0
+    grep -q 'options: screen opened at vblank 7' "$log" || ok=0           # by START at 720, not by SELECT at 560
+    [ "$(grep -c 'options: screen closed' "$log")" = 1 ] || ok=0
     grep -q 'options: button_style = xbox (live, saved)' "$log" || ok=0
     grep -q '"button_style": "xbox"' "$tmp/launcher.json" || ok=0
-    # one option on each of three tabs (round 55): R/L switch tabs, each tab's first rows are the launcher's (OPTION_TABS)
     grep -q 'options: scale = native' "$log" || ok=0
     grep -q 'options: speed = original' "$log" || ok=0
     grep -q '"scale": "native"' "$tmp/launcher.json" || ok=0
     grep -q '"speed": "original"' "$tmp/launcher.json" || ok=0
-    [ "$(grep -c 'options: tab 3' "$log")" = 2 ] || ok=0
-    [ "$(grep -c 'options: tab 4' "$log")" = 1 ] || ok=0
+    if [ -n "$sd" ]; then
+        grep -q 'options: SD.BIN updated (1 byte(s))' "$log" || ok=0
+        [ "$(cmp -l "$wrap/sd.before" "$sd" | awk '{ print $1 }')" = 2 ] || ok=0   # cmp counts from 1: the gear is offset 1
+        cp "$wrap/sd.before" "$sd"
+    fi
     grep -q 'exit: confirmation opened' "$log" && ok=0
     grep -q 'title: left' "$log" && ok=0
     want=$(sed -n 's/^project(emotionalsense VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt" | sed 's/\.0$//')
     grep -q "^version on the title: $want\$" "$log" || ok=0
-    if [ "$ok" != 1 ]; then echo "FAIL: options dialog (rc=$rc, version '$want')" >&2; grep -E 'options:|title:|version on|exit:' "$log" | tail -8 >&2; rm -f "$log"; return 1; fi
+    if [ "$ok" != 1 ]; then echo "FAIL: options screen (rc=$rc, version '$want')" >&2; grep -E 'options:|title:|version on|exit:' "$log" | tail -12 >&2; rm -f "$log"; return 1; fi
     rm -f "$log" "$tmp/launcher.json"
-    echo "OK: options dialog: SELECT opens, Xbox symbols written to launcher.json, SELECT closes, the title stays"
+    echo "OK: options screen: START on OPTION opens (SELECT does not), options written to launcher.json, the gear to SD.BIN, the title stays"
 }
 check_options
+
+# The game's own OPTION runs under the screen (round 120; an edition whose table has ES_TITLE_SUB_OPTION). Three visits:
+# "Restore defaults?" answered No, unchanged close; the next gear (SD.BIN changes in that byte only, so the game's "Save changes
+# and quit?" was answered No); "Calibrate", which opens only once the game is back on the title.
+check_option_over() {
+    grep -q '^#define ES_TITLE_SUB_OPTION' "$table" || { echo "SKIP: the edition has no ES_TITLE_SUB_OPTION"; return 0; }
+    opt_start over
+    st 0040 0040 0040 0040 0040 0040 0020 0010 "$k" "$k" "$kc" "$kc"; t=$((t+90))
+    st 0008; t=$((t+45)); st 0020 0020 0040 "$k" "$kc" "$kc"; t=$((t+120))
+    st 0008; t=$((t+45)); st 0040 0040 0040 0040 0040 0020 0010 "$k"; t=$((t+120)); st "$kc"
+    log=$(mktemp); rc=0
+    sd=$(ls "$(edir "$tmp")"/ms/PSP/SAVEDATA/*/SD.BIN 2>/dev/null | head -1)
+    [ -z "$sd" ] || cp "$sd" "$wrap/sd.before"
+    EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$scr" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames $((t+90)) --renderer null >"$log" 2>&1 || rc=$?
+    ok=1; [ "$rc" = 0 ] || ok=0
+    for w in 'asked for' covered leaving gone; do [ "$(grep -c "options: game's OPTION $w at" "$log")" = 3 ] || ok=0; done
+    grep -q 'exit: dialog closed, staying' "$log" || ok=0
+    grep -q 'calib: opened on scene 1' "$log" || ok=0
+    grep -q 'calib: closed' "$log" || ok=0
+    [ "$(grep -c 'title: shown' "$log")" = 4 ] || ok=0
+    if [ -n "$sd" ]; then
+        [ "$(cmp -l "$wrap/sd.before" "$sd" | awk '{ print $1 }')" = 2 ] || ok=0
+        cp "$wrap/sd.before" "$sd"
+    fi
+    if [ "$ok" != 1 ]; then echo "FAIL: the game's OPTION under the options screen (rc=$rc)" >&2; grep -E 'options:|title:|calib:|exit:' "$log" | tail -30 >&2; rm -f "$log"; return 1; fi
+    rm -f "$log" "$tmp/launcher.json"
+    echo "OK: options screen over the game's OPTION: three visits, back on the title each time, only the gear changed in SD.BIN"
+}
+check_option_over
+
+# ... and on a new profile (made with unlock off) with unlock on: the game holds in RAM unlocks that are not on disk, and only
+# its "SAVE & EXIT" would write them (1509 bytes, measured). Gear, difficulty, sound and auto save change exactly 4 bytes.
+check_option_over_new() {
+    grep -q '^#define ES_TITLE_SUB_OPTION' "$table" || return 0
+    mkdata "$tmp/newprof" && rm -rf "$(edir "$tmp/newprof")/ms" && mkdir -p "$(edir "$tmp/newprof")/ms"
+    opt_start newprof
+    EMOTIONALSENSE_UNLOCK=0 EMOTIONALSENSE_UNLOCK_ITEMS=0 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_CLOCK=virtual \
+        EMOTIONALSENSE_UNCAP=1 EMOTIONALSENSE_SCRIPT="@$(rt_profile)" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp/newprof" --frames 2700 --renderer null >/dev/null 2>&1 || true
+    sd=$(ls "$(edir "$tmp/newprof")"/ms/PSP/SAVEDATA/*/SD.BIN 2>/dev/null | head -1)
+    [ -n "$sd" ] || { echo "FAIL: the profile route did not create a save" >&2; return 1; }
+    cp "$sd" "$wrap/sd.new"
+    st 0020 0020 0040 "$k" "$kc" 0040 0020 0020 0040 "$k" "$kc" 0040 0040 0040 0040 0020 0020 0040 "$k" "$kc" 0040 0020 0020 0040 "$k" "$kc" "$kc"
+    log=$(mktemp)
+    EMOTIONALSENSE_UNLOCK=1 EMOTIONALSENSE_UNLOCK_ITEMS=1 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$scr" \
+        SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy "$game" --data "$tmp/newprof" --frames $((t+90)) --renderer null >"$log" 2>&1 || true
+    changed=$(cmp -l "$wrap/sd.new" "$sd" | awk '{ printf "%s ", $1 }')
+    if [ "$changed" != "2 3 5 7 " ] || ! grep -q "options: game's OPTION gone" "$log"; then
+        echo "FAIL: new profile, unlock on: SD.BIN bytes changed: $(cmp -l "$wrap/sd.new" "$sd" | wc -l) (wanted 2 3 5 7)" >&2; rm -f "$log"; return 1
+    fi
+    rm -rf "$log" "$tmp/newprof" "$tmp/launcher.json"
+    echo "OK: options screen over the game's OPTION, new profile with unlock on: only the 4 chosen bytes in SD.BIN"
+}
+rt_profile() {   # the profile route, with the edition's confirm button
+    if [ "$cm" = cross ]; then sed 's/:2000:/:X:/; s/:4000:/:2000:/; s/:X:/:4000:/' "$root/scripts/dump/profile.script" > "$wrap/profile.script"; echo "$wrap/profile.script"
+    else echo "$root/scripts/dump/profile.script"; fi
+}
+check_option_over_new
+
+# SELECT on the title: the carousel turns to OPTION and the note shows once per data folder (the second run only turns).
+check_select() {
+    log=$(mktemp); scr="$wrap/select.script"
+    rm -f "$tmp/options_note_seen"
+    opt_keys
+    printf '400:2000:5\n600:0001:6\n800:%s:5\n' "$k" > "$scr"
+    ok=1
+    for run in 1 2; do
+        rc=0
+        EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$scr" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+            "$game" --data "$tmp" --frames 900 --renderer null >"$log" 2>&1 || rc=$?
+        [ "$rc" = 0 ] && [ -f "$tmp/options_note_seen" ] || ok=0
+        grep -q 'title: left' "$log" && ok=0
+        if [ "$run" = 1 ]; then   # the confirm at 800 closes the note
+            grep -q 'options: note closed' "$log" || ok=0
+            grep -q 'options: screen opened' "$log" && ok=0
+        else                      # no note: the same confirm, now on OPTION, opens the screen
+            grep -q 'exit: confirmation opened' "$log" && ok=0
+            grep -q 'options: screen opened' "$log" || ok=0
+        fi
+        [ "$ok" = 1 ] || break
+    done
+    rm -f "$tmp/options_note_seen"
+    if [ "$ok" != 1 ]; then echo "FAIL: SELECT on the title (run $run, rc=$rc)" >&2; grep -E 'options:|title:|exit:' "$log" | tail -12 >&2; rm -f "$log"; return 1; fi
+    rm -f "$log"
+    echo "OK: SELECT on the title takes the carousel to OPTION, with the note only the first time"
+}
+check_select
 
 # --- Parity of the launcher's options and the dialog's (round 65): one route changes every option the dialog gained (refresh, the AI pack's four rows,
 # key trim, both unlocks, language, update check), then "Restore defaults" (the yes/no box, YES). launcher.json must hold the values, es_main.load_config
 # must read them back, and the restore must leave the launcher's own restore result (the same keys). A pack marker (an empty file) lets the pack row turn on.
 check_options_parity() {
-    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
-    scr="$wrap/parity.script"
     rm -rf "$tmp/textures"; mkdir -p "$tmp/textures"; : > "$tmp/textures/.es-complete"
     for pass in change restore; do
         rm -f "$tmp/launcher.json"
-        t=600; printf '400:2000:5\n' > "$scr"
-        st() { printf '%s:%s:5\n' "$t" "$1" >> "$scr"; t=$((t+15)); }
-        st 0001                                                      # SELECT opens
-        st 0040; st 0040; st 0040; st 0040; st 0020                  # Video: refresh native -> auto
-        st 0200; st 0020; st 0040; st 0020                           # Audio: output -> mono, buffer -> low
-        st 0200; st 0020                                             # Textures: the pack row (the marker makes it on)
-        st 0040; st 0020; st 0040; st 0020; st 0040; st 0020         # model -> dat2, auto upscale -> off, texture upscale -> lanczos
-        st 0200; st 0040; st 0040; st 0040; st 0040; st 0040; st 0020   # Controls: key trim default -> 0
-        st 0200; st 0040; st 0040; st 0040; st 0020; st 0040; st 0020   # Rules: unlock and unlock_items -> false
-        st 0200; st 0020; st 0020; st 0020; st 0020; st 0040; st 0020   # General: language -> ja (menu texts change), update check -> off
-        if [ "$pass" = restore ]; then st 0040; st "$k"; st 0080; st "$k"; fi   # the restore row, the box, YES (LEFT), confirm
-        st 0001                                                      # SELECT closes
+        opt_start parity
+        st 0040 0040 0040 0020 0040 0040 0040 0040 0020 0040 "$k" "$kc"                    # Video: refresh native -> auto
+        st 0040 0040 0020 0040 0020 0040 "$k" 0040 0020 0040 "$k" "$kc"                    # Audio: output -> mono, buffer -> low
+        st 0010 0020 0020 0040 "$k"                                                        # Textures: the pack row (the marker makes it on)
+        st 0040 0020 0040 "$k" 0040 0020 0040 "$k" 0040 0020 0040 "$k" "$kc"               # model -> dat2, auto upscale -> off, upscale -> lanczos
+        st 0010 0010 0020 0010 0020 0040 "$k" "$kc"                                        # Controls: key trim default -> 0
+        st 0010 0020 0010 0010 0020 0040 "$k" 0040 0020 0040 "$k" "$kc"                    # Rules: unlock and unlock_items -> false
+        st 0040 0040 0040 0040 0040 0020 0040 0020 0040 0040 0040 0040 "$k"                # General: language -> ja (menu texts change)
+        st 0040 0020 0040 "$k"                                                             # update check -> off
+        if [ "$pass" = restore ]; then st 0040 "$k" 0080 "$k"; fi                          # the restore row, the box, YES (LEFT), confirm
+        st "$kc" "$kc"                                                                     # back to the categories, close
         log=$(mktemp); rc=0
         EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$scr" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
             "$game" --data "$tmp" --frames $((t+60)) --renderer null >"$log" 2>&1 || rc=$?
@@ -237,13 +340,14 @@ check_options_parity
 # waits for a key; EMOTIONALSENSE_TEST_CAPTURE_KEY presses K then (the window hands it over, nothing reaches the game); the map is applied and
 # written to launcher.json (one "key_<action>" each). Then confirm on "Restore default" (DOWN 16 times is too many frames: UP once wraps to it) writes it empty.
 check_keymap() {
-    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
     log=$(mktemp)
     rm -f "$tmp/launcher.json"
-    printf '400:%s:5\n600:0001:6\n640:0200:5\n655:0200:5\n668:0200:5\n680:0010:5\n692:0010:5\n704:0010:5\n720:%s:5\n780:%s:50\n900:0010:5\n940:%s:5\n' "$k" "$k" "$k" "$k" > "$wrap/keymap.script"
+    opt_start keymap
+    st 0040 0040 0020 0040 0040 0040 "$k"      # Controls, the Keyboard row: the list
+    printf '%s:%s:50\n%s:0010:5\n%s:%s:5\n' $((t+60)) "$k" $((t+180)) $((t+220)) "$k" >> "$scr"
     rc=0
-    EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_TEST_CAPTURE_KEY=k EMOTIONALSENSE_SCRIPT="@$wrap/keymap.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
-        "$game" --data "$tmp" --frames 1100 --renderer null >"$log" 2>&1 || rc=$?
+    EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_TEST_CAPTURE_KEY=k EMOTIONALSENSE_SCRIPT="@$scr" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames $((t+400)) --renderer null >"$log" 2>&1 || rc=$?
     ok=1
     [ "$rc" = 0 ] || ok=0
     grep -q "options: keyboard list opened" "$log" || ok=0
@@ -261,11 +365,11 @@ check_keymap
 # --- "Open the launcher" (round 50): the last row of the options dialog, shown when a launcher started the game
 # (EMOTIONALSENSE_LAUNCHER_BACK=1), leaves with the exit code 75 (launcher/es_main.py GAME_EXIT_OPEN_LAUNCHER).
 check_launcher_back() {
-    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi   # the confirm key of the edition
-    printf '400:2000:5\n600:0001:6\n680:0010:5\n720:%s:5\n' "$k" > "$wrap/back.script"
+    opt_start back
+    st 0010 0010 0020 0010 "$k"                 # General, the last row
     rc=0
-    EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$wrap/back.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
-        "$game" --data "$tmp" --frames 900 --renderer null >/dev/null 2>&1 || rc=$?
+    EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$scr" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames $((t+120)) --renderer null >/dev/null 2>&1 || rc=$?
     rm -f "$tmp/launcher.json"
     [ "$rc" = 75 ] || { echo "FAIL: options dialog, Open the launcher (exit code $rc, expected 75)" >&2; return 1; }
     echo "OK: options dialog: Open the launcher leaves with exit code 75"
@@ -275,15 +379,15 @@ check_launcher_back
 # --- "Restart the game" (round 59): the row above "Open the launcher"; OK opens the yes/no box (No by default), LEFT picks Yes, OK
 # leaves with the exit code 76 (GAME_EXIT_RESTART). Without the launcher variable the row is not there (no 76).
 check_restart() {
-    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; cm=cross; else k=2000; cm=circle; fi
-    printf '400:2000:5\n600:0001:6\n680:0010:5\n700:0010:5\n720:%s:5\n760:0080:5\n790:%s:5\n' "$k" "$k" > "$wrap/restart.script"
+    opt_start restart
+    st 0010 0010 0020 0010 0010 "$k" 0080 "$k"   # General, the row above the last one; the box: YES
     rc=0
-    ES_SHELL_RESTART=0 EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$wrap/restart.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
-        "$game" --data "$tmp" --frames 1000 --renderer null >/dev/null 2>&1 || rc=$?
+    ES_SHELL_RESTART=0 EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$scr" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames $((t+120)) --renderer null >/dev/null 2>&1 || rc=$?
     [ "$rc" = 76 ] || { echo "FAIL: options dialog, Restart the game (exit code $rc, expected 76)" >&2; return 1; }
     rc=0
-    EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$wrap/restart.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
-        "$game" --data "$tmp" --frames 1000 --renderer null >/dev/null 2>&1 || rc=$?
+    EMOTIONALSENSE_CONFIRM=$cm EMOTIONALSENSE_SCRIPT="@$scr" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames $((t+120)) --renderer null >/dev/null 2>&1 || rc=$?
     rm -f "$tmp/launcher.json"
     [ "$rc" != 76 ] && [ "$rc" != 75 ] || { echo "FAIL: options dialog shows Restart the game without a launcher (exit code $rc)" >&2; return 1; }
     echo "OK: options dialog: Restart the game leaves with exit code 76, and is absent without the launcher"
@@ -300,18 +404,18 @@ check_restart
 check_shell_restart() {   # row | b | undo
     mode=${1:-row}
     [ -f "$(dirname "$gamebin")/libEmotionalSense-P3-game.so" ] || { echo "SKIP: the game is not built for the shell"; return 0; }
-    if grep -q "^#define ES_NATIVE_CONFIRM_CROSS 1" "$table"; then k=4000; kc=2000; cm=cross; else k=2000; kc=4000; cm=circle; fi
-    pre='400:2000:5\n600:0001:6\n640:0020:5\n660:0020:5\n680:0040:5\n700:0020:5\n'
+    opt_start shell_restart
+    st 0040 0040 0040 0020 0020 0040 0040 "$k" 0040 0020 0040 "$k"      # Video: scale two steps, the present filter one
     case $mode in
-        row)  printf "${pre}720:0010:5\n740:0010:5\n760:0010:5\n780:%s:5\n820:0080:5\n850:%s:5\n" "$k" "$k" > "$wrap/shell_restart.script"; n=2; rf="--restarts 2" ;;
-        b)    printf "${pre}720:%s:5\n760:0080:5\n790:%s:5\n" "$kc" "$k" > "$wrap/shell_restart.script"; n=1; rf="--restarts 1" ;;
-        undo) printf "${pre}720:%s:5\n760:%s:5\n" "$kc" "$k" > "$wrap/shell_restart.script"; n=0; rf="" ;;
+        row)  st "$kc" 0040 0040 0040 0020 0010 0010 "$k" 0080 "$k"; n=2; rf="--restarts 2" ;;
+        b)    st "$kc" "$kc" 0080 "$k"; n=1; rf="--restarts 1" ;;
+        undo) st "$kc" "$kc" "$k"; n=0; rf="" ;;
     esac
     rm -f "$tmp/launcher.json"
     log=$(mktemp); rc=0
     ES_SHELL_RESTART=1 EMOTIONALSENSE_LAUNCHER_BACK=1 EMOTIONALSENSE_CONFIRM=$cm \
-    EMOTIONALSENSE_SCRIPT="@$wrap/shell_restart.script" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
-        "$game" --data "$tmp" --frames 1100 --renderer null --present-filter sharp --stats ${rf-} >"$log" 2>&1 || rc=$?
+    EMOTIONALSENSE_SCRIPT="@$scr" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+        "$game" --data "$tmp" --frames $((t+200)) --renderer null --present-filter sharp --stats ${rf-} >"$log" 2>&1 || rc=$?
     json=$(cat "$tmp/launcher.json" 2>/dev/null || true); rm -f "$tmp/launcher.json"
     ok=1; [ "$rc" = 0 ] || ok=0
     [ "$(grep -c '^run .* rc=76 ' "$log")" = "$n" ] || ok=0
@@ -320,6 +424,7 @@ check_shell_restart() {   # row | b | undo
     grep -q ' mapped 0 ' "$log" || ok=0
     if [ "$mode" = undo ]; then
         grep -q '^options: restart-only changes undone' "$log" || ok=0
+        if grep -q '^#define ES_TITLE_SUB_OPTION' "$table"; then grep -q "^options: game's OPTION gone" "$log" || ok=0; fi
         case $json in *'"scale": "auto"'*'"present_filter": "sharp"'*) ;; *) ok=0 ;; esac
         [ "$(grep -c '^present: filter sharp, aa [a-z0-9]*$' "$log")" = 1 ] || ok=0
     else
@@ -331,7 +436,7 @@ check_shell_restart() {   # row | b | undo
     rm -f "$log"
     case $mode in
         row) echo "OK: shell restart: the menu's Restart reloads the game in the same process, with the options changed in the menu" ;;
-        b) echo "OK: shell restart: closing the menu with restart-only changes asks, RESTART reloads the game in the same process with them" ;;
+        b) echo "OK: shell restart: closing the screen with restart-only changes asks, RESTART reloads the game in the same process with them" ;;
         undo) echo "OK: shell restart: CANCEL in the box undoes the restart-only changes (launcher.json has the old values), no restart" ;;
     esac
 }

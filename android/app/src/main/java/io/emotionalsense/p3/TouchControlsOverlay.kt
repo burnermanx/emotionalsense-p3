@@ -688,10 +688,6 @@ class TouchControlsOverlay(
                 addRoundRect(B_R, w * 0.845f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_R, tier = 1)
                 addRoundRect(B_START, w * 0.855f, h * 0.49f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.START_BTN)
             }
-            TouchTable.SCENE_HOST_DIALOG_OPTIONS -> {
-                addRoundRect(B_L, w * 0.155f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_L, tier = 1)
-                addRoundRect(B_R, w * 0.845f, u * 0.105f, u * 0.165f, u * 0.074f, u * 0.026f, GlyphKind.SHOULDER_R, tier = 1)
-            }
         }
     }
 

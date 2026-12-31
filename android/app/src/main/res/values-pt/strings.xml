@@ -61,6 +61,10 @@
     <string name="hint_calibrate">Toque no ritmo do som e das notas e teste o resultado</string>
     <string name="lbl_audio_offset">Offset de áudio (ms): positivo se o som atrasa</string>
     <string name="lbl_video_offset">Offset de vídeo (ms): positivo desenha as notas mais cedo</string>
+    <string name="row_keysounds">Keysounds</string>
+    <string name="opt_keysounds_buttons">Pelos botões</string>
+    <string name="opt_keysounds_music">Junto com a música</string>
+    <string name="hint_keysounds">Junto com a música: cada nota soa sozinha, no tempo da música, e os botões não fazem som. Use com o offset de áudio. Julgamento e pontos não mudam.</string>
     <string name="row_audio_output">Saída de áudio</string>
     <string name="opt_stereo">Estéreo</string>
     <string name="opt_mono">Mono</string>

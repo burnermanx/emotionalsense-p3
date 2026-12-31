@@ -112,7 +112,7 @@ def draw_psp_symbol(d, act: str, x: int, y: int, s: int, col) -> None:
 OPTION_TABS = (
     ("video", ("scale", "present_filter", "aa", "start_mode", "refresh", "vrr", "high_fps", "high_fps_effects",
                "video_upscale", "bga_smooth", "renderer")),
-    ("audio", ("audio_output", "audio_buf", "audio_offset", "video_offset", "calibrate")),
+    ("audio", ("audio_output", "audio_buf", "keysounds", "audio_offset", "video_offset", "calibrate")),
     ("textures", ("texpack", "texpack_model", "texpack_auto", "tex_upscale")),
     ("controls", ("confirm", "button_style", "triggers_2t", "keymap", "padmap", "key_trim")),
     ("rules", ("speed", "score", "fever", "unlock", "unlock_items")),
@@ -506,6 +506,7 @@ class Ui:
             ("tex_upscale", t("options.tex_upscale"), t("options.tex_upscale." + str(c.get("tex_upscale", "off")))),
             ("high_fps", t("options.high_fps"), t("options." + str(c.get("high_fps", "auto")))),
             ("high_fps_effects", t("options.high_fps_effects"), on(c.get("high_fps_effects", "on") == "on")),
+            ("keysounds", t("options.keysounds"), t("options.keysounds." + str(c.get("keysounds", "buttons")))),
             ("audio_offset", t("options.audio_offset"), self.offset_label("audio_offset")),
             ("video_offset", t("options.video_offset"), self.offset_label("video_offset")),
             ("vrr", t("options.vrr"), t("options." + str(c.get("vrr", "auto")))),
@@ -714,6 +715,7 @@ class Ui:
                 else t("options.hint_buttons") if key == "button_style"
                 else t("options.hint_triggers") if key == "triggers_2t"
                 else t("options.hint_audio_output") if key == "audio_output"
+                else t("options.hint_keysounds") if key == "keysounds"
                 else t("options.hint_audio_buf") if key == "audio_buf"
                 else t("options.hint_score") if key == "score"
                 else t("options.hint_speed") if key == "speed"
@@ -1069,6 +1071,8 @@ class Ui:
             host.set_confirm(self.confirm_mode())
         elif key in ("app_update_check", "texpack_auto"):
             c[key] = cyc(list(self.es_main.APP_UPDATE_VALUES), str(c.get(key, "on")))
+        elif key == "keysounds":
+            c[key] = cyc(list(self.es_main.KEYSOUNDS_VALUES), str(c.get(key, "buttons")))
         elif key == "audio_output":
             c[key] = cyc(list(self.es_main.AUDIO_OUTPUT_VALUES), str(c.get(key, "stereo")))
         elif key == "audio_buf":

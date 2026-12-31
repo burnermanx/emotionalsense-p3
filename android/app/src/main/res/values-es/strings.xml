@@ -61,6 +61,10 @@
     <string name="hint_calibrate">Pulsa con el sonido y con las notas y prueba el resultado</string>
     <string name="lbl_audio_offset">Ajuste de audio (ms): positivo si el sonido llega tarde</string>
     <string name="lbl_video_offset">Ajuste de vídeo (ms): positivo dibuja las notas antes</string>
+    <string name="row_keysounds">Keysounds</string>
+    <string name="opt_keysounds_buttons">Con los botones</string>
+    <string name="opt_keysounds_music">Con la música</string>
+    <string name="hint_keysounds">Con la música: cada nota suena sola, a tiempo con la canción, y los botones no suenan. Úsalo con el ajuste de audio. El juicio y la puntuación no cambian.</string>
     <string name="row_audio_output">Salida de audio</string>
     <string name="opt_stereo">Estéreo</string>
     <string name="opt_mono">Mono</string>

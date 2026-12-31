@@ -105,6 +105,7 @@ data class P3UiState(
     val audioOffsetMs: Int,
     val videoOffsetMs: Int,
     val audioOutput: String,
+    val keysounds: String,
     // Textures
     val texPackAvail: Boolean,
     val texPackBuilt: Boolean,
@@ -1028,6 +1029,16 @@ private fun OptionsScreen(
                     }
                     item {
                         MsStepperCard(Txt.s(R.string.lbl_latency), state.audioLatencyMs, zeroLabel = Txt.s(R.string.opt_automatic)) { onStepMs("audio_latency_ms", it) }
+                    }
+                    item {
+                        OptionChipsCard(
+                            Txt.s(R.string.row_keysounds),
+                            listOf("buttons" to Txt.s(R.string.opt_keysounds_buttons), "music" to Txt.s(R.string.opt_keysounds_music)),
+                            state.keysounds,
+                        ) { onSetString("keysounds", it) }
+                    }
+                    item {
+                        Text(Txt.s(R.string.hint_keysounds), color = P3Colors.TextPrimary, fontSize = 13.sp)
                     }
                     item {
                         MsStepperCard(Txt.s(R.string.lbl_audio_offset), state.audioOffsetMs) { onStepMs("audio_offset", it) }

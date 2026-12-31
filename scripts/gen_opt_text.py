@@ -40,10 +40,6 @@ EXTRA = {   # strings the locales have no key for: (en, pt-BR, es, ja, ko)
     "note": ("This change appears after restarting the game.", "Esta mudança aparece ao reiniciar o jogo.",
              "Este cambio aparece al reiniciar el juego.", "この変更はゲームの再起動後に反映されます。",
              "이 변경은 게임을 다시 시작하면 적용됩니다."),
-    "hint_pre": ("Press ", "Pressione ", "Pulsa ", "", ""),     # the title's hint: pre + the SELECT symbol + post (round 50)
-    "hint_post": (" for options", " para as opções", " para las opciones", "でオプション", " 으로 옵션 열기"),
-    "select": ("SELECT",) * 5,                                    # the pill's word
-    "bksp": ("Backspace",) * 5,                                   # the same pill with the keyboard's symbols
     "toast_run": ("Upgrading new textures", "Melhorando texturas novas", "Mejorando texturas nuevas",   # the in-game toast (round 64): + " (N)"
                   "新しいテクスチャを高画質化中", "새 텍스처 개선 중"),
     "toast_done": ("New textures ready", "Texturas novas prontas", "Texturas nuevas listas", "新しいテクスチャの準備完了", "새 텍스처 준비 완료"),
@@ -58,6 +54,16 @@ EXTRA = {   # strings the locales have no key for: (en, pt-BR, es, ja, ko)
                 "変更を反映するため再起動しますか？", "변경 사항을 적용하려면 다시 시작할까요?"),   # closing the menu with restart-only changes (round 66)
     "btn_restart": ("RESTART", "REINICIAR", "REINICIAR", "再起動", "다시 시작"),
     "btn_cancel": ("CANCEL", "CANCELAR", "CANCELAR", "キャンセル", "취소"),
+    # SELECT on the title, shown once: where the options went
+    "hint_pre": ("Press ", "Pressione ", "Pulsa ", "", ""),     # the title's hint: pre + the SELECT symbol + post (round 50)
+    "hint_post": (" for options", " para as opções", " para las opciones", "でオプション", " 으로 옵션 열기"),
+    "select": ("SELECT",) * 5,                                    # the pill's word
+    "bksp": ("Backspace",) * 5,                                   # the same pill with the keyboard's symbols
+    "moved_q": ("The options are now in OPTION.", "As opções agora ficam em OPTION.", "Las opciones ahora están en OPTION.",
+                "設定はOPTIONに移りました。", "설정은 이제 OPTION에 있습니다."),
+    "moved_hint": ("Confirm on OPTION to open them.", "Confirme em OPTION para abri-las.", "Confirma en OPTION para abrirlas.",
+                   "OPTIONで決定すると開きます。", "OPTION에서 확인을 누르면 열립니다."),
+    "moved_ok": ("OK", "OK", "OK", "OK", "OK"),
     "cal_audio": ("Audio", "Áudio", "Audio", "音声", "오디오"),   # the calibration (round 69, game/calib.c)
     "cal_video": ("Video", "Vídeo", "Vídeo", "映像", "비디오"),
     "cal_test": ("Test", "Teste", "Prueba", "テスト", "테스트"),
@@ -90,6 +96,48 @@ EXTRA = {   # strings the locales have no key for: (en, pt-BR, es, ja, ko)
                 "Gris: pocas pulsaciones, sin cambios.", "灰色：入力が少ないため変更なし。", "회색: 입력이 부족해 유지됨."),
     "cal_save": ("Save", "Salvar", "Guardar", "保存", "저장"),
     "native": ("Native", "Nativa", "Nativa", "ネイティブ", "네이티브"),
+    # the options screen (the game's own OPTION rows, the categories and their help)
+    "cat_screen": ("Gameplay screen", "Tela de jogo", "Pantalla de juego", "プレイ画面", "플레이 화면"),
+    "cat_exit": ("Exit", "Sair", "Salir", "終了", "나가기"),
+    "gear": ("Gear position", "Posição da pista", "Posición de la pista", "ギアの位置", "기어 위치"),
+    "gear_left": ("Left", "Esquerda", "Izquierda", "左", "왼쪽"),
+    "gear_center": ("Center", "Centro", "Centro", "中央", "가운데"),
+    "gear_right": ("Right", "Direita", "Derecha", "右", "오른쪽"),
+    "difficulty": ("Difficulty", "Dificuldade", "Dificultad", "難易度", "난이도"),
+    "easy": ("Easy", "Fácil", "Fácil", "イージー", "쉬움"),
+    "normal": ("Normal", "Normal", "Normal", "ノーマル", "보통"),
+    "hard": ("Hard", "Difícil", "Difícil", "ハード", "어려움"),
+    "sound_out": ("Sound output", "Saída de som", "Salida de sonido", "出力先", "출력 장치"),
+    "earphone": ("Earphones", "Fone", "Auriculares", "イヤホン", "이어폰"),
+    "speaker": ("Speaker", "Alto-falante", "Altavoz", "スピーカー", "스피커"),
+    "autosave": ("Auto save", "Salvar automaticamente", "Guardado automático", "オートセーブ", "자동 저장"),
+    "autosave_warn": ("With auto save off, progress is not saved.", "Sem salvar automaticamente, o progresso não será salvo.",
+                      "Sin guardado automático, el progreso no se guarda.", "オートセーブがオフでは進行状況は保存されません。",
+                      "자동 저장을 끄면 진행 상황이 저장되지 않습니다."),
+    "help_screen": ("How the gameplay screen looks.", "Como a tela de jogo aparece.", "Cómo se ve la pantalla de juego.",
+                    "プレイ画面の表示を設定します。", "플레이 화면 표시를 설정합니다."),
+    "help_rules": ("Difficulty and game rules.", "Dificuldade e regras do jogo.", "Dificultad y reglas del juego.",
+                   "難易度とゲームのルール。", "난이도와 게임 규칙."),
+    "help_controls": ("Keyboard, controller and buttons.", "Teclado, controle e botões.", "Teclado, mando y botones.",
+                      "キーボードとコントローラーの設定。", "키보드와 컨트롤러 설정."),
+    "help_video": ("Picture and window.", "Imagem e janela.", "Imagen y ventana.", "画面とウィンドウの設定。", "화면과 창 설정."),
+    "help_textures": ("Sharper textures.", "Texturas mais nítidas.", "Texturas más nítidas.", "テクスチャの高画質化。", "텍스처 화질 설정."),
+    "help_audio": ("Sound, delay and calibration.", "Som, atraso e calibração.", "Sonido, retardo y calibración.",
+                   "音と遅延の調整。", "소리와 지연 조정."),
+    "help_general": ("Language, saving and updates.", "Idioma, salvamento e atualizações.", "Idioma, guardado y actualizaciones.",
+                     "言語・セーブ・更新の設定。", "언어, 저장, 업데이트 설정."),
+    "help_exit": ("Back to the title.", "Voltar ao título.", "Volver al título.", "タイトルに戻ります。", "타이틀로 돌아갑니다."),
+    "help_gear": ("Where the note lanes are.", "Onde as pistas das notas ficam.", "Dónde están los carriles de las notas.",
+                  "ノーツのレーンの位置。", "노트 레인의 위치."),
+    "help_difficulty": ("Score: Easy 70%, Normal 100%, Hard 130%.", "Pontos: Fácil 70%, Normal 100%, Difícil 130%.",
+                        "Puntos: Fácil 70%, Normal 100%, Difícil 130%.", "スコア：イージー70%、ノーマル100%、ハード130%。",
+                        "점수: 쉬움 70%, 보통 100%, 어려움 130%."),
+    "help_sound": ("Sound tuned for this output.", "Som ajustado para essa saída.", "Sonido ajustado para esa salida.",
+                   "出力先に合わせた音になります。", "출력 장치에 맞춘 소리."),
+    "help_autosave": ("The game saves after each result.", "O jogo salva depois de cada resultado.", "El juego guarda tras cada resultado.",
+                      "結果画面のあとに自動で保存します。", "결과 화면 후 자동으로 저장합니다."),
+    "pick": ("select", "escolher", "elegir", "決定", "선택"),
+    "back": ("back", "voltar", "volver", "戻る", "뒤로"),
 }
 
 
@@ -129,6 +177,7 @@ OPTS = [
     ("vrr", "options.vrr", [("auto", loc("options.auto")), ("on", loc("options.on")), ("off", loc("options.off"))], 0, -1, 0),
     ("video_upscale", "options.video_upscale", [("on", loc("options.on")), ("off", loc("options.off"))], 1, 0, 0),
     ("bga_smooth", "options.bga", [("0", loc("options.bga.0")), ("blend", loc("options.bga.blend"))], 0, 0, 0),
+    ("keysounds", "options.keysounds", [(v, loc("options.keysounds." + v)) for v in ("buttons", "music")], 1, 0, 0),
     ("audio_offset", "options.audio_offset", (-200, 500, 5), 0, 0, K_NUM),
     ("video_offset", "options.video_offset", (-200, 200, 5), 0, 0, K_NUM),
     ("calibrate", "options.calibrate", [], 2, 0, K_ACT),
@@ -222,10 +271,15 @@ def short(t):             # the values lose their parenthesis: "Respect (Auto Ve
     return tuple(re.sub(r"\s*[（(][^）)]*[）)]", "", x) for x in t)
 
 
+SCREEN = ("cat_screen", "cat_exit", "gear", "gear_left", "gear_center", "gear_right", "difficulty", "easy", "normal", "hard", "sound_out",
+          "earphone", "speaker", "autosave", "autosave_warn", "help_screen", "help_rules", "help_controls", "help_video", "help_textures",
+          "help_audio", "help_general", "help_exit", "help_gear", "help_difficulty", "help_sound", "help_autosave", "pick", "back")
+
+
 def main():
     title, note = sid(EXTRA["title"], "label"), sid(EXTRA["note"], "note")
-    hpre, hpost, hsel = sid(EXTRA["hint_pre"], "hint"), sid(EXTRA["hint_post"], "hint"), sid(EXTRA["select"], "hint")
-    hbksp = sid(EXTRA["bksp"], "hint")
+    scr = {n: sid(EXTRA[n], "note" if n.startswith(("help", "autosave_warn")) else "value" if n.startswith(("gear_", "easy", "normal", "hard", "earphone", "speaker", "pick", "back")) else "label")
+           for n in SCREEN}
     toast = [sid(EXTRA["toast_run"], "label"), sid(EXTRA["toast_done"], "label")]
     olaunch = sid(loc("options.open_launcher"), "label")
     orestart = [sid(loc("options.restart"), "label"), sid(loc("options.restart.confirm"), "label"), sid(loc("options.restart.hint"), "note")]
@@ -237,6 +291,8 @@ def main():
     kbtab, kbpos = tabof["keymap"]
     extra = [sid(EXTRA["not_built"], "value"), sid(EXTRA["texpack_hint"], "note"), sid(EXTRA["model_hint"], "note"), sid(EXTRA["restore_q"], "label"),
              sid(EXTRA["apply_q"], "label"), sid(EXTRA["btn_restart"], "value"), sid(EXTRA["btn_cancel"], "value")]
+    moved = [sid(EXTRA["moved_q"], "label"), sid(EXTRA["moved_hint"], "note"), sid(EXTRA["moved_ok"], "value")]
+    hints = [sid(EXTRA[n], "hint") for n in ("hint_pre", "hint_post", "select", "bksp")]
     cal = {n: sid(EXTRA["cal_" + n], "note" if n.startswith(("how", "few", "adjust")) else "label")
            for n in ("audio", "video", "test", "how_audio", "how_video", "how_test", "go", "stop", "result", "error", "few", "save",
                      "drop", "how_audio_kb", "how_video_kb", "back", "title", "full", "only_audio", "only_video", "try", "zero", "exit", "again", "menu", "discard", "adjust")}
@@ -292,10 +348,6 @@ def main():
 #define ES_OPT_MAXV 10
 #define ES_OPT_TITLE %d       /* string ids */
 #define ES_OPT_NOTE %d
-#define ES_OPT_HINT_PRE %d       /* "Press ", the SELECT word, " for options" */
-#define ES_OPT_HINT_POST %d
-#define ES_OPT_HINT_SELECT %d
-#define ES_OPT_HINT_BKSP %d
 #define ES_OPT_LAUNCHER %d      /* the last row: open the launcher */
 #define ES_OPT_RESTART %d       /* the row above it: restart the game; its question and its hint */
 #define ES_OPT_RESTART_Q %d
@@ -317,6 +369,13 @@ def main():
 #define ES_OPT_APPLY_Q %d       /* "Restart to apply the changes?" and its two buttons */
 #define ES_OPT_BTN_RESTART %d
 #define ES_OPT_BTN_CANCEL %d
+#define ES_OPT_MOVED_Q %d       /* the box SELECT on the title shows once: two lines and its button */
+#define ES_OPT_MOVED_HINT %d
+#define ES_OPT_MOVED_OK %d
+#define ES_OPT_HINT_PRE %d       /* the title's hint: "Press ", the SELECT word, " for options" */
+#define ES_OPT_HINT_POST %d
+#define ES_OPT_HINT_SELECT %d
+#define ES_OPT_HINT_BKSP %d
 #define ES_OPT_CAL_AUDIO %d     /* the calibration (game/calib.c): stage names, instructions, result screen */
 #define ES_OPT_CAL_VIDEO %d
 #define ES_OPT_CAL_TEST %d
@@ -344,7 +403,7 @@ def main():
 #define ES_OPT_CAL_MENU %d
 #define ES_OPT_CAL_DISCARD %d
 #define ES_OPT_CAL_ADJUST %d
-#define ES_OPT_K_VAL 0          /* es_opt_def.kind */
+%s#define ES_OPT_K_VAL 0          /* es_opt_def.kind */
 #define ES_OPT_K_BOOL 1         /* a JSON boolean in launcher.json (values "true" and "false") */
 #define ES_OPT_K_LANG 2         /* the language: also changes the dialog's own */
 #define ES_OPT_K_PACK 3         /* the AI pack on/off: only with a built pack */
@@ -376,7 +435,8 @@ extern const int es_opt_pad_act[16];
 extern const int es_opt_tab_str[ES_OPT_NTABS];
 
 #endif
-""" % (len(rows), len(strs), title, note, hpre, hpost, hsel, hbksp, olaunch, *orestart, *kb, *pad, *toast, *extra, *cal.values(), len(TABS), kbtab, kbpos))
+""" % (len(rows), len(strs), title, note, olaunch, *orestart, *kb, *pad, *toast, *extra, *moved, *hints, *cal.values(),
+       "".join("#define ES_OPT_%s %d\n" % (n.upper(), i) for n, i in scr.items()), len(TABS), kbtab, kbpos))
     print("wrote game/opt_text.[ch]: %d strings, %d options" % (len(strs), len(rows)))
 
 

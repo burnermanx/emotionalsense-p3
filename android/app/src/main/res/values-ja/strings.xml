@@ -61,6 +61,10 @@
     <string name="hint_calibrate">音とノーツに合わせて入力し、結果を試します</string>
     <string name="lbl_audio_offset">音声オフセット（ms）：音が遅い場合はプラス</string>
     <string name="lbl_video_offset">映像オフセット（ms）：プラスでノーツを早く描画</string>
+    <string name="row_keysounds">キー音</string>
+    <string name="opt_keysounds_buttons">ボタンで鳴らす</string>
+    <string name="opt_keysounds_music">曲と一緒</string>
+    <string name="hint_keysounds">曲と一緒: すべてのノーツ音が曲に合わせて自動で鳴り、ボタンを押しても音は出ません。音声オフセットと併用してください。判定とスコアは変わりません。</string>
     <string name="row_audio_output">音声出力</string>
     <string name="opt_stereo">ステレオ</string>
     <string name="opt_mono">モノラル</string>

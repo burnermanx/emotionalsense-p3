@@ -51,6 +51,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
         const val EXTRA_UNLOCK_ITEMS = "unlock_items"
         const val EXTRA_AUDIO_LATENCY_MS = "audio_latency_ms"
         const val EXTRA_AUDIO_OUTPUT = "audio_output"
+        const val EXTRA_KEYSOUNDS = "keysounds"
         const val EXTRA_AUDIO_OFFSET = "audio_offset"
         const val EXTRA_VIDEO_OFFSET = "video_offset"
         const val EXTRA_CALIBRATE = "calibrate"
@@ -580,6 +581,7 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
             "--score", score,
             "--buttons", buttons,
             "--triggers-2t", triggers2t,
+            "--keysounds", intent?.getStringExtra(EXTRA_KEYSOUNDS) ?: "buttons",
             "--audio-output", intent?.getStringExtra(EXTRA_AUDIO_OUTPUT) ?: "stereo"
         )
         for ((extra, arg) in listOf(EXTRA_AUDIO_OFFSET to "--audio-offset", EXTRA_VIDEO_OFFSET to "--video-offset")) {

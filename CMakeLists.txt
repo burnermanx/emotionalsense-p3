@@ -71,6 +71,8 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(test_calib ${CMAKE_CURRENT_SOURCE_DIR}/game/tests/test_calib.c ${CMAKE_CURRENT_SOURCE_DIR}/game/calib_song.c)
     target_link_libraries(test_calib PRIVATE m)
     add_test(NAME calib COMMAND test_calib)
+    add_executable(test_sdbin ${CMAKE_CURRENT_SOURCE_DIR}/game/tests/test_sdbin.c ${CMAKE_CURRENT_SOURCE_DIR}/game/sdbin.c)
+    add_test(NAME sdbin COMMAND test_sdbin)
 
     add_executable(test_hfps ${PSPRECOMP_DIR}/tests/test_hfps.c)
     target_link_libraries(test_hfps PRIVATE psprecomp m)
@@ -107,6 +109,9 @@ if(NOT CMAKE_CROSSCOMPILING)
 
     add_executable(test_atrac_skip game/tests/test_atrac_skip.c)
     add_test(NAME atrac_skip COMMAND test_atrac_skip)
+
+    add_executable(test_keysounds game/tests/test_keysounds.c)
+    add_test(NAME keysounds COMMAND test_keysounds)
 
     add_executable(test_button_style game/tests/test_button_style.c)
     add_test(NAME button_style COMMAND test_button_style)

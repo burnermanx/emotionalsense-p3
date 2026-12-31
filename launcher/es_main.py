@@ -37,6 +37,7 @@ CONFIG_DEFAULTS = {
     "high_fps_effects": "on", # with high_fps: the HUD effects (judgment, combo) drawn between two frames, one frame late: on, off
     "audio_offset": 0,        # ms, -200..500: positive delays notes and judgment against the music (docs/av-offset.md)
     "video_offset": 0,        # ms, -200..200: positive draws the notes earlier
+    "keysounds": "buttons",   # buttons (the original), or music: every keysound plays on time by itself (docs/av-offset.md)
     "audio_output": "stereo",  # stereo, or mono: (L+R)/2 on both channels, for devices with one speaker
     "audio_buf": "auto",      # audio buffer: auto (the game's choice), low, normal, high or ms (docs/audio.md)
     "high_fps_migrated": True,  # absent before 0.6.0: an "off" of high_fps goes back to the default once
@@ -86,6 +87,7 @@ TEX_UPSCALE_VALUES = ("off", "lanczos")
 TEXPACK_MODEL_VALUES = ("avideo4", "dat2")
 HIGH_FPS_VALUES = ("off", "on")
 AUDIO_OUTPUT_VALUES = ("stereo", "mono")
+KEYSOUNDS_VALUES = ("buttons", "music")
 AUDIO_BUF_VALUES = ("auto", "low", "normal", "high", "16", "24", "32", "40", "60")
 OFFSET_RANGES = {"audio_offset": (-200, 500), "video_offset": (-200, 200)}
 
@@ -385,6 +387,8 @@ def game_command(exe: Path, data: Path, cfg: dict, extra=(), confirm: str = "", 
         n = offset_value(key, cfg.get(key, 0))
         if n:                        # 0 is the game's default: an EMOTIONALSENSE_*_OFFSET variable still applies
             argv += ["--" + key.replace("_", "-"), str(n)]
+    if str(cfg.get("keysounds", "buttons")) == "music":
+        argv += ["--keysounds", "music"]
     if str(cfg.get("audio_output", "stereo")) == "mono":
         argv += ["--audio-output", "mono"]
     buf = str(cfg.get("audio_buf", "auto"))
